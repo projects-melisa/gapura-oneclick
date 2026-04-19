@@ -1,7 +1,7 @@
 'use client';
 
-import { useDeferredValue, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Fragment, useDeferredValue, useMemo, useState } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -44,12 +44,12 @@ type DetailRow = {
   category: string;
   requirement: string;
   root: string;
-  total: number;
-};
-
-type DetailGroup = {
-  remarkCase: string;
-  rows: DetailRow[];
+  detailRoot: string;
+  action: string;
+  preventive: string;
+  status: string;
+  evidenceLinks: string[];
+  rawReports: Report[];
 };
 
 const EXCLUDED_SERVICE_TYPES = ['joumpa service', 'general operational service'];
@@ -156,30 +156,33 @@ function aggregateDetailRows(reports: Report[]): DetailRow[] {
         category,
         requirement,
         root,
-        total: 0,
+        detailRoot: normalizeText(report.root_caused || report.detail_root || '-', '-'),
+        action: normalizeText(report.action_taken || '-', '-'),
+        preventive: normalizeText(report.preventive_action || '-', '-'),
+        status: normalizeText(report.status || '-', '-'),
+        evidenceLinks: [] as string[],
+        rawReports: [],
       };
     }
 
-    rowBuckets[key].total += 1;
+    rowBuckets[key].rawReports.push(report);
+
+    const evidenceUrls = report.evidence_urls || report.evidence_url;
+    if (Array.isArray(evidenceUrls)) {
+      evidenceUrls.forEach((url: unknown) => {
+        if (typeof url === 'string' && url.trim()) {
+          rowBuckets[key].evidenceLinks.push(url.trim());
+        }
+      });
+    } else if (typeof evidenceUrls === 'string' && evidenceUrls.trim()) {
+      rowBuckets[key].evidenceLinks.push(evidenceUrls.trim());
+    }
   });
 
   return Object.values(rowBuckets).sort((a, b) => {
     if (a.remarkCase !== b.remarkCase) return a.remarkCase.localeCompare(b.remarkCase);
-    return b.total - a.total || a.branch.localeCompare(b.branch);
+    return b.rawReports.length - a.rawReports.length || a.branch.localeCompare(b.branch);
   });
-}
-
-function groupDetailsByRemarkCase(rows: DetailRow[]): DetailGroup[] {
-  const groups: DetailGroup[] = [];
-  rows.forEach((row) => {
-    const current = groups[groups.length - 1];
-    if (current && current.remarkCase === row.remarkCase) {
-      current.rows.push(row);
-      return;
-    }
-    groups.push({ remarkCase: row.remarkCase, rows: [row] });
-  });
-  return groups;
 }
 
 function Pager({
@@ -317,119 +320,210 @@ function MetricTable({
   );
 }
 
+function DetailBlock({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
+      <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
+        {label}
+      </p>
+      <p className="text-sm leading-7 text-[var(--text-primary)]">{value}</p>
+    </div>
+  );
+}
+
 function DetailGseTable({
-  groups,
-  onRowClick,
+  rows,
+  onOpenDetail,
 }: {
-  groups: DetailGroup[];
-  onRowClick?: (row: DetailRow) => void;
+  rows: DetailRow[];
+  onOpenDetail: (reports: Report[], context: string) => void;
 }) {
+  const PAGE_SIZE = 10;
   const [page, setPage] = useState(0);
-  const itemsPerPage = 10;
-  const allRows = groups.flatMap((g) => g.rows);
-  const totalPages = Math.max(1, Math.ceil(allRows.length / itemsPerPage));
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);
-  const startIndex = safePage * itemsPerPage;
-  const pagedRows = allRows.slice(startIndex, startIndex + itemsPerPage);
-  const start = allRows.length === 0 ? 0 : startIndex + 1;
-  const end = allRows.length === 0 ? 0 : startIndex + pagedRows.length;
-  const maxValue = Math.max(1, ...allRows.map((r) => r.total));
+  const pageRows = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const startIdx = rows.length === 0 ? 0 : safePage * PAGE_SIZE + 1;
+  const endIdx = Math.min(rows.length, safePage * PAGE_SIZE + pageRows.length);
+
+  const toggleRow = (id: string) => {
+    setExpandedIds((current) => ({ ...current, [id]: !current[id] }));
+  };
 
   return (
     <SummarySectionCard
       title="Detail GSE Report Identification of Root"
       badge="GSE Performance"
     >
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[1100px] text-[12px] text-[var(--text-primary)]">
-          <thead>
-            <tr className="border-b border-[oklch(0.9_0.01_90_/_0.7)]">
-              <th className="px-2 py-1.5 text-left text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
-                Remarks Case
-              </th>
-              <th className="px-2 py-1.5 text-left text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
-                Branch
-              </th>
-              <th className="px-2 py-1.5 text-left text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
-                Airlines
-              </th>
-              <th className="px-2 py-1.5 text-left text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
-                Category
-              </th>
-              <th className="px-2 py-1.5 text-left text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
-                GSE Available &amp; Requirement
-              </th>
-              <th className="px-2 py-1.5 text-left text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
-                Identification of Root
-              </th>
-              <th className="w-[160px] px-2 py-1.5 text-right text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
-                See Details
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {pagedRows.length === 0 ? (
+      <div className="overflow-hidden rounded-xl border border-[oklch(0.86_0.03_150_/_0.9)] bg-white/70">
+        <div className="overflow-auto">
+          <table className="min-w-full border-separate border-spacing-0 text-[11px]">
+            <thead className="sticky top-0 z-20 bg-white">
               <tr>
-                <td
-                  colSpan={7}
-                  className="px-3 py-10 text-center text-xs text-[var(--text-muted)]"
-                >
-                  No data available
-                </td>
-              </tr>
-            ) : (
-              pagedRows.map((row) => {
-                const width = Math.max(8, Math.round((row.total / maxValue) * 100));
-                return (
-                  <tr
-                    key={row.id}
-                    className="border-b border-[oklch(0.9_0.01_90_/_0.5)] transition hover:bg-[oklch(0.97_0.01_145_/_0.4)]"
+                {[
+                  'Remarks Case',
+                  'Branch',
+                  'Airlines',
+                  'Category',
+                  'GSE Available & Requirement',
+                  'Identification of Root',
+                  'See Details',
+                ].map((label, index) => (
+                  <th
+                    key={label}
+                    className={`border-b border-[oklch(0.88_0.02_145_/_0.75)] px-2 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] ${
+                      index === 6 ? 'text-right' : ''
+                    }`}
                   >
-                    <td className="px-2 py-2 font-semibold text-[var(--text-secondary)]">
-                      {row.remarkCase}
-                    </td>
-                    <td className="px-2 py-2">{row.branch}</td>
-                    <td className="px-2 py-2">{row.airline}</td>
-                    <td className="px-2 py-2">{row.category}</td>
-                    <td className="px-2 py-2">{row.requirement}</td>
-                    <td className="px-2 py-2">
-                      <button
-                        type="button"
-                        className="w-full text-left text-[12px] font-semibold transition hover:text-[var(--brand-emerald-700)]"
-                        onClick={() => onRowClick?.(row)}
-                      >
-                        {row.root}
-                      </button>
-                    </td>
-                    <td className="px-2 py-2">
-                      <div className="flex items-center justify-end gap-2">
-                        <div className="h-2.5 w-[100px] overflow-hidden rounded-full bg-[oklch(0.95_0.01_90_/_0.6)]">
-                          <div
-                            className="h-full rounded-full bg-[var(--brand-emerald-500)]"
-                            style={{ width: `${width}%` }}
-                          />
-                        </div>
-                        <span className="w-5 text-right text-[11px] font-bold tabular-nums">
-                          {row.total}
-                        </span>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {pageRows.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-8 text-center text-xs text-[var(--text-muted)]">
+                    Tidak ada data
+                  </td>
+                </tr>
+              ) : (
+                pageRows.map((row, index) => {
+                  const isExpanded = Boolean(expandedIds[row.id]);
+                  const isLastRow = index === pageRows.length - 1 && !isExpanded;
+                  const borderColor = !isLastRow
+                    ? 'border-b border-[oklch(0.9_0.01_90_/_0.5)]'
+                    : '';
+
+                  return (
+                    <Fragment key={row.id}>
+                      <tr className="hover:bg-[var(--surface-2)]/60">
+                        <td className={`px-2 py-2 align-top font-semibold text-[var(--text-primary)] ${borderColor}`}>
+                          {row.remarkCase}
+                        </td>
+                        <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
+                          {row.branch}
+                        </td>
+                        <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
+                          {row.airline}
+                        </td>
+                        <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
+                          {row.category}
+                        </td>
+                        <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
+                          {row.requirement}
+                        </td>
+                        <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
+                          {row.root}
+                        </td>
+                        <td className={`px-2 py-2 text-right align-top ${borderColor}`}>
+                          <button
+                            type="button"
+                            onClick={() => toggleRow(row.id)}
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] transition-all ${
+                              isExpanded
+                                ? 'border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)]'
+                                : 'border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] text-white'
+                            }`}
+                          >
+                            {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                            {isExpanded ? 'Hide' : 'See Details'}
+                          </button>
+                        </td>
+                      </tr>
+                      {isExpanded ? (
+                        <tr className="bg-[var(--surface-0)]/80">
+                          <td colSpan={7} className="border-b border-[oklch(0.9_0.01_90_/_0.5)] px-4 py-4">
+                            <div className="grid gap-4 lg:grid-cols-2">
+                              <DetailBlock label="Detail Root Caused" value={row.detailRoot} />
+                              <DetailBlock label="Action Taken" value={row.action} />
+                              <DetailBlock label="Preventive Action" value={row.preventive} />
+                              <DetailBlock label="Status" value={row.status} />
+                              <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
+                                <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
+                                  Evidence Links
+                                </p>
+                                <div className="space-y-2">
+                                  {row.evidenceLinks.length === 0 ? (
+                                    <p className="text-sm text-[var(--text-muted)]">No evidence link.</p>
+                                  ) : (
+                                    row.evidenceLinks.map((link, linkIndex) => (
+                                      <a
+                                        key={`${row.id}-evidence-${linkIndex}`}
+                                        href={link}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="block truncate text-sm text-[var(--brand-emerald-700)] underline-offset-2 hover:underline"
+                                      >
+                                        {link}
+                                      </a>
+                                    ))
+                                  )}
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-between rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 px-4 py-3">
+                                <div>
+                                  <p className="text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
+                                    Total Reports
+                                  </p>
+                                  <p className="text-lg font-black text-[var(--text-primary)]">
+                                    {row.rawReports.length}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                            <div className="mt-4 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onOpenDetail(row.rawReports, `${row.remarkCase}: ${row.root}`)
+                                }
+                                className="inline-flex items-center gap-2 rounded-full border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] px-3 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-white"
+                              >
+                                <ExternalLink size={12} />
+                                Open Detail
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+        {rows.length > PAGE_SIZE && (
+          <div className="flex items-center justify-between border-t border-[oklch(0.88_0.02_145_/_0.75)] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+            <span>
+              {startIdx}-{endIdx} of {rows.length}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage((current) => Math.max(0, current - 1))}
+                disabled={safePage === 0}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
+              >
+                <ChevronLeft size={12} />
+              </button>
+              <span className="min-w-[4rem] text-center">
+                {safePage + 1}/{totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
+                disabled={safePage >= totalPages - 1}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
+              >
+                <ChevronRight size={12} />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
-      <Pager
-        page={safePage}
-        totalPages={totalPages}
-        start={start}
-        end={end}
-        total={allRows.length}
-        onPrev={() => setPage((current) => Math.max(0, current - 1))}
-        onNext={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
-      />
     </SummarySectionCard>
   );
 }
@@ -527,7 +621,6 @@ export function GsePerformanceTab({ reports }: GsePerformanceTabProps) {
   );
 
   const detailRows = useMemo(() => aggregateDetailRows(gseReports), [gseReports]);
-  const detailGroups = useMemo(() => groupDetailsByRemarkCase(detailRows), [detailRows]);
 
   return (
     <div className="space-y-6">
@@ -682,28 +775,8 @@ export function GsePerformanceTab({ reports }: GsePerformanceTabProps) {
       </div>
 
       <DetailGseTable
-        groups={detailGroups}
-        onRowClick={(row) => {
-          const filtered = gseReports.filter((report) => {
-            const remarkCase = normalizeText(report.remarks_case || '', '').trim();
-            const branch = normalizeText(report.stations?.code || report.branch || 'Unknown').toUpperCase();
-            const airline = normalizeText(report.airlines || report.airline || 'Unknown');
-            const category = normalizeText(report.accident_incident || report.category || '-');
-            const requirement = normalizeText(getGseRequirement(report), '-');
-            const root = normalizeText(report.identification_of_root || report.root_caused || '-', '-');
-
-            return (
-              remarkCase === row.remarkCase &&
-              branch === row.branch &&
-              airline === row.airline &&
-              category === row.category &&
-              requirement === row.requirement &&
-              root === row.root
-            );
-          });
-
-          openDrilldown(filtered, `${row.remarkCase} - ${row.root}`);
-        }}
+        rows={detailRows}
+        onOpenDetail={(reports, context) => openDrilldown(reports, context)}
       />
 
       {DrilldownRenderer()}
