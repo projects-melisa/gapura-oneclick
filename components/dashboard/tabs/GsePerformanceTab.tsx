@@ -7,7 +7,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
-  LabelList,
+  Legend,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -18,6 +18,7 @@ import {
 import type { Report } from '@/types';
 import { normalizeText } from './summary/summary-utils';
 import { useDrilldown } from '@/components/chart-detail/useDrilldown';
+import { SummarySectionCard } from './summary/SummarySectionCard';
 
 interface GsePerformanceTabProps {
   reports: Report[];
@@ -32,6 +33,7 @@ type MetricRow = {
 type MonthMetricRow = MetricRow & {
   monthKey: string;
   timestamp: number;
+  displayLabel: string;
 };
 
 type DetailRow = {
@@ -51,17 +53,34 @@ type DetailGroup = {
 };
 
 const EXCLUDED_SERVICE_TYPES = ['joumpa service', 'general operational service'];
-const EXCLUDED_REQUIREMENTS = ['non gse report'];
 
-const MOTORIZE_LABEL = 'Lack Of GSE Motorized';
-const NON_MOTORIZE_LABEL = 'Lack Of GSE Non-Motorized';
+const EXCLUDED_REMARKS_CASES_MOTORIZE = [
+  'safety & security',
+  'passenger issue',
+  'lack of service',
+  'lack of procedure',
+  'lack of gse non-motorized',
+  'compliment best of process',
+  'compliment best of service',
+  'joumpa lack of procedure',
+  'joumpa lack of service',
+  'kontraproduktif procedure',
+];
 
-const TOP_BAR_COLOR = '#7cbc7d';
-const PIE_COLORS = ['#ff9800', '#1488b5'];
-const TABLE_HEADER_BG = '#8bc98c';
-const TABLE_BORDER = '#b7d9b7';
-const TABLE_BAR = '#4caf50';
-const TABLE_BAR_BG = '#e7f5e7';
+const EXCLUDED_REMARKS_CASES_NON_MOTORIZE = [
+  'safety & security',
+  'passenger issue',
+  'lack of service',
+  'lack of procedure',
+  'lack of gse motorized',
+  'compliment best of process',
+  'compliment best of service',
+  'joumpa lack of procedure',
+  'joumpa lack of service',
+  'kontraproduktif procedure',
+];
+
+const PIE_COLORS = ['#ff9800', '#1488b5', '#e53935', '#43a047', '#8e24aa', '#00897b'];
 
 function normalizeLower(value: unknown) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -78,23 +97,6 @@ function getGseRequirement(report: Report) {
   ).trim();
 }
 
-function hasIncludedRequirement(report: Report) {
-  const requirement = getGseRequirement(report);
-  if (!requirement) return false;
-  return !EXCLUDED_REQUIREMENTS.includes(requirement.toLowerCase());
-}
-
-function getReportType(report: Report) {
-  const remarks = normalizeLower(report.remarks_case);
-  if (remarks === 'lack of gse motorized') {
-    return MOTORIZE_LABEL;
-  }
-  if (remarks === 'lack of gse non-motorized' || remarks === 'lack of gse non motorized') {
-    return NON_MOTORIZE_LABEL;
-  }
-  return null;
-}
-
 function getMonthInfo(report: Report) {
   const raw = report.date_of_event || report.event_date || report.incident_date || report.created_at;
   if (!raw) return null;
@@ -104,16 +106,20 @@ function getMonthInfo(report: Report) {
 
   const utc = new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), 1));
   const monthKey = `${utc.getUTCFullYear()}-${String(utc.getUTCMonth() + 1).padStart(2, '0')}`;
-  const label = utc.toLocaleString('en-US', { month: 'long', timeZone: 'UTC' });
+  const monthName = utc.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+  const displayLabel = `${monthName} ${utc.getUTCFullYear()}`;
 
   return {
     monthKey,
-    label,
+    displayLabel,
     timestamp: utc.getTime(),
   };
 }
 
-function aggregateMetricRows(reports: Report[], selector: (report: Report) => string | null | undefined): MetricRow[] {
+function aggregateMetricRows(
+  reports: Report[],
+  selector: (report: Report) => string | null | undefined
+): MetricRow[] {
   const buckets: Record<string, number> = {};
 
   reports.forEach((report) => {
@@ -127,28 +133,24 @@ function aggregateMetricRows(reports: Report[], selector: (report: Report) => st
     .sort((a, b) => b.total - a.total || a.label.localeCompare(b.label));
 }
 
-function aggregateDetailGroups(reports: Report[]): DetailGroup[] {
+function aggregateDetailRows(reports: Report[]): DetailRow[] {
   const rowBuckets: Record<string, DetailRow> = {};
 
   reports.forEach((report) => {
-    const reportType = getReportType(report);
-    if (!reportType) return;
-
+    const remarkCase = normalizeText(report.remarks_case || '', '').trim();
     const branch = normalizeText(report.stations?.code || report.branch || 'Unknown').toUpperCase();
     const airline = normalizeText(report.airlines || report.airline || 'Unknown');
     const category = normalizeText(report.accident_incident || report.category || '-');
     const requirement = normalizeText(getGseRequirement(report), '-');
     const root = normalizeText(report.identification_of_root || report.root_caused || '-', '-');
 
-    if (requirement === '-' || root === '-') {
-      return;
-    }
+    if (!remarkCase || requirement === '-' || root === '-') return;
 
-    const key = [reportType, branch, airline, category, requirement, root].join('::');
+    const key = [remarkCase, branch, airline, category, requirement, root].join('::');
     if (!rowBuckets[key]) {
       rowBuckets[key] = {
         id: key,
-        remarkCase: reportType,
+        remarkCase,
         branch,
         airline,
         category,
@@ -161,15 +163,13 @@ function aggregateDetailGroups(reports: Report[]): DetailGroup[] {
     rowBuckets[key].total += 1;
   });
 
-  const rows = Object.values(rowBuckets).sort((a, b) => {
-    if (a.remarkCase !== b.remarkCase) {
-      if (a.remarkCase === MOTORIZE_LABEL) return -1;
-      if (b.remarkCase === MOTORIZE_LABEL) return 1;
-      return a.remarkCase.localeCompare(b.remarkCase);
-    }
-    return b.total - a.total || a.branch.localeCompare(b.branch) || a.airline.localeCompare(b.airline);
+  return Object.values(rowBuckets).sort((a, b) => {
+    if (a.remarkCase !== b.remarkCase) return a.remarkCase.localeCompare(b.remarkCase);
+    return b.total - a.total || a.branch.localeCompare(b.branch);
   });
+}
 
+function groupDetailsByRemarkCase(rows: DetailRow[]): DetailGroup[] {
   const groups: DetailGroup[] = [];
   rows.forEach((row) => {
     const current = groups[groups.length - 1];
@@ -179,19 +179,7 @@ function aggregateDetailGroups(reports: Report[]): DetailGroup[] {
     }
     groups.push({ remarkCase: row.remarkCase, rows: [row] });
   });
-
   return groups;
-}
-
-function CardShell({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-sm border border-[#d3d3d3] bg-white shadow-sm">
-      <div className="px-4 pt-3">
-        <h3 className="text-[30px] font-bold leading-tight text-[#2a2a2a] md:text-xl">{title}</h3>
-      </div>
-      <div className="p-3">{children}</div>
-    </div>
-  );
 }
 
 function Pager({
@@ -212,13 +200,13 @@ function Pager({
   onNext: () => void;
 }) {
   return (
-    <div className="flex items-center justify-end gap-2 border-t border-[#e2e2e2] px-3 py-2 text-xs text-[#5f5f5f]">
+    <div className="flex items-center justify-end gap-2 border-t border-[oklch(0.9_0.01_90_/_0.7)] bg-[oklch(0.995_0.006_90_/_0.5)] px-3 py-2 text-xs text-[var(--text-muted)]">
       <span className="tabular-nums">
         {start} - {end} / {total}
       </span>
       <button
         type="button"
-        className="rounded p-1 text-[#7a7a7a] transition hover:bg-[#efefef] disabled:cursor-not-allowed disabled:opacity-40"
+        className="rounded-lg p-1 text-[var(--text-muted)] transition hover:bg-[oklch(0.95_0.01_90_/_0.6)] disabled:cursor-not-allowed disabled:opacity-40"
         disabled={page === 0}
         onClick={onPrev}
       >
@@ -226,7 +214,7 @@ function Pager({
       </button>
       <button
         type="button"
-        className="rounded p-1 text-[#7a7a7a] transition hover:bg-[#efefef] disabled:cursor-not-allowed disabled:opacity-40"
+        className="rounded-lg p-1 text-[var(--text-muted)] transition hover:bg-[oklch(0.95_0.01_90_/_0.6)] disabled:cursor-not-allowed disabled:opacity-40"
         disabled={page >= totalPages - 1}
         onClick={onNext}
       >
@@ -236,7 +224,7 @@ function Pager({
   );
 }
 
-function RootCauseTableCard({
+function MetricTable({
   title,
   firstColumnLabel,
   rows,
@@ -259,19 +247,23 @@ function RootCauseTableCard({
   const end = rows.length === 0 ? 0 : startIndex + pagedRows.length;
 
   return (
-    <CardShell title={title}>
+    <SummarySectionCard title={title} badge="GSE Performance">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[450px] border border-[#d8d8d8] text-[12px] text-[#2c2c2c]">
+        <table className="w-full min-w-[450px] text-[12px] text-[var(--text-primary)]">
           <thead>
-            <tr className="border-b" style={{ backgroundColor: TABLE_HEADER_BG, borderColor: TABLE_BORDER }}>
-              <th className="px-2 py-1.5 text-left text-sm font-bold">{firstColumnLabel}</th>
-              <th className="w-[180px] px-2 py-1.5 text-left text-sm font-bold">Total</th>
+            <tr className="border-b border-[oklch(0.9_0.01_90_/_0.7)]">
+              <th className="px-2 py-1.5 text-left text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
+                {firstColumnLabel}
+              </th>
+              <th className="w-[180px] px-2 py-1.5 text-left text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
+                Total
+              </th>
             </tr>
           </thead>
           <tbody>
             {pagedRows.length === 0 ? (
               <tr>
-                <td colSpan={2} className="px-3 py-8 text-center text-xs text-[#888888]">
+                <td colSpan={2} className="px-3 py-8 text-center text-xs text-[var(--text-muted)]">
                   No data available
                 </td>
               </tr>
@@ -279,11 +271,14 @@ function RootCauseTableCard({
               pagedRows.map((row) => {
                 const width = Math.max(8, Math.round((row.total / maxValue) * 100));
                 return (
-                  <tr key={row.id} className="border-b border-[#e8e8e8]">
+                  <tr
+                    key={row.id}
+                    className="border-b border-[oklch(0.9_0.01_90_/_0.5)] transition hover:bg-[oklch(0.97_0.01_145_/_0.4)]"
+                  >
                     <td className="px-2 py-1.5 align-middle">
                       <button
                         type="button"
-                        className="w-full text-left transition hover:text-[#1f6b1f]"
+                        className="w-full text-left text-[12px] font-semibold transition hover:text-[var(--brand-emerald-700)]"
                         onClick={() => onRowClick?.(row.label)}
                       >
                         {row.label}
@@ -291,9 +286,14 @@ function RootCauseTableCard({
                     </td>
                     <td className="px-2 py-1.5 align-middle">
                       <div className="flex items-center gap-2">
-                        <span className="w-5 text-right text-xs font-semibold tabular-nums">{row.total}</span>
-                        <div className="h-3 flex-1 overflow-hidden rounded-sm" style={{ backgroundColor: TABLE_BAR_BG }}>
-                          <div className="h-full rounded-sm" style={{ width: `${width}%`, backgroundColor: TABLE_BAR }} />
+                        <span className="w-5 text-right text-[11px] font-bold tabular-nums">
+                          {row.total}
+                        </span>
+                        <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[oklch(0.95_0.01_90_/_0.6)]">
+                          <div
+                            className="h-full rounded-full bg-[var(--brand-emerald-500)]"
+                            style={{ width: `${width}%` }}
+                          />
                         </div>
                       </div>
                     </td>
@@ -313,82 +313,124 @@ function RootCauseTableCard({
         onPrev={() => setPage((current) => Math.max(0, current - 1))}
         onNext={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
       />
-    </CardShell>
+    </SummarySectionCard>
   );
 }
 
-function DetailIdentificationTable({
+function DetailGseTable({
   groups,
   onRowClick,
 }: {
   groups: DetailGroup[];
   onRowClick?: (row: DetailRow) => void;
 }) {
-  const maxValue = Math.max(1, ...groups.flatMap((group) => group.rows.map((row) => row.total)));
+  const [page, setPage] = useState(0);
+  const itemsPerPage = 10;
+  const allRows = groups.flatMap((g) => g.rows);
+  const totalPages = Math.max(1, Math.ceil(allRows.length / itemsPerPage));
+  const safePage = Math.min(page, totalPages - 1);
+  const startIndex = safePage * itemsPerPage;
+  const pagedRows = allRows.slice(startIndex, startIndex + itemsPerPage);
+  const start = allRows.length === 0 ? 0 : startIndex + 1;
+  const end = allRows.length === 0 ? 0 : startIndex + pagedRows.length;
+  const maxValue = Math.max(1, ...allRows.map((r) => r.total));
 
   return (
-    <CardShell title="Detail GSE Report Identification Of Root">
+    <SummarySectionCard
+      title="Detail GSE Report Identification of Root"
+      badge="GSE Performance"
+    >
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1200px] border border-[#d8d8d8] text-[12px] text-[#2c2c2c]">
+        <table className="w-full min-w-[1100px] text-[12px] text-[var(--text-primary)]">
           <thead>
-            <tr className="border-b" style={{ backgroundColor: '#f2f2f2', borderColor: TABLE_BORDER }}>
-              <th className="px-2 py-1.5 text-left text-xs font-bold">Remarks Case</th>
-              <th className="px-2 py-1.5 text-left text-xs font-bold">Branch</th>
-              <th className="px-2 py-1.5 text-left text-xs font-bold">Airlines</th>
-              <th className="px-2 py-1.5 text-left text-xs font-bold">Category</th>
-              <th className="px-2 py-1.5 text-left text-xs font-bold">GSE Available & Requirement</th>
-              <th className="px-2 py-1.5 text-left text-xs font-bold">Identification of Root</th>
-              <th className="w-[210px] px-2 py-1.5 text-right text-xs font-bold">See Details</th>
+            <tr className="border-b border-[oklch(0.9_0.01_90_/_0.7)]">
+              <th className="px-2 py-1.5 text-left text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
+                Remarks Case
+              </th>
+              <th className="px-2 py-1.5 text-left text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
+                Branch
+              </th>
+              <th className="px-2 py-1.5 text-left text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
+                Airlines
+              </th>
+              <th className="px-2 py-1.5 text-left text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
+                Category
+              </th>
+              <th className="px-2 py-1.5 text-left text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
+                GSE Available &amp; Requirement
+              </th>
+              <th className="px-2 py-1.5 text-left text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
+                Identification of Root
+              </th>
+              <th className="w-[160px] px-2 py-1.5 text-right text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
+                See Details
+              </th>
             </tr>
           </thead>
           <tbody>
-            {groups.length === 0 ? (
+            {pagedRows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-3 py-10 text-center text-xs text-[#888888]">
+                <td
+                  colSpan={7}
+                  className="px-3 py-10 text-center text-xs text-[var(--text-muted)]"
+                >
                   No data available
                 </td>
               </tr>
             ) : (
-              groups.map((group) =>
-                group.rows.map((row, index) => {
-                  const width = Math.max(8, Math.round((row.total / maxValue) * 100));
-                  return (
-                    <tr key={row.id} className="border-b" style={{ borderColor: TABLE_BORDER }}>
-                      {index === 0 ? (
-                        <td rowSpan={group.rows.length} className="px-2 py-2 align-top font-semibold text-[#4a4a4a]">
-                          {group.remarkCase}
-                        </td>
-                      ) : null}
-                      <td className="px-2 py-2">{row.branch}</td>
-                      <td className="px-2 py-2">{row.airline}</td>
-                      <td className="px-2 py-2">{row.category}</td>
-                      <td className="px-2 py-2">{row.requirement}</td>
-                      <td className="px-2 py-2">
-                        <button
-                          type="button"
-                          className="w-full text-left transition hover:text-[#1f6b1f]"
-                          onClick={() => onRowClick?.(row)}
-                        >
-                          {row.root}
-                        </button>
-                      </td>
-                      <td className="px-2 py-2">
-                        <div className="flex items-center justify-end gap-2">
-                          <div className="h-3 w-[150px] overflow-hidden rounded-sm" style={{ backgroundColor: TABLE_BAR_BG }}>
-                            <div className="h-full rounded-sm" style={{ width: `${width}%`, backgroundColor: TABLE_BAR }} />
-                          </div>
-                          <span className="w-4 text-right text-xs font-semibold tabular-nums">{row.total}</span>
+              pagedRows.map((row) => {
+                const width = Math.max(8, Math.round((row.total / maxValue) * 100));
+                return (
+                  <tr
+                    key={row.id}
+                    className="border-b border-[oklch(0.9_0.01_90_/_0.5)] transition hover:bg-[oklch(0.97_0.01_145_/_0.4)]"
+                  >
+                    <td className="px-2 py-2 font-semibold text-[var(--text-secondary)]">
+                      {row.remarkCase}
+                    </td>
+                    <td className="px-2 py-2">{row.branch}</td>
+                    <td className="px-2 py-2">{row.airline}</td>
+                    <td className="px-2 py-2">{row.category}</td>
+                    <td className="px-2 py-2">{row.requirement}</td>
+                    <td className="px-2 py-2">
+                      <button
+                        type="button"
+                        className="w-full text-left text-[12px] font-semibold transition hover:text-[var(--brand-emerald-700)]"
+                        onClick={() => onRowClick?.(row)}
+                      >
+                        {row.root}
+                      </button>
+                    </td>
+                    <td className="px-2 py-2">
+                      <div className="flex items-center justify-end gap-2">
+                        <div className="h-2.5 w-[100px] overflow-hidden rounded-full bg-[oklch(0.95_0.01_90_/_0.6)]">
+                          <div
+                            className="h-full rounded-full bg-[var(--brand-emerald-500)]"
+                            style={{ width: `${width}%` }}
+                          />
                         </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )
+                        <span className="w-5 text-right text-[11px] font-bold tabular-nums">
+                          {row.total}
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
       </div>
-    </CardShell>
+      <Pager
+        page={safePage}
+        totalPages={totalPages}
+        start={start}
+        end={end}
+        total={allRows.length}
+        onPrev={() => setPage((current) => Math.max(0, current - 1))}
+        onNext={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
+      />
+    </SummarySectionCard>
   );
 }
 
@@ -397,12 +439,7 @@ export function GsePerformanceTab({ reports }: GsePerformanceTabProps) {
   const { openDrilldown, DrilldownRenderer } = useDrilldown();
 
   const gseReports = useMemo(
-    () =>
-      deferredReports.filter((report) => {
-        if (!isIncludedServiceType(report)) return false;
-        if (!hasIncludedRequirement(report)) return false;
-        return Boolean(getReportType(report));
-      }),
+    () => deferredReports.filter((report) => isIncludedServiceType(report)),
     [deferredReports]
   );
 
@@ -417,7 +454,8 @@ export function GsePerformanceTab({ reports }: GsePerformanceTabProps) {
         buckets[month.monthKey] = {
           id: month.monthKey,
           monthKey: month.monthKey,
-          label: month.label,
+          label: month.displayLabel,
+          displayLabel: month.displayLabel,
           total: 0,
           timestamp: month.timestamp,
         };
@@ -429,9 +467,18 @@ export function GsePerformanceTab({ reports }: GsePerformanceTabProps) {
     return Object.values(buckets).sort((a, b) => b.timestamp - a.timestamp);
   }, [gseReports]);
 
-  const reportCategoryRows = useMemo(
-    () => aggregateMetricRows(gseReports, (report) => getReportType(report)),
+  const pieReports = useMemo(
+    () =>
+      gseReports.filter((report) => {
+        const req = getGseRequirement(report).toLowerCase();
+        return req !== 'non gse report' && req !== '';
+      }),
     [gseReports]
+  );
+
+  const reportCategoryRows = useMemo(
+    () => aggregateMetricRows(pieReports, (report) => report.remarks_case),
+    [pieReports]
   );
 
   const rootClassificationRows = useMemo(
@@ -439,114 +486,175 @@ export function GsePerformanceTab({ reports }: GsePerformanceTabProps) {
     [gseReports]
   );
 
+  const motorizeExcludedRemarksSet = useMemo(
+    () => new Set(EXCLUDED_REMARKS_CASES_MOTORIZE),
+    []
+  );
+
+  const nonMotorizeExcludedRemarksSet = useMemo(
+    () => new Set(EXCLUDED_REMARKS_CASES_NON_MOTORIZE),
+    []
+  );
+
   const motorizedReports = useMemo(
-    () => gseReports.filter((report) => getReportType(report) === MOTORIZE_LABEL),
-    [gseReports]
+    () =>
+      gseReports.filter((report) => {
+        const remarks = normalizeLower(report.remarks_case);
+        return !motorizeExcludedRemarksSet.has(remarks);
+      }),
+    [gseReports, motorizeExcludedRemarksSet]
   );
 
   const nonMotorizedReports = useMemo(
-    () => gseReports.filter((report) => getReportType(report) === NON_MOTORIZE_LABEL),
-    [gseReports]
+    () =>
+      gseReports.filter((report) => {
+        const remarks = normalizeLower(report.remarks_case);
+        return !nonMotorizeExcludedRemarksSet.has(remarks);
+      }),
+    [gseReports, nonMotorizeExcludedRemarksSet]
   );
 
   const motorizedRootRows = useMemo(
-    () => aggregateMetricRows(motorizedReports, (report) => report.identification_of_root || report.root_caused),
+    () =>
+      aggregateMetricRows(motorizedReports, (report) => report.identification_of_root || report.root_caused),
     [motorizedReports]
   );
 
   const nonMotorizedRootRows = useMemo(
-    () => aggregateMetricRows(nonMotorizedReports, (report) => report.identification_of_root || report.root_caused),
+    () =>
+      aggregateMetricRows(nonMotorizedReports, (report) => report.identification_of_root || report.root_caused),
     [nonMotorizedReports]
   );
 
-  const detailGroups = useMemo(() => aggregateDetailGroups(gseReports), [gseReports]);
-
-  const totalCategory = reportCategoryRows.reduce((sum, row) => sum + row.total, 0);
+  const detailRows = useMemo(() => aggregateDetailRows(gseReports), [gseReports]);
+  const detailGroups = useMemo(() => groupDetailsByRemarkCase(detailRows), [detailRows]);
 
   return (
     <div className="space-y-6">
       <div className="grid gap-5 xl:grid-cols-3">
-        <CardShell title="Monthly Report">
-          <div className="h-[210px] w-full">
+        <SummarySectionCard title="Monthly Report" badge="GSE Performance">
+          <div className="h-[255px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={monthlyRows} layout="vertical" margin={{ top: 4, right: 12, left: 12, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e8e8e8" />
-                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
-                <YAxis type="category" dataKey="label" width={56} tick={{ fontSize: 14 }} />
-                <Tooltip />
+              <BarChart
+                data={monthlyRows}
+                layout="vertical"
+                margin={{ top: 4, right: 20, left: 12, bottom: 4 }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  horizontal={false}
+                  stroke="oklch(0.9 0.01 90 / 0.7)"
+                />
+                <XAxis
+                  type="number"
+                  allowDecimals={false}
+                  tick={{ fontSize: 10, fill: 'var(--text-muted)' }}
+                  axisLine={{ stroke: 'oklch(0.9 0.01 90 / 0.5)' }}
+                />
+                <YAxis
+                  type="category"
+                  dataKey="displayLabel"
+                  width={90}
+                  tick={{ fontSize: 10, fontWeight: 700, fill: 'var(--text-primary)' }}
+                  axisLine={{ stroke: 'oklch(0.9 0.01 90 / 0.5)' }}
+                />
+                <Tooltip
+                  contentStyle={{
+                    background: 'oklch(1 0 0 / 0.9)',
+                    border: '1px solid oklch(0.9 0.01 90 / 0.7)',
+                    borderRadius: '12px',
+                    fontSize: '11px',
+                    backdropFilter: 'blur(12px)',
+                  }}
+                />
                 <Bar
                   dataKey="total"
-                  fill={TOP_BAR_COLOR}
-                  radius={[0, 0, 0, 0]}
-                  maxBarSize={40}
+                  fill="oklch(0.65 0.18 160)"
+                  radius={[0, 6, 6, 0]}
+                  maxBarSize={32}
                   onClick={(value: unknown) => {
                     const row = value as MonthMetricRow | undefined;
                     if (!row?.monthKey) return;
-                    const filtered = gseReports.filter((report) => getMonthInfo(report)?.monthKey === row.monthKey);
-                    openDrilldown(filtered, `Monthly Report: ${row.label}`);
+                    const filtered = gseReports.filter(
+                      (report) => getMonthInfo(report)?.monthKey === row.monthKey
+                    );
+                    openDrilldown(filtered, `Monthly Report: ${row.displayLabel}`);
                   }}
-                >
-                  <LabelList dataKey="total" position="right" style={{ fontSize: 11, fontWeight: 600 }} />
-                </Bar>
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </CardShell>
+        </SummarySectionCard>
 
-        <CardShell title="Report Category">
-          <div className="h-[210px] w-full">
+        <SummarySectionCard title="Report Category" badge="GSE Performance">
+          <div className="h-[255px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={reportCategoryRows}
                   dataKey="total"
                   nameKey="label"
-                  outerRadius={78}
-                  label={({ value }) => value}
+                  outerRadius={75}
+                  innerRadius={40}
                   onClick={(value: unknown) => {
                     const row = (value as { payload?: MetricRow } | undefined)?.payload;
                     if (!row?.label) return;
-                    const filtered = gseReports.filter((report) => getReportType(report) === row.label);
+                    const filtered = pieReports.filter(
+                      (report) => normalizeText(report.remarks_case) === row.label
+                    );
                     openDrilldown(filtered, `Report Category: ${row.label}`);
                   }}
                 >
                   {reportCategoryRows.map((row, index) => (
-                    <Cell key={row.id} fill={PIE_COLORS[index % PIE_COLORS.length]} />
+                    <Cell
+                      key={row.id}
+                      fill={PIE_COLORS[index % PIE_COLORS.length]}
+                      stroke="oklch(1 0 0 / 0.8)"
+                      strokeWidth={2}
+                    />
                   ))}
                 </Pie>
-                <Tooltip />
+                <Tooltip
+                  contentStyle={{
+                    background: 'oklch(1 0 0 / 0.9)',
+                    border: '1px solid oklch(0.9 0.01 90 / 0.7)',
+                    borderRadius: '12px',
+                    fontSize: '11px',
+                    backdropFilter: 'blur(12px)',
+                  }}
+                />
+                <Legend
+                  verticalAlign="bottom"
+                  align="center"
+                  iconType="circle"
+                  iconSize={8}
+                  formatter={(value) => (
+                    <span className="text-[10px] font-bold text-[var(--text-primary)]">
+                      {String(value)}
+                    </span>
+                  )}
+                />
               </PieChart>
             </ResponsiveContainer>
           </div>
+        </SummarySectionCard>
 
-          <div className="mt-2 flex flex-wrap items-center gap-4 px-2 text-[11px] text-[#3d3d3d]">
-            {reportCategoryRows.map((row, index) => {
-              const percentage = totalCategory > 0 ? Math.round((row.total / totalCategory) * 100) : 0;
-              return (
-                <div key={row.id} className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: PIE_COLORS[index % PIE_COLORS.length] }} />
-                  <span>{row.label}</span>
-                  <span className="text-[#777777]">({percentage}%)</span>
-                </div>
-              );
-            })}
-          </div>
-        </CardShell>
-
-        <RootCauseTableCard
-          title="Report GSE Root cause Classification"
+        <MetricTable
+          title="Report GSE Root Cause Classification"
           firstColumnLabel="Case Classification"
           rows={rootClassificationRows}
-          itemsPerPage={3}
+          itemsPerPage={5}
           onRowClick={(label) => {
-            const filtered = gseReports.filter((report) => normalizeText(report.case_classification) === label);
+            const filtered = gseReports.filter(
+              (report) => normalizeText(report.case_classification) === label
+            );
             openDrilldown(filtered, `Root Cause Classification: ${label}`);
           }}
         />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-2">
-        <RootCauseTableCard
+        <MetricTable
           title="GSE MOTORIZE - GSE Root Cause Report"
           firstColumnLabel="Identification of Root"
           rows={motorizedRootRows}
@@ -559,8 +667,8 @@ export function GsePerformanceTab({ reports }: GsePerformanceTabProps) {
           }}
         />
 
-        <RootCauseTableCard
-          title="GSE NON MOTORIZE - GSE Root Cause Report"
+        <MetricTable
+          title="GSE NON-MOTORIZE - GSE Root Cause Report"
           firstColumnLabel="Identification of Root"
           rows={nonMotorizedRootRows}
           itemsPerPage={5}
@@ -573,13 +681,11 @@ export function GsePerformanceTab({ reports }: GsePerformanceTabProps) {
         />
       </div>
 
-      <DetailIdentificationTable
+      <DetailGseTable
         groups={detailGroups}
         onRowClick={(row) => {
           const filtered = gseReports.filter((report) => {
-            const reportType = getReportType(report);
-            if (reportType !== row.remarkCase) return false;
-
+            const remarkCase = normalizeText(report.remarks_case || '', '').trim();
             const branch = normalizeText(report.stations?.code || report.branch || 'Unknown').toUpperCase();
             const airline = normalizeText(report.airlines || report.airline || 'Unknown');
             const category = normalizeText(report.accident_incident || report.category || '-');
@@ -587,6 +693,7 @@ export function GsePerformanceTab({ reports }: GsePerformanceTabProps) {
             const root = normalizeText(report.identification_of_root || report.root_caused || '-', '-');
 
             return (
+              remarkCase === row.remarkCase &&
               branch === row.branch &&
               airline === row.airline &&
               category === row.category &&
