@@ -82,7 +82,7 @@ export function computeTrend(current: number, previous: number): TrendDirection 
   const delta = current - previous;
   const pctChange = Math.abs(delta / previous);
   if (pctChange < 0.02) return 'flat';
-  return delta > 0 ? 'up' : 'down';
+  return delta > 0 ? 'down' : 'up'; // Inverted: if current > previous, quantity is increasing (declining trend), so show down arrow
 }
 
 /** Compute percentage delta string */

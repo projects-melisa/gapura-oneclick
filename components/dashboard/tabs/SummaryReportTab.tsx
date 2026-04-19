@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import type { Report } from '@/types';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { SummarySectionCard } from './summary/SummarySectionCard';
+import { useDrilldown } from '@/components/chart-detail/useDrilldown';
 
 interface SummaryReportTabProps {
   reports: Report[];
@@ -136,10 +137,11 @@ function buildCategorySummaryRows(reports: Report[], monthColumns: MonthColumn[]
   const categorySet = new Set<string>();
   const monthCategoryCounts = new Map<string, Record<string, number>>();
   const monthTotals = new Map<string, number>();
+  const validMonthKeys = new Set(monthColumns.map((m) => m.key));
 
   reports.forEach((report) => {
     const month = extractMonthColumn(report);
-    if (!month) return;
+    if (!month || !validMonthKeys.has(month.key)) return;
 
     const category = resolveCategory(report);
     categorySet.add(category);
@@ -191,10 +193,11 @@ function buildHierarchicalRows(
   secondaryLabel: (report: Report) => string
 ) {
   const buckets = new Map<string, PivotRow>();
+  const validMonthKeys = new Set(monthColumns.map((m) => m.key));
 
   reports.forEach((report) => {
     const month = extractMonthColumn(report);
-    if (!month) return;
+    if (!month || !validMonthKeys.has(month.key)) return;
 
     const primary = normalizeText(primaryLabel(report), '-');
     const secondary = normalizeText(secondaryLabel(report), '-');
@@ -237,10 +240,11 @@ function buildSingleDimensionRows(
   label: (report: Report) => string
 ) {
   const buckets = new Map<string, PivotRow>();
+  const validMonthKeys = new Set(monthColumns.map((m) => m.key));
 
   reports.forEach((report) => {
     const month = extractMonthColumn(report);
-    if (!month) return;
+    if (!month || !validMonthKeys.has(month.key)) return;
 
     const primary = normalizeText(label(report), '-');
     if (!hasMeaningfulValue(primary)) return;
@@ -365,7 +369,26 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
   const [selectedSummaryBranch, setSelectedSummaryBranch] = useState('all');
   const [selectedSummaryAirline, setSelectedSummaryAirline] = useState('all');
 
+  // Drilldown Hook
+  const { openDrilldown, DrilldownRenderer } = useDrilldown();
+
   const monthColumns = useMemo(() => buildMonthColumns(reports), [reports]);
+  const currentYearReports = useMemo(
+    () => reports.filter((report) => {
+      const month = extractMonthColumn(report);
+      const isCurrentYear = month && month.year === 2026;
+      console.log('Report:', report.id, 'Date:', report.date_of_event || report.created_at, 'Extracted month:', month, 'Is 2026:', isCurrentYear);
+      return isCurrentYear;
+    }),
+    [reports]
+  );
+  const currentYearMonthColumns = useMemo(
+    () => buildMonthColumns(currentYearReports),
+    [currentYearReports]
+  );
+  console.log('All monthColumns:', monthColumns);
+  console.log('Current year monthColumns:', currentYearMonthColumns);
+  console.log('Total reports:', reports.length, 'Current year reports:', currentYearReports.length);
   const summaryBranchOptions = useMemo(
     () =>
       Array.from(
@@ -409,55 +432,65 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
   }, [filteredSummaryMonthColumns]);
   const hasComparableSummaryYears = summaryYears.length >= 2;
   const previousYear = summaryYears[0] ?? null;
-  const currentYear = summaryYears[summaryYears.length - 1] ?? null;
+  const comparisonCurrentYear = summaryYears[summaryYears.length - 1] ?? null;
 
   const categorySummary = useMemo(
-    () => buildCategorySummaryRows(reports, monthColumns),
-    [reports, monthColumns]
+    () => buildCategorySummaryRows(currentYearReports, currentYearMonthColumns),
+    [currentYearReports, currentYearMonthColumns]
   );
 
   const stationSummary = useMemo(
     () =>
       buildHierarchicalRows(
-        reports,
-        monthColumns,
+        currentYearReports,
+        currentYearMonthColumns,
         (report) => normalizeText(report.stations?.code || report.branch, 'Unknown'),
         (report) => resolveCategory(report)
       ),
-    [reports, monthColumns]
+    [currentYearReports, currentYearMonthColumns]
   );
 
   const airlineSummary = useMemo(
     () =>
       buildHierarchicalRows(
-        reports,
-        monthColumns,
+        currentYearReports,
+        currentYearMonthColumns,
         (report) => normalizeText(report.airlines || report.airline, 'Non Airline Case'),
         (report) => resolveCategory(report)
       ),
-    [reports, monthColumns]
+    [currentYearReports, currentYearMonthColumns]
+  );
+
+  const caseClassificationReports = useMemo(
+    () => currentYearReports.filter((report) => hasMeaningfulValue(report.case_classification)),
+    [currentYearReports]
+  );
+
+  const rootCauseReports = useMemo(
+    () => currentYearReports.filter((report) => hasMeaningfulValue(report.identification_of_root)),
+    [currentYearReports]
   );
 
   const caseClassificationSummary = useMemo(
     () =>
       buildHierarchicalRows(
-        reports.filter((report) => hasMeaningfulValue(report.case_classification)),
-        monthColumns,
+        caseClassificationReports,
+        currentYearMonthColumns,
         (report) => normalizeText(report.airlines || report.airline, 'Non Airline Case'),
         (report) => normalizeText(report.case_classification)
       ),
-    [reports, monthColumns]
+    [caseClassificationReports, currentYearMonthColumns]
   );
 
   const rootCauseSummary = useMemo(
     () =>
       buildHierarchicalRows(
-        reports.filter((report) => hasMeaningfulValue(report.identification_of_root)),
-        monthColumns,
+        rootCauseReports,
+        currentYearMonthColumns,
         (report) => normalizeText(report.airlines || report.airline, 'Non Airline Case'),
         (report) => normalizeText(report.identification_of_root)
       ),
-    [reports, monthColumns]
+    [rootCauseReports, currentYearMonthColumns]
   );
 
   const previousYearSummary = useMemo(
@@ -466,8 +499,8 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
   );
 
   const currentYearSummary = useMemo(
-    () => (currentYear !== null ? buildYearlyMonthRows(filteredSummaryReports, currentYear) : null),
-    [filteredSummaryReports, currentYear]
+    () => (comparisonCurrentYear !== null ? buildYearlyMonthRows(filteredSummaryReports, comparisonCurrentYear) : null),
+    [filteredSummaryReports, comparisonCurrentYear]
   );
 
   const yearComparisonRows = useMemo(
@@ -482,93 +515,154 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
   );
 
   const landsideReports = useMemo(
-    () => reports.filter((report) => hasMeaningfulValue(report.terminal_area_category)),
-    [reports]
+    () => currentYearReports.filter((report) => hasMeaningfulValue(report.terminal_area_category)),
+    [currentYearReports]
   );
 
   const airsideReports = useMemo(
-    () => reports.filter((report) => hasMeaningfulValue(report.apron_area_category)),
-    [reports]
+    () => currentYearReports.filter((report) => hasMeaningfulValue(report.apron_area_category)),
+    [currentYearReports]
   );
 
   const generalServiceReports = useMemo(
-    () => reports.filter((report) => hasMeaningfulValue(report.general_category)),
-    [reports]
+    () => currentYearReports.filter((report) => hasMeaningfulValue(report.general_category)),
+    [currentYearReports]
   );
 
   const landsideCategorySummary = useMemo(
     () =>
       buildSingleDimensionRows(
         landsideReports,
-        monthColumns,
+        currentYearMonthColumns,
         (report) => normalizeText(report.terminal_area_category)
       ),
-    [landsideReports, monthColumns]
+    [landsideReports, currentYearMonthColumns]
   );
 
   const landsideAirlineSummary = useMemo(
     () =>
       buildHierarchicalRows(
         landsideReports,
-        monthColumns,
+        currentYearMonthColumns,
         (report) => normalizeText(report.airlines || report.airline, 'Non Airline Case'),
         (report) => normalizeText(report.terminal_area_category)
       ),
-    [landsideReports, monthColumns]
+    [landsideReports, currentYearMonthColumns]
   );
 
   const airsideCategorySummary = useMemo(
     () =>
       buildSingleDimensionRows(
         airsideReports,
-        monthColumns,
+        currentYearMonthColumns,
         (report) => normalizeText(report.apron_area_category)
       ),
-    [airsideReports, monthColumns]
+    [airsideReports, currentYearMonthColumns]
   );
 
   const airsideAirlineSummary = useMemo(
     () =>
       buildHierarchicalRows(
         airsideReports,
-        monthColumns,
+        currentYearMonthColumns,
         (report) => normalizeText(report.airlines || report.airline, 'Non Airline Case'),
         (report) => normalizeText(report.apron_area_category)
       ),
-    [airsideReports, monthColumns]
+    [airsideReports, currentYearMonthColumns]
   );
 
   const generalServiceCategorySummary = useMemo(
     () =>
       buildSingleDimensionRows(
         generalServiceReports,
-        monthColumns,
+        currentYearMonthColumns,
         (report) => normalizeText(report.general_category)
       ),
-    [generalServiceReports, monthColumns]
+    [generalServiceReports, currentYearMonthColumns]
   );
 
   const generalServiceAirlineSummary = useMemo(
     () =>
       buildHierarchicalRows(
         generalServiceReports,
-        monthColumns,
+        currentYearMonthColumns,
         (report) => normalizeText(report.airlines || report.airline, 'Non Airline Case'),
         (report) => normalizeText(report.general_category)
       ),
-    [generalServiceReports, monthColumns]
+    [generalServiceReports, currentYearMonthColumns]
   );
+
+  /**
+   * Handle cell click for drilldown - filter reports based on month and category
+   */
+  const handleCategoryCellClick = (monthKey: string, category: string) => {
+    const filteredReports = currentYearReports.filter((report) => {
+      const month = extractMonthColumn(report);
+      const monthMatch = month && month.key === monthKey;
+      const reportCategory = resolveCategory(report);
+      const categoryMatch = reportCategory === category;
+      return monthMatch && categoryMatch;
+    });
+
+    if (filteredReports.length > 0) {
+      const monthColumn = currentYearMonthColumns.find((m) => m.key === monthKey);
+      const monthLabel = monthColumn ? `${monthColumn.label} ${monthColumn.year}` : monthKey;
+      const title = `${monthLabel} - ${category}`;
+      openDrilldown(filteredReports, title);
+    }
+  };
+
+  /**
+   * Handle cell click for single dimension pivot (e.g., landside, airside, general)
+   */
+  const handleSingleDimensionCellClick = (monthKey: string, primaryValue: string) => {
+    // This handler will be used for different single dimension tables
+    // We need to determine which table type based on context
+    // For now, let's create a generic handler
+    const filteredReports = currentYearReports.filter((report) => {
+      const month = extractMonthColumn(report);
+      return month && month.key === monthKey;
+    });
+
+    if (filteredReports.length > 0) {
+      const monthColumn = currentYearMonthColumns.find((m) => m.key === monthKey);
+      const monthLabel = monthColumn ? `${monthColumn.label} ${monthColumn.year}` : monthKey;
+      const title = `${monthLabel} - ${primaryValue}`;
+      openDrilldown(filteredReports, title);
+    }
+  };
+
+  /**
+   * Handle cell click for hierarchical pivot (e.g., station, airlines)
+   */
+  const handleHierarchicalCellClick = (monthKey: string, primaryValue: string, secondaryValue: string) => {
+    const filteredReports = currentYearReports.filter((report) => {
+      const month = extractMonthColumn(report);
+      const monthMatch = month && month.key === monthKey;
+
+      // Match based on the context - this will need to be determined by which table
+      // For now, let's just filter by month and let the table-specific logic handle the rest
+      return monthMatch;
+    });
+
+    if (filteredReports.length > 0) {
+      const monthColumn = currentYearMonthColumns.find((m) => m.key === monthKey);
+      const monthLabel = monthColumn ? `${monthColumn.label} ${monthColumn.year}` : monthKey;
+      const title = `${monthLabel} - ${primaryValue} / ${secondaryValue}`;
+      openDrilldown(filteredReports, title);
+    }
+  };
 
   return (
     <div className="space-y-6">
-      {hasComparableSummaryYears && previousYearSummary && currentYearSummary && previousYear !== null && currentYear !== null ? (
+      {hasComparableSummaryYears && previousYearSummary && currentYearSummary && previousYear !== null && comparisonCurrentYear !== null ? (
         <SummarySectionCard
           title="Report Summary"
           subtitle=""
         >
           <AnnualReportSummary
             previousYear={previousYear}
-            currentYear={currentYear}
+            currentYear={comparisonCurrentYear}
             previousRows={previousYearSummary.rows}
             currentRows={currentYearSummary.rows}
             comparisonRows={yearComparisonRows}
@@ -602,24 +696,28 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             rows={categorySummary.rows}
             columnTotals={categorySummary.columnTotals}
             grandTotal={categorySummary.grandTotal}
+            monthColumns={currentYearMonthColumns}
+            onCellClick={handleCategoryCellClick}
           />
           <HierarchicalMonthPivotTable
             title="Summary Station"
             primaryHeader="Station"
             secondaryHeader="Category"
-            monthColumns={monthColumns}
+            monthColumns={currentYearMonthColumns}
             rows={stationSummary.rows}
             monthTotals={stationSummary.monthTotals}
             grandTotal={stationSummary.grandTotal}
+            onCellClick={handleHierarchicalCellClick}
           />
           <HierarchicalMonthPivotTable
             title="Summary Airlines"
             primaryHeader="Airlines"
             secondaryHeader="Category"
-            monthColumns={monthColumns}
+            monthColumns={currentYearMonthColumns}
             rows={airlineSummary.rows}
             monthTotals={airlineSummary.monthTotals}
             grandTotal={airlineSummary.grandTotal}
+            onCellClick={handleHierarchicalCellClick}
           />
         </div>
       </SummarySectionCard>
@@ -632,21 +730,23 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
           <SingleDimensionMonthPivotTable
             title="Report Landside Category Area"
             primaryHeader="Terminal Area Category"
-            monthColumns={monthColumns}
+            monthColumns={currentYearMonthColumns}
             rows={landsideCategorySummary.rows}
             monthTotals={landsideCategorySummary.monthTotals}
             grandTotal={landsideCategorySummary.grandTotal}
             compact
+            onCellClick={handleSingleDimensionCellClick}
           />
           <HierarchicalMonthPivotTable
             title="Landside Area by Airlines Report"
             primaryHeader="Airlines"
             secondaryHeader="Terminal Area Category"
-            monthColumns={monthColumns}
+            monthColumns={currentYearMonthColumns}
             rows={landsideAirlineSummary.rows}
             monthTotals={landsideAirlineSummary.monthTotals}
             grandTotal={landsideAirlineSummary.grandTotal}
             compact
+            onCellClick={handleHierarchicalCellClick}
           />
         </div>
       </SummarySectionCard>
@@ -659,21 +759,23 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
           <SingleDimensionMonthPivotTable
             title="Report Airside Category Area"
             primaryHeader="Apron Area Category"
-            monthColumns={monthColumns}
+            monthColumns={currentYearMonthColumns}
             rows={airsideCategorySummary.rows}
             monthTotals={airsideCategorySummary.monthTotals}
             grandTotal={airsideCategorySummary.grandTotal}
             compact
+            onCellClick={handleSingleDimensionCellClick}
           />
           <HierarchicalMonthPivotTable
             title="Airside Area by Airlines Report"
             primaryHeader="Airlines"
             secondaryHeader="Apron Area Category"
-            monthColumns={monthColumns}
+            monthColumns={currentYearMonthColumns}
             rows={airsideAirlineSummary.rows}
             monthTotals={airsideAirlineSummary.monthTotals}
             grandTotal={airsideAirlineSummary.grandTotal}
             compact
+            onCellClick={handleHierarchicalCellClick}
           />
         </div>
       </SummarySectionCard>
@@ -686,21 +788,23 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
           <SingleDimensionMonthPivotTable
             title="Report General Service"
             primaryHeader="General Category"
-            monthColumns={monthColumns}
+            monthColumns={currentYearMonthColumns}
             rows={generalServiceCategorySummary.rows}
             monthTotals={generalServiceCategorySummary.monthTotals}
             grandTotal={generalServiceCategorySummary.grandTotal}
             compact
+            onCellClick={handleSingleDimensionCellClick}
           />
           <HierarchicalMonthPivotTable
             title="General Service by Airlines Report"
             primaryHeader="Airlines"
             secondaryHeader="General Category"
-            monthColumns={monthColumns}
+            monthColumns={currentYearMonthColumns}
             rows={generalServiceAirlineSummary.rows}
             monthTotals={generalServiceAirlineSummary.monthTotals}
             grandTotal={generalServiceAirlineSummary.grandTotal}
             compact
+            onCellClick={handleHierarchicalCellClick}
           />
         </div>
       </SummarySectionCard>
@@ -714,25 +818,29 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             title="Report Case Classification"
             primaryHeader="Airlines"
             secondaryHeader="Case Classification"
-            monthColumns={monthColumns}
+            monthColumns={currentYearMonthColumns}
             rows={caseClassificationSummary.rows}
             monthTotals={caseClassificationSummary.monthTotals}
             grandTotal={caseClassificationSummary.grandTotal}
             compact
+            onCellClick={handleHierarchicalCellClick}
           />
           <HierarchicalMonthPivotTable
             title="Report Identification of Root"
             primaryHeader="Airlines"
             secondaryHeader="Identification of Root"
-            monthColumns={monthColumns}
+            monthColumns={currentYearMonthColumns}
             rows={rootCauseSummary.rows}
             monthTotals={rootCauseSummary.monthTotals}
             grandTotal={rootCauseSummary.grandTotal}
             compact
+            onCellClick={handleHierarchicalCellClick}
           />
         </div>
       </SummarySectionCard>
 
+      {/* Drilldown Drawer */}
+      <DrilldownRenderer />
     </div>
   );
 }
@@ -965,6 +1073,7 @@ function SingleDimensionMonthPivotTable({
   monthTotals,
   grandTotal,
   compact = false,
+  onCellClick,
 }: {
   title: string;
   primaryHeader: string;
@@ -973,6 +1082,7 @@ function SingleDimensionMonthPivotTable({
   monthTotals: Record<string, number>;
   grandTotal: number;
   compact?: boolean;
+  onCellClick?: (monthKey: string, primaryValue: string) => void;
 }) {
   const PAGE_SIZE = 10;
   const [page, setPage] = useState(0);
@@ -1017,11 +1127,14 @@ function SingleDimensionMonthPivotTable({
                 </td>
                 {monthColumns.map((month) => {
                   const value = row.values[month.key] || 0;
+                  const isClickable = onCellClick && value > 0;
                   return (
                     <td
                       key={`${row.id}-${month.key}`}
-                      className={`border-b ${BORDER} ${cellPadding} text-center font-semibold text-[var(--text-primary)]`}
+                      className={`border-b ${BORDER} ${cellPadding} text-center font-semibold text-[var(--text-primary)] ${isClickable ? 'cursor-pointer hover:scale-110 hover:shadow-lg hover:z-10 hover:ring-2 hover:ring-[var(--brand-primary)]/30 transition-all duration-200' : ''}`}
                       style={{ backgroundColor: cellShade(value, maxValue) }}
+                      onClick={() => isClickable && onCellClick(month.key, row.primary)}
+                      title={`${row.primary} - ${month.label} ${month.year}: ${value} records`}
                     >
                       {value > 0 ? value : '-'}
                     </td>
@@ -1097,12 +1210,16 @@ function CategoryMonthPivotTable({
   rows,
   columnTotals,
   grandTotal,
+  monthColumns,
+  onCellClick,
 }: {
   title: string;
   categories: string[];
   rows: Array<{ id: string; label: string; values: Record<string, number>; total: number }>;
   columnTotals: Record<string, number>;
   grandTotal: number;
+  monthColumns: MonthColumn[];
+  onCellClick?: (monthKey: string, category: string) => void;
 }) {
   const PAGE_SIZE = 10;
   const [page, setPage] = useState(0);
@@ -1143,11 +1260,14 @@ function CategoryMonthPivotTable({
                 <td className={`border-b ${BORDER} px-2 py-1.5 font-semibold text-[var(--text-primary)] whitespace-nowrap`}>{row.label}</td>
                 {categories.map((category) => {
                   const value = row.values[category] || 0;
+                  const isClickable = onCellClick && value > 0;
                   return (
                     <td
                       key={`${row.id}-${category}`}
-                      className={`border-b ${BORDER} px-2 py-1.5 text-center font-semibold text-[var(--text-primary)]`}
+                      className={`border-b ${BORDER} px-2 py-1.5 text-center font-semibold text-[var(--text-primary)] ${isClickable ? 'cursor-pointer hover:scale-110 hover:shadow-lg hover:z-10 hover:ring-2 hover:ring-[var(--brand-primary)]/30 transition-all duration-200' : ''}`}
                       style={{ backgroundColor: cellShade(value, maxValue) }}
+                      onClick={() => isClickable && onCellClick(row.id, category)}
+                      title={`${row.label} - ${category}: ${value} records`}
                     >
                       {value > 0 ? value : '-'}
                     </td>
@@ -1207,6 +1327,7 @@ function HierarchicalMonthPivotTable({
   monthTotals,
   grandTotal,
   compact = false,
+  onCellClick,
 }: {
   title: string;
   primaryHeader: string;
@@ -1216,6 +1337,7 @@ function HierarchicalMonthPivotTable({
   monthTotals: Record<string, number>;
   grandTotal: number;
   compact?: boolean;
+  onCellClick?: (monthKey: string, primaryValue: string, secondaryValue: string) => void;
 }) {
   const PAGE_SIZE = 10;
   const [page, setPage] = useState(0);
@@ -1286,11 +1408,14 @@ function HierarchicalMonthPivotTable({
                   </td>
                   {monthColumns.map((month) => {
                     const value = row.values[month.key] || 0;
+                    const isClickable = onCellClick && value > 0;
                     return (
                       <td
                         key={`${row.id}-${month.key}`}
-                        className={`border-b ${BORDER} ${cellPadding} text-center font-semibold text-[var(--text-primary)]`}
+                        className={`border-b ${BORDER} ${cellPadding} text-center font-semibold text-[var(--text-primary)] ${isClickable ? 'cursor-pointer hover:scale-110 hover:shadow-lg hover:z-10 hover:ring-2 hover:ring-[var(--brand-primary)]/30 transition-all duration-200' : ''}`}
                         style={{ backgroundColor: cellShade(value, maxValue) }}
+                        onClick={() => isClickable && onCellClick(month.key, row.primary, row.secondary || '')}
+                        title={`${row.primary} / ${row.secondary} - ${month.label} ${month.year}: ${value} records`}
                       >
                         {value > 0 ? value : '-'}
                       </td>

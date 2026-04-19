@@ -81,6 +81,10 @@ export function OpMetricCard({
       ? computeTrend(currentValue, previousValue)
       : null;
 
+  // Note: computeTrend now returns 'down' for numerical increases (bad trend)
+  // and 'up' for numerical decreases (good trend) for OP metrics where
+  // lower numbers are better (incidents, complaints, etc.)
+
   const deltaLabel: string | null =
     currentValue !== undefined && previousValue !== undefined
       ? computeDeltaLabel(currentValue, previousValue)

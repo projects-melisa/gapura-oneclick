@@ -1,12 +1,13 @@
 /**
  * @file
  * Dibuat oleh Claude
- * 
+ *
  * File ini berisi komponen HeatmapChart untuk visualisasi data dalam format heatmap
  * Mendukung single atau multiple Y-axis dengan warna hijau berdasarkan intensitas nilai
  */
 
 import { useState, useMemo } from 'react';
+import { useDrilldown } from '@/components/chart-detail/useDrilldown';
 
 /** Warna hijau untuk sel heatmap */
 const HEATMAP_GREEN = '#6b8e3d';
@@ -32,10 +33,12 @@ interface HeatmapChartProps {
     metric: string;
     /** Callback saat tombol detail diklik */
     onViewDetail?: () => void;
-    /** Callback saat sel heatmap diklik */
+    /** Callback saat sel heatmap diklik - deprecated, use built-in drilldown instead */
     onCellClick?: (xValue: string, yValues: string[]) => void;
     /** Tampilkan judul atau tidak */
     showTitle?: boolean;
+    /** Enable drilldown on cell click */
+    enableDrilldown?: boolean;
 }
 
 /**
@@ -67,16 +70,19 @@ interface HeatmapChartProps {
  * />
  * ```
  */
-export function HeatmapChart({ 
-    title, 
-    data, 
-    xAxis, 
-    yAxis, 
-    metric, 
+export function HeatmapChart({
+    title,
+    data,
+    xAxis,
+    yAxis,
+    metric,
     onViewDetail,
     onCellClick,
-    showTitle = true
+    showTitle = true,
+    enableDrilldown = true
 }: HeatmapChartProps) {
+    // Drilldown Hook
+    const { openDrilldown, DrilldownRenderer } = useDrilldown();
     // Support single or multiple yAxis fields
     const yFields = useMemo(() => Array.isArray(yAxis) ? yAxis : [yAxis], [yAxis]);
     const isMultiY = yFields.length > 1;
@@ -136,6 +142,33 @@ export function HeatmapChart({
     // Helper for heatmap cell background
     const allVals = rowKeys.flatMap(rk => xValues.map(x => pivotMap.get(rk)?.get(x) || 0));
     const maxVal = Math.max(...allVals, 1);
+
+    /**
+     * Handle cell click to show drilldown details
+     */
+    const handleCellClick = (xValue: string, yValues: string[]) => {
+        // Call legacy callback if provided
+        if (onCellClick) {
+            onCellClick(xValue, yValues);
+        }
+
+        // Open drilldown if enabled
+        if (enableDrilldown) {
+            // Filter data based on clicked cell
+            const filteredData = data.filter(row => {
+                const xMatch = String(row[xAxis]) === xValue;
+                const yMatch = yFields.every((field, idx) =>
+                    String(row[field] || '') === yValues[idx]
+                );
+                return xMatch && yMatch;
+            });
+
+            if (filteredData.length > 0) {
+                const cellTitle = `${title || 'Heatmap'}: ${yValues.join(' / ')} × ${xValue}`;
+                openDrilldown(filteredData, cellTitle);
+            }
+        }
+    };
     
     /**
      * Mendapatkan style untuk sel heatmap berdasarkan nilai
@@ -162,6 +195,7 @@ export function HeatmapChart({
     const currentRowKeys = rowKeys;
 
     return (
+        <>
         <div style={{
             background: '#fff',
             borderRadius: 8,
@@ -291,12 +325,12 @@ export function HeatmapChart({
                                     {xValues.map(x => {
                                         const val = pivotMap.get(rk)?.get(x) || 0;
                                         return (
-                                            <td 
-                                                key={x} 
+                                            <td
+                                                key={x}
                                                 style={{ ...getCellStyle(val), borderRight: '1px solid #f0f0f0' }}
                                                 onClick={() => {
-                                                    if (onCellClick && val > 0) {
-                                                        onCellClick(x, parts);
+                                                    if (val > 0 && (onCellClick || enableDrilldown)) {
+                                                        handleCellClick(x, parts);
                                                     }
                                                 }}
                                             >
@@ -349,8 +383,12 @@ export function HeatmapChart({
                     </tfoot>
                 </table>
             </div>
- 
+
              {/* Pagination removed in favor of scrolling */}
         </div>
+
+        {/* Drilldown Drawer */}
+        {enableDrilldown && <DrilldownRenderer />}
+        </>
     );
 }

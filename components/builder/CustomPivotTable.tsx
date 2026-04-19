@@ -15,6 +15,7 @@ import { PivotHeader } from './pivot/PivotHeader';
 import { PivotGrid } from './pivot/PivotGrid';
 import { cn } from '@/lib/utils';
 import { AlertCircle } from 'lucide-react';
+import { useDrilldown } from '@/components/chart-detail/useDrilldown';
 
 /**
  * Props untuk komponen CustomPivotTable
@@ -53,14 +54,14 @@ interface CustomPivotTableProps {
  * />
  * ```
  */
-export function CustomPivotTable({ 
-  result, 
-  title, 
-  viewMode = 'values', 
+export function CustomPivotTable({
+  result,
+  title,
+  viewMode = 'values',
   normalization = 'none',
-  compact = false 
+  compact = false
 }: CustomPivotTableProps) {
-  
+
   // State
   // Initialize normalization from prop, but allow internal toggle
   // If viewMode is 'percentage', default to 'row' normalization if not specific
@@ -68,6 +69,9 @@ export function CustomPivotTable({
   const [activeNormalization, setActiveNormalization] = useState<Normalization>(normalization);
   const [sortCol, setSortCol] = useState<string>('total');
   const [sortDesc, setSortDesc] = useState(true);
+
+  // Drilldown Hook
+  const { openDrilldown, DrilldownRenderer } = useDrilldown();
 
   // Data Processing Hook
   const processedData = usePivotData({
@@ -101,14 +105,27 @@ export function CustomPivotTable({
       }
   };
 
+  /**
+   * Menangani klik sel untuk membuka detail
+   * @function handleCellClick
+   * @param {any[]} filteredData - Data yang difilter berdasarkan sel yang diklik
+   * @param {string} rowLabel - Label baris
+   * @param {string} colLabel - Label kolom
+   * @returns {void}
+   */
+  const handleCellClick = (filteredData: any[], rowLabel: string, colLabel: string) => {
+      const cellTitle = `${title || 'Pivot Table'}: ${rowLabel} × ${colLabel}`;
+      openDrilldown(filteredData, cellTitle);
+  };
+
   return (
     <div className={cn(
         "flex flex-col h-full bg-white font-sans rounded-2xl border border-gray-200 shadow-sm overflow-hidden transition-all",
         compact ? "shadow-none border-0" : "shadow-sm"
     )}>
-      
+
       {/* 1. HEADER & CONTROLS */}
-      <PivotHeader 
+      <PivotHeader
           title={title}
           totalRecords={processedData.grandTotal}
           normalization={activeNormalization}
@@ -117,15 +134,19 @@ export function CustomPivotTable({
       />
 
       {/* 2. TABLE GRID */}
-      <PivotGrid 
+      <PivotGrid
           data={processedData}
           sortCol={sortCol}
           sortDesc={sortDesc}
           onSort={handleSort}
           normalization={activeNormalization}
           compact={compact}
+          rawData={result}
+          onCellClick={handleCellClick}
       />
-      
+
+      {/* 3. DRILLDOWN DRAWER */}
+      <DrilldownRenderer />
     </div>
   );
 }

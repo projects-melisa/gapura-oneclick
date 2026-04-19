@@ -2,6 +2,7 @@
 
 import React, { useMemo } from 'react';
 import type { QueryResult } from '@/types/builder';
+import { useDrilldown } from '@/components/chart-detail/useDrilldown';
 
 interface FeedbackPivotTableProps {
   title: string;
@@ -40,6 +41,9 @@ function getIntensity(value: number, max: number) {
  */
 export function FeedbackPivotTable({ title, result, rowKey, colKey, valueKey }: FeedbackPivotTableProps) {
   const { rows, columns } = result;
+
+  // Drilldown Hook
+  const { openDrilldown, DrilldownRenderer } = useDrilldown();
 
   // Auto-detect keys if not provided
   const keys = useMemo(() => {
@@ -103,14 +107,17 @@ export function FeedbackPivotTable({ title, result, rowKey, colKey, valueKey }: 
   }, [rows, keys]);
 
   const handleCellClick = (rowVal: string, colVal: string) => {
-    const params = new URLSearchParams(window.location.search);
-    // Assuming row is Branch and col is Area based on context
-    const branch = rowVal;
-    const area = colVal;
-    
-    params.set('branch', branch);
-    params.set('area', area);
-    window.location.href = `/dashboard/charts/area-report/detail?${params.toString()}`;
+    // Filter data based on clicked cell
+    const filteredData = rows.filter((row: any) => {
+      const rowValue = formatAxisLabel(String(row[keys.rk] ?? ''));
+      const colValue = formatAxisLabel(String(row[keys.ck] ?? ''));
+      return rowValue === rowVal && colValue === colVal;
+    });
+
+    if (filteredData.length > 0) {
+      const cellTitle = `${title}: ${rowVal} × ${colVal}`;
+      openDrilldown(filteredData, cellTitle);
+    }
   };
 
   const rowLabelWidthPx = useMemo(() => {
@@ -199,6 +206,9 @@ export function FeedbackPivotTable({ title, result, rowKey, colKey, valueKey }: 
           </div>
         ))}
       </div>
+
+      {/* Drilldown Drawer */}
+      <DrilldownRenderer />
     </div>
   );
 }

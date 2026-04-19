@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { PivotDataResult } from './usePivotData';
 import { Normalization } from '@/components/chart-detail/GlobalControlBar';
 import { PivotCell } from './PivotCell';
+import type { QueryResult } from '@/types/builder';
 
 interface PivotGridProps {
   data: PivotDataResult;
@@ -13,21 +14,25 @@ interface PivotGridProps {
   onSort: (col: string) => void;
   normalization: Normalization;
   compact?: boolean;
+  rawData?: QueryResult;
+  onCellClick?: (filteredData: any[], rowLabel: string, colLabel: string) => void;
 }
 
 const PAGE_SIZE = 12;
 
-export function PivotGrid({ 
-  data, 
-  sortCol, 
-  sortDesc, 
-  onSort, 
-  normalization, 
-  compact 
+export function PivotGrid({
+  data,
+  sortCol,
+  sortDesc,
+  onSort,
+  normalization,
+  compact,
+  rawData,
+  onCellClick
 }: PivotGridProps) {
-  
+
   const [currentPage, setCurrentPage] = useState(1);
-  const { rows, cols, matrix, rowStats, colStats, grandTotal, rowField } = data;
+  const { rows, cols, matrix, rowStats, colStats, grandTotal, rowField, colField } = data;
 
   const totalPages = Math.ceil(rows.length / PAGE_SIZE);
   const startIdx = (currentPage - 1) * PAGE_SIZE;
@@ -36,6 +41,21 @@ export function PivotGrid({
   const handleSort = (col: string) => {
       onSort(col);
       setCurrentPage(1); // Reset to page 1 on sort
+  };
+
+  const handleCellClick = (rowLabel: string, colLabel: string) => {
+    if (!rawData || !onCellClick) return;
+
+    // Filter raw data based on row and column labels
+    const filteredData = rawData.rows.filter((row: any) => {
+      const rowValue = String(row[rowField] || '').trim();
+      const colValue = String(row[colField] || '').trim();
+      return rowValue === rowLabel && colValue === colLabel;
+    });
+
+    if (filteredData.length > 0) {
+      onCellClick(filteredData, rowLabel, colLabel);
+    }
   };
 
   return (
@@ -123,7 +143,7 @@ export function PivotGrid({
                                         else contextMax = colStats[cols[0]].max;
 
                                         return (
-                                            <PivotCell 
+                                            <PivotCell
                                                 key={`${r}-${c}`}
                                                 value={val}
                                                 rowLabel={r}
@@ -133,6 +153,7 @@ export function PivotGrid({
                                                 grandTotal={grandTotal}
                                                 normalization={normalization}
                                                 contextMax={contextMax}
+                                                onClick={val > 0 && rawData && onCellClick ? () => handleCellClick(r, c) : undefined}
                                             />
                                         );
                                     })}
