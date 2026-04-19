@@ -1,14 +1,11 @@
 'use client';
 
 import { memo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { 
   MapPin, 
   Plane, 
   ChevronRight, 
-  Clock,
-  CheckCircle2,
-  AlertCircle,
   FileText
 } from 'lucide-react';
 import { STATUS_CONFIG, SEVERITY_CONFIG, ReportStatus } from '@/lib/constants/report-status';
@@ -148,7 +145,7 @@ export const ReportsList = memo(function ReportsList({ reports, onReportClick, l
                 <div className="flex flex-col items-end gap-3 flex-shrink-0">
                   <div 
                     className="flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wider"
-                    style={{ backgroundColor: `${status.bgColor}`, color: status.color }}
+                    style={{ backgroundColor: `${severity.color}15`, color: status.color }}
                   >
                     <StatIcon size={12} strokeWidth={3} />
                     {status.label}
@@ -259,7 +256,7 @@ export const ReportsList = memo(function ReportsList({ reports, onReportClick, l
             <div className="flex flex-col items-end gap-3 flex-shrink-0">
                <div 
                   className="flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wider"
-                  style={{ backgroundColor: `${status.bgColor}`, color: status.color }}
+                  style={{ backgroundColor: `${severity.color}15`, color: status.color }}
                >
                   <StatIcon size={12} strokeWidth={3} />
                   {status.label}

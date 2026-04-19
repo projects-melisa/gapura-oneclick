@@ -23,9 +23,7 @@ interface ReportsTableSectionProps {
  */
 export function ReportsTableSection({
   reports,
-  dateRange,
   onViewReport,
-  drilldownUrl,
 }: ReportsTableSectionProps) {
   const router = useRouter();
 
