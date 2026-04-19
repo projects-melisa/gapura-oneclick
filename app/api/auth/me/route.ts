@@ -7,7 +7,7 @@ import { verifySession } from '@/lib/auth-utils';
  * GET /api/auth/me
  * Returns current user's profile including station info
  */
-export async function GET(request: Request) {
+export async function GET() {
     try {
         const cookieStore = await cookies();
         const token = cookieStore.get('session')?.value;

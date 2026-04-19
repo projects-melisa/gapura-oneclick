@@ -78,7 +78,7 @@ export async function POST(req: Request) {
 
         if (error) return NextResponse.json({ error: error.message }, { status: 500 });
         return NextResponse.json(data);
-    } catch (err) {
+    } catch {
         return NextResponse.json({ error: 'Bad request' }, { status: 400 });
     }
 }
@@ -108,7 +108,7 @@ export async function PATCH(req: Request) {
 
         if (error) return NextResponse.json({ error: error.message }, { status: 500 });
         return NextResponse.json(data);
-    } catch (err) {
+    } catch {
         return NextResponse.json({ error: 'Bad request' }, { status: 400 });
     }
 }
