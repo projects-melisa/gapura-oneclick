@@ -1346,6 +1346,8 @@ export function JoumpaServiceTab({ allReports, reports }: JoumpaServiceTabProps)
                   src={joumpaLookerQrUrl}
                   alt="QR code dashboard Looker Joumpa Service"
                   className="h-64 w-64 rounded-2xl"
+                  loading="lazy"
+                  decoding="async"
                 />
               </div>
             </div>

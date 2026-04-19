@@ -908,7 +908,13 @@ export default function NewReportWizard() {
                                         {formData.evidence_urls.map((url, idx) => (
                                             <div key={idx} className="relative rounded-xl overflow-hidden border bg-white">
                                                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                <img src={url} alt={`evidence-${idx}`} className="w-full h-32 object-cover" />
+                                                <img
+                                                    src={url}
+                                                    alt={`evidence-${idx}`}
+                                                    className="w-full h-32 object-cover"
+                                                    loading="lazy"
+                                                    decoding="async"
+                                                />
                                                 <button
                                                     type="button"
                                                     onClick={() => removeEvidenceAt(idx)}

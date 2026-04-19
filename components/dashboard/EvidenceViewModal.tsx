@@ -65,6 +65,8 @@ export function EvidenceViewModal({ isOpen, onClose, evidenceUrls }: EvidenceVie
                     src={validUrls[currentIndex]}
                     alt={`Evidence ${currentIndex + 1}`}
                     className="max-w-full max-h-full object-contain"
+                    loading="lazy"
+                    decoding="async"
                   />
                 </div>
 

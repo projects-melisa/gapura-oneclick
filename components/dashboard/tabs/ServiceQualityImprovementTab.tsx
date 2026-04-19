@@ -1006,6 +1006,8 @@ function LookerQrCard({
                 src={qrUrl}
                 alt={`QR code ${title}`}
                 className="h-36 w-36 rounded-2xl object-contain"
+                loading="lazy"
+                decoding="async"
               />
             </button>
           </div>
@@ -1032,6 +1034,8 @@ function LookerQrCard({
                   src={qrUrl}
                   alt={`QR code ${title}`}
                   className="h-64 w-64 rounded-2xl object-contain"
+                  loading="lazy"
+                  decoding="async"
                 />
               </div>
             </div>
