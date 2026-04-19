@@ -240,7 +240,12 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
     () =>
       baseReports.filter((report) => {
         const serviceType = normalizeLower(report.service_business_type);
-        return serviceType !== '' && serviceType !== 'joumpa service' && serviceType !== 'gse service performance';
+        return (
+          (report.source_sheet || '').trim().toUpperCase() !== 'CGO' &&
+          serviceType !== '' &&
+          serviceType !== 'joumpa service' &&
+          serviceType !== 'gse service performance'
+        );
       }),
     [baseReports]
   );
