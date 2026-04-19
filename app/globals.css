@@ -1,0 +1,284 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ═══════════════════════════════════════════════════════════
+   PRISM V3 — Unified Design Tokens
+   Single source of truth for all CSS custom properties.
+   ═══════════════════════════════════════════════════════════ */
+
+:root {
+  /* Surface */
+  --surface-0: oklch(0.99 0.01 90);
+  --surface-1: oklch(0.985 0.015 90);
+  --surface-2: oklch(0.975 0.02 90);
+  --surface-3: oklch(0.95 0.025 90);
+  --surface-4: oklch(0.92 0.03 90);
+  --surface-glass: oklch(0.99 0.01 90 / 0.65);
+
+  /* Brand Aurora */
+  --aurora-1: oklch(0.85 0.15 200);
+  --aurora-2: oklch(0.80 0.18 280);
+  --aurora-3: oklch(0.85 0.16 170);
+
+  /* Brand Emerald */
+  --brand-emerald-50: oklch(0.95 0.05 165);
+  --brand-emerald-100: oklch(0.90 0.08 163);
+  --brand-emerald-400: oklch(0.70 0.16 160);
+  --brand-emerald-500: oklch(0.65 0.18 160);
+  --brand-emerald-600: oklch(0.58 0.2 162);
+  --brand-emerald-700: oklch(0.55 0.18 164);
+  --brand-primary: oklch(0.60 0.18 190);
+  --brand-accent: oklch(0.65 0.25 20);
+  --brand-gradient-start: oklch(0.60 0.18 190);
+  --brand-gradient-end: oklch(0.55 0.15 250);
+  --slider-highlight: linear-gradient(
+    135deg,
+    oklch(0.65 0.18 190 / 0.15),
+    oklch(0.55 0.15 250 / 0.15)
+  );
+
+  /* Accents */
+  --accent-cyan: oklch(0.65 0.18 200);
+  --accent-amber: oklch(0.70 0.20 75);
+  --accent-coral: oklch(0.60 0.22 25);
+  --accent-purple: oklch(0.55 0.18 280);
+
+  /* Text */
+  --text-primary: oklch(0.20 0.03 250);
+  --text-secondary: oklch(0.40 0.04 250);
+  --text-muted: oklch(0.55 0.03 250);
+  --text-on-brand: oklch(0.99 0.01 250);
+
+  /* Status */
+  --status-error: oklch(0.55 0.22 25);
+  --status-success: oklch(0.65 0.18 145);
+  --status-warning: oklch(0.75 0.16 75);
+
+  /* Borders */
+  --border-subtle: oklch(0 0 0 / 0.06);
+  --border-medium: oklch(0 0 0 / 0.12);
+  --border-focus: oklch(0.60 0.18 190 / 0.3);
+
+  /* Radius */
+  --radius-prism: clamp(0.5rem, 0.5rem + 1vw, 1.25rem);
+  --radius-sm: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+  --radius-full: 9999px;
+
+  /* Spacing */
+  --space-xs: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 0.75rem;
+  --space-lg: 1rem;
+  --space-xl: 1.5rem;
+  --space-2xl: 2rem;
+  --gap-xs: 0.25rem;
+  --gap-sm: 0.5rem;
+
+  /* Shadows */
+  --shadow-sm: 0 2px 4px oklch(0 0 0 / 0.04);
+  --shadow-md: 0 4px 12px oklch(0 0 0 / 0.08);
+  --shadow-lg: 0 12px 24px oklch(0 0 0 / 0.12);
+  --shadow-brand:
+    0 6px 20px oklch(0.52 0.15 160 / 0.25),
+    0 12px 40px oklch(0.52 0.15 160 / 0.18);
+  --shadow-brand-sm: 0 4px 12px oklch(0.52 0.15 160 / 0.15);
+  --shadow-brand-md: 0 8px 24px oklch(0.52 0.15 160 / 0.25);
+  --shadow-elevated: 0 12px 32px oklch(0 0 0 / 0.08);
+  --shadow-neutral-lg: 0 16px 40px oklch(0 0 0 / 0.1);
+  --shadow-spatial-sm:
+    0 2px 4px oklch(0 0 0 / 0.02),
+    0 4px 8px -2px oklch(0 0 0 / 0.04);
+  --shadow-spatial-md:
+    0 8px 16px -4px oklch(0 0 0 / 0.06),
+    0 20px 40px -8px oklch(0 0 0 / 0.08);
+  --shadow-spatial-lg:
+    0 24px 48px -12px oklch(0 0 0 / 0.1),
+    0 48px 96px -16px oklch(0 0 0 / 0.12);
+  --inner-rim: inset 0 0 0 1px oklch(0 0 0 / 0.05);
+  --glass-rim: inset 0 0 0 1px oklch(1 0 0 / 0.1);
+
+  /* Glass */
+  --glass-bg: oklch(0.99 0.01 90 / 0.65);
+  --glass-blur: 24px;
+  --glass-border: oklch(1 0 0 / 0.1);
+
+  /* Typography Scale */
+  --font-display: var(--font-plus-jakarta), system-ui, sans-serif;
+  --font-body: var(--font-plus-jakarta), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), monospace;
+  --text-hero: clamp(2rem, 1.5rem + 5vw, 5rem);
+  --text-4xl: clamp(1.5rem, 1.25rem + 2vw, 2.5rem);
+  --text-3xl: clamp(1.25rem, 1rem + 1.5vw, 1.875rem);
+  --text-2xl: clamp(1.125rem, 1rem + 1vw, 1.5rem);
+  --text-xl: clamp(1rem, 0.875rem + 0.5vw, 1.25rem);
+  --text-lg: clamp(0.9375rem, 0.875rem + 0.25vw, 1.125rem);
+  --text-base: 1rem;
+  --text-sm: 0.875rem;
+  --text-xs: 0.75rem;
+
+  /* Motion */
+  --spring-snappy: cubic-bezier(0.19, 1, 0.22, 1);
+  --spring-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --spring-bouncy: cubic-bezier(0.68, -0.6, 0.32, 1.6);
+  --duration-fast: 200ms;
+  --duration-normal: 400ms;
+  --duration-slow: 700ms;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: auto;
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+    /* Primary: CSS token → fallback to system sans (never browser default serif) */
+    font-family: var(--font-body, 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font-feature-settings:
+      "ss01" on,
+      "cv01" on,
+      "cv03" on;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    min-height: -webkit-fill-available;
+    background: var(--surface-1);
+    color: var(--text-primary);
+    font-size: 1rem;
+    line-height: 1.6;
+    /* Explicit sans fallback — prevents Times New Roman on variable resolution failure */
+    font-family: var(--font-body, 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  p {
+    margin: 0;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  img,
+  picture,
+  video,
+  canvas,
+  svg {
+    display: block;
+    max-width: 100%;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 3px;
+  }
+
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  ::selection {
+    background: oklch(0.65 0.18 160 / 0.2);
+    color: inherit;
+  }
+
+  @media (max-width: 767px) {
+    input[type="text"],
+    input[type="email"],
+    input[type="password"],
+    input[type="search"],
+    input[type="tel"],
+    input[type="url"],
+    textarea,
+    select {
+      font-size: 16px;
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   Modal/Dialog Overlay Fix
+   Ensures overlays cover the entire viewport including
+   scrollable content area.
+   ═══════════════════════════════════════════════════════════ */
+
+/* Ensure fixed overlays cover full viewport */
+.modal-overlay,
+[data-modal-overlay] {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  min-height: 100vh;
+  min-width: 100vw;
+  max-width: 100vw;
+  max-height: 100vh;
+  z-index: 9999;
+}
+
+/* Fix for all fixed overlays with bg-black variants */
+.overlay-backdrop,
+.absolute.inset-0.bg-,
+.fixed.inset-0[class*="bg-black"],
+.fixed.inset-0[class*="bg-slate"] {
+  position: fixed !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  min-height: 100vh !important;
+  min-width: 100vw !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+}
+
+/* Body lock when modal is open */
+body.modal-open {
+  overflow: hidden !important;
+  position: relative;
+}
+
+/* Ensure html doesn't cause scrollbar shift */
+html {
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+
+/* Mobile bottom sheet fix - ensure parent covers viewport */
+@media (max-width: 767px) {
+  .modal-bottom-sheet {
+    position: fixed !important;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    max-height: 100vh !important;
+  }
+  
+  .modal-bottom-sheet + [class*="inset-0"] {
+    position: fixed !important;
+    width: 100vw;
+    height: 100vh;
+    min-height: 100vh;
+  }
+}
