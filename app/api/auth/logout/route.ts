@@ -2,27 +2,52 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { readSessionPayload, evictSessionCache } from '@/lib/auth-utils';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { parseAuthBundle } from '@/lib/auth-bundle';
+
+function resolveLogoutRedirect(request: Request) {
+    const url = new URL(request.url);
+    const redirect = url.searchParams.get('redirect');
+
+    if (redirect && redirect.startsWith('/') && !redirect.startsWith('//')) {
+        return new URL(redirect, request.url);
+    }
+
+    return new URL('/auth/login?logout=1', request.url);
+}
 
 // Revoke session in DB then nuke cookies — single responsibility, no branching
 // Complexity: Time O(1) | Space O(1)
 async function destroySession() {
     const cookieStore = await cookies();
     const token = cookieStore.get('session')?.value;
+    const bundleRaw = cookieStore.get('auth_bundle')?.value;
+
+    const sidsToRevoke: string[] = [];
 
     if (token) {
         const payload = await readSessionPayload(token).catch(() => null);
+        if (payload?.sid) sidsToRevoke.push(payload.sid);
+    }
 
-        if (payload?.sid) {
-            // Evict from in-memory session cache immediately
-            evictSessionCache(payload.sid);
-
-            // Fire-and-forget revocation — don't block logout on DB latency
-            supabaseAdmin
-                .from('security_sessions')
-                .update({ is_revoked: true })
-                .eq('session_id', payload.sid)
-                .then();
+    if (bundleRaw) {
+        const bundle = parseAuthBundle(bundleRaw);
+        if (bundle) {
+            for (const [, sessionToken] of Object.entries(bundle.sessions)) {
+                const p = await readSessionPayload(sessionToken).catch(() => null);
+                if (p?.sid && !sidsToRevoke.includes(p.sid)) {
+                    sidsToRevoke.push(p.sid);
+                }
+            }
         }
+    }
+
+    for (const sid of sidsToRevoke) {
+        evictSessionCache(sid);
+        supabaseAdmin
+            .from('security_sessions')
+            .update({ is_revoked: true })
+            .eq('session_id', sid)
+            .then();
     }
 
     const opts = {
@@ -37,19 +62,10 @@ async function destroySession() {
     cookieStore.set('auth_bundle', '', opts);
 }
 
-export async function GET(request: Request) {
+export async function POST(request: Request) {
     await destroySession();
 
-    const response = NextResponse.redirect(new URL('/auth/login', request.url));
-    response.headers.set('Clear-Site-Data', '"cache", "storage"');
-    response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
-    return response;
-}
-
-export async function POST() {
-    await destroySession();
-
-    const response = NextResponse.json({ success: true });
+    const response = NextResponse.redirect(resolveLogoutRedirect(request));
     response.headers.set('Clear-Site-Data', '"cache", "storage"');
     response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     return response;

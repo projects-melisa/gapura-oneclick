@@ -172,21 +172,39 @@ export class AnalyticsProcessor {
       prevYearTotal?: number;
     }>();
     
+    const dateMap = new Map<string, { total: number; Irregularity: number; Complaint: number }>();
+    const branchCounters = new Map<string, number>();
+    const airlineCounters = new Map<string, number>();
+
     reports.forEach(report => {
       const monthKey = this.getMonthKey(report.date_of_event || report.created_at);
-      if (!monthKey) return;
-      
-      if (!monthMap.has(monthKey)) {
-        monthMap.set(monthKey, { total: 0, irregularity: 0, complaint: 0, compliment: 0 });
+      if (monthKey) {
+        if (!monthMap.has(monthKey)) {
+          monthMap.set(monthKey, { total: 0, irregularity: 0, complaint: 0, compliment: 0 });
+        }
+        const data = monthMap.get(monthKey)!;
+        data.total++;
+        const category = this.normalizeCategory(report.main_category || report.category || report.irregularity_complain_category);
+        if (category === 'Irregularity') data.irregularity++;
+        else if (category === 'Complaint') data.complaint++;
+        else if (category === 'Compliment') data.compliment++;
       }
-      
-      const data = monthMap.get(monthKey)!;
-      data.total++;
-      
-      const category = this.normalizeCategory(report.main_category || report.category || report.irregularity_complain_category);
-      if (category === 'Irregularity') data.irregularity++;
-      else if (category === 'Complaint') data.complaint++;
-      else if (category === 'Compliment') data.compliment++;
+
+      const d = new Date(report.date_of_event || report.created_at || '');
+      if (!isNaN(d.getTime())) {
+        const dateKeyFull = d.toISOString().split('T')[0];
+        if (!dateMap.has(dateKeyFull)) dateMap.set(dateKeyFull, { total: 0, Irregularity: 0, Complaint: 0 });
+        const dData = dateMap.get(dateKeyFull)!;
+        dData.total++;
+        const cat = this.normalizeCategory(report.main_category || report.category || report.irregularity_complain_category);
+        if (cat === 'Irregularity') dData.Irregularity++;
+        else if (cat === 'Complaint') dData.Complaint++;
+      }
+
+      const b = this.getBranch(report);
+      const a = this.getAirline(report);
+      if (b !== 'Unknown') branchCounters.set(b, (branchCounters.get(b) || 0) + 1);
+      if (a !== 'Unknown') airlineCounters.set(a, (airlineCounters.get(a) || 0) + 1);
     });
 
     const sortedMonths = Array.from(monthMap.keys()).sort();
@@ -244,21 +262,6 @@ export class AnalyticsProcessor {
       };
     }).slice(-14);
 
-    // Daily Trend (last 60 days)
-    const dateMap = new Map<string, { total: number; Irregularity: number; Complaint: number }>();
-    reports.forEach(report => {
-      const d = new Date(report.date_of_event || report.created_at || '');
-      if (isNaN(d.getTime())) return;
-      const dateKeyFull = d.toISOString().split('T')[0];
-      
-      if (!dateMap.has(dateKeyFull)) dateMap.set(dateKeyFull, { total: 0, Irregularity: 0, Complaint: 0 });
-      const data = dateMap.get(dateKeyFull)!;
-      data.total++;
-      const category = this.normalizeCategory(report.main_category || report.category || report.irregularity_complain_category);
-      if (category === 'Irregularity') data.Irregularity++;
-      else if (category === 'Complaint') data.Complaint++;
-    });
-
     const dailyData = Array.from(dateMap.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
       .slice(-60)
@@ -279,16 +282,6 @@ export class AnalyticsProcessor {
       count: peakCount, 
       dayOfWeek: peakDate !== '-' ? days[new Date(peakDate).getDay()] : '-' 
     };
-
-    // Dominant Branch & Airline
-    const branchCounters = new Map<string, number>();
-    const airlineCounters = new Map<string, number>();
-    reports.forEach(r => {
-      const b = this.getBranch(r);
-      const a = this.getAirline(r);
-      if (b !== 'Unknown') branchCounters.set(b, (branchCounters.get(b) || 0) + 1);
-      if (a !== 'Unknown') airlineCounters.set(a, (airlineCounters.get(a) || 0) + 1);
-    });
 
     const getDominant = (map: Map<string, number>, total: number) => {
       let topName = '-';
@@ -491,6 +484,15 @@ export class AnalyticsProcessor {
       compliment: number;
     }>();
 
+    const now = new Date();
+    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const lastMonthKey = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, '0')}`;
+    let currentMonthCount = 0;
+    let lastMonthCount = 0;
+
+    const monthMap = new Map<string, { total: number; Irregularity: number; Complaint: number }>();
+
     reports.forEach(report => {
       const hub = this.getHub(report);
       if (hub === 'Unknown') return;
@@ -503,6 +505,17 @@ export class AnalyticsProcessor {
       if (category === 'Irregularity') data.irregularity++;
       else if (category === 'Complaint') data.complaint++;
       else if (category === 'Compliment') data.compliment++;
+
+      const monthKey = this.getMonthKey(report.date_of_event || report.created_at);
+      if (monthKey) {
+        if (!monthMap.has(monthKey)) monthMap.set(monthKey, { total: 0, Irregularity: 0, Complaint: 0 });
+        const mData = monthMap.get(monthKey)!;
+        mData.total++;
+        if (category === 'Irregularity') mData.Irregularity++;
+        else if (category === 'Complaint') mData.Complaint++;
+        if (monthKey === currentMonthKey) currentMonthCount++;
+        if (monthKey === lastMonthKey) lastMonthCount++;
+      }
     });
 
     const totalCount = reports.length;
@@ -527,18 +540,6 @@ export class AnalyticsProcessor {
       .map((item, idx) => ({ ...item, rank: idx + 1 }));
 
     // Monthly Trend
-    const monthMap = new Map<string, { total: number; Irregularity: number; Complaint: number }>();
-    reports.forEach(report => {
-      const monthKey = this.getMonthKey(report.date_of_event || report.created_at);
-      if (!monthKey) return;
-      if (!monthMap.has(monthKey)) monthMap.set(monthKey, { total: 0, Irregularity: 0, Complaint: 0 });
-      const data = monthMap.get(monthKey)!;
-      data.total++;
-      const category = this.normalizeCategory(report.main_category || report.category || report.irregularity_complain_category);
-      if (category === 'Irregularity') data.Irregularity++;
-      else if (category === 'Complaint') data.Complaint++;
-    });
-
     const trendData = Array.from(monthMap.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
       .slice(-14)
@@ -549,21 +550,6 @@ export class AnalyticsProcessor {
     const sortedByCount = [...hubSummaries].sort((a, b) => a.total - b.total);
     const topPerformer = sortedByCount[0] || { hub: '-', total: 0 };
     const worstPerformer = sortedByCount[sortedByCount.length - 1] || { hub: '-', total: 0 };
-    
-    // Calculate MoM Change
-    const now = new Date();
-    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const lastMonthKey = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, '0')}`;
-    
-    let currentMonthCount = 0;
-    let lastMonthCount = 0;
-    
-    reports.forEach(r => {
-      const mk = this.getMonthKey(r.date_of_event || r.created_at);
-      if (mk === currentMonthKey) currentMonthCount++;
-      if (mk === lastMonthKey) lastMonthCount++;
-    });
     
     const momChange = lastMonthCount > 0 ? ((currentMonthCount - lastMonthCount) / lastMonthCount) * 100 : 0;
 
@@ -598,6 +584,15 @@ export class AnalyticsProcessor {
       compliment: number;
     }>();
 
+    const now = new Date();
+    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const lastMonthKey = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, '0')}`;
+    let currentMonthCount = 0;
+    let lastMonthCount = 0;
+
+    const monthMap = new Map<string, { total: number; Irregularity: number; Complaint: number }>();
+
     reports.forEach(report => {
       const branch = this.getBranch(report);
       if (branch === 'Unknown') return;
@@ -610,6 +605,17 @@ export class AnalyticsProcessor {
       if (category === 'Irregularity') data.irregularity++;
       else if (category === 'Complaint') data.complaint++;
       else if (category === 'Compliment') data.compliment++;
+
+      const monthKey = this.getMonthKey(report.date_of_event || report.created_at);
+      if (monthKey) {
+        if (!monthMap.has(monthKey)) monthMap.set(monthKey, { total: 0, Irregularity: 0, Complaint: 0 });
+        const mData = monthMap.get(monthKey)!;
+        mData.total++;
+        if (category === 'Irregularity') mData.Irregularity++;
+        else if (category === 'Complaint') mData.Complaint++;
+        if (monthKey === currentMonthKey) currentMonthCount++;
+        if (monthKey === lastMonthKey) lastMonthCount++;
+      }
     });
 
     const totalCount = reports.length;
@@ -633,19 +639,6 @@ export class AnalyticsProcessor {
       .sort((a, b) => b.total - a.total)
       .map((item, idx) => ({ ...item, rank: idx + 1 }));
 
-    // Monthly Trend
-    const monthMap = new Map<string, { total: number; Irregularity: number; Complaint: number }>();
-    reports.forEach(report => {
-      const monthKey = this.getMonthKey(report.date_of_event || report.created_at);
-      if (!monthKey) return;
-      if (!monthMap.has(monthKey)) monthMap.set(monthKey, { total: 0, Irregularity: 0, Complaint: 0 });
-      const data = monthMap.get(monthKey)!;
-      data.total++;
-      const category = this.normalizeCategory(report.main_category || report.category || report.irregularity_complain_category);
-      if (category === 'Irregularity') data.Irregularity++;
-      else if (category === 'Complaint') data.Complaint++;
-    });
-
     const trendData = Array.from(monthMap.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
       .slice(-14)
@@ -656,21 +649,6 @@ export class AnalyticsProcessor {
     const sortedByCount = [...branchSummaries].sort((a, b) => a.total - b.total);
     const topPerformer = sortedByCount[0] || { branch: '-', total: 0 };
     const worstPerformer = sortedByCount[sortedByCount.length - 1] || { branch: '-', total: 0 };
-    
-    // Calculate MoM Change
-    const now = new Date();
-    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const lastMonthKey = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, '0')}`;
-    
-    let currentMonthCount = 0;
-    let lastMonthCount = 0;
-    
-    reports.forEach(r => {
-      const mk = this.getMonthKey(r.date_of_event || r.created_at);
-      if (mk === currentMonthKey) currentMonthCount++;
-      if (mk === lastMonthKey) lastMonthCount++;
-    });
     
     const momChange = lastMonthCount > 0 ? ((currentMonthCount - lastMonthCount) / lastMonthCount) * 100 : 0;
 

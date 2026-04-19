@@ -140,6 +140,14 @@ export async function PATCH(
             return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
         }
 
+        const allowedRoles = ['SUPER_ADMIN', 'ANALYST', 'DIVISI_ESKALASI', 'DIVISI_OP', 'DIVISI_OS', 'DIVISI_OT', 'DIVISI_UQ', 'DIVISI_HC', 'DIVISI_HT', 'MANAGER_CABANG'];
+        if (!allowedRoles.includes(payload.role as string)) {
+            const report = await reportsService.getReportById(id);
+            if (!report || (report.user_id !== payload.id && report.station_id !== payload.station_id)) {
+                return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+            }
+        }
+
         const body = await request.json();
         
         // Define allowed fields to update

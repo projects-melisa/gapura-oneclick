@@ -6,6 +6,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
+import { verifySession } from '@/lib/auth-utils';
 import { normalizeDivisionCode, reportsService, type ReportQueryFilters } from '@/lib/services/reports-service';
 
 /**
@@ -20,6 +22,12 @@ import { normalizeDivisionCode, reportsService, type ReportQueryFilters } from '
  */
 export async function GET(request: NextRequest) {
   try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get('session')?.value;
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const session = await verifySession(token);
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
     const { searchParams } = new URL(request.url);
     const refresh = searchParams.get('refresh') === 'true';
     

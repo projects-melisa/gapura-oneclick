@@ -54,7 +54,7 @@ export function getCacheStats() {
 
 
 
-const SPREADSHEET_ID = process.env.GOOGLE_SHEET_ID || '1TFPZOAWAKubPl7iaUk8BXt2BabY1N-AcLgi-_zBQGzk';
+const SPREADSHEET_ID = process.env.GOOGLE_SHEET_ID;
 const REPORT_SHEETS = ['NON CARGO', 'CGO'];
 const SHEET_IDS: Record<string, number> = {}; // Empty to force dynamic lookup for new sheet
 
@@ -413,7 +413,7 @@ export class ReportsService {
     if (!SPREADSHEET_ID) throw new Error('GOOGLE_SHEET_ID is not defined');
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'HUB',
+      range: "'Data for Vlookup'",
     });
     const rows = res.data.values || [];
     if (!rows.length) return {};
@@ -469,26 +469,28 @@ export class ReportsService {
     }
   }
 
-  private mapRowToReport(row: any[], headers: string[], sheetName: string, rowIndex: number): Report {
-    const report: any = {
-      _source: 'SHEETS',
-      _sheet: sheetName,
-      row_number: rowIndex + 2 // +2 because 0-indexed array, +1 for header, +1 for 1-based row number
-    };
-
-    // Pre-calculate mapping for this sheet
+  private buildColumnMapping(headers: string[]): Record<string, number> {
     const columnMapping: Record<string, number> = {};
+    const lowerHeaders = headers.map(h => h.trim().toLowerCase());
     (Object.keys(PROP_TO_HEADER) as Array<keyof Report>).forEach((prop) => {
         const headerNames = PROP_TO_HEADER[prop];
         if (headerNames) {
-            const colIdx = headers.findIndex(h => 
-                headerNames.some(name => h.trim().toLowerCase() === name.trim().toLowerCase())
-            );
+            const lowerNames = headerNames.map(n => n.trim().toLowerCase());
+            const colIdx = lowerHeaders.findIndex(lh => lowerNames.includes(lh));
             if (colIdx !== -1) {
                 columnMapping[prop as string] = colIdx;
             }
         }
     });
+    return columnMapping;
+  }
+
+  private mapRowToReport(row: any[], columnMapping: Record<string, number>, sheetName: string, rowIndex: number): Report {
+    const report: any = {
+      _source: 'SHEETS',
+      _sheet: sheetName,
+      row_number: rowIndex + 2
+    };
 
     // Fast mapping using pre-calculated indices
     Object.entries(columnMapping).forEach(([prop, colIdx]) => {
@@ -641,7 +643,9 @@ export class ReportsService {
     if (!report.sla_deadline && report.created_at) {
       try {
         report.sla_deadline = calculateSlaDeadline(report.created_at as string, report.priority as any).toISOString();
-      } catch (_) {}
+      } catch {
+        report.sla_deadline = undefined;
+      }
     }
     
     if (sheetName === 'CGO' && !report.area) report.area = 'CARGO';
@@ -955,6 +959,10 @@ export class ReportsService {
     return finalReports;
   }
 
+  public async fetchSheetsReports(): Promise<Report[]> {
+    return this.fetchGoogleSheetsReports();
+  }
+
   // Extracted Google Sheets Fetch Logic
   private async fetchGoogleSheetsReports(): Promise<Report[]> {
     if (!SPREADSHEET_ID) throw new Error('GOOGLE_SHEET_ID is not defined');
@@ -977,10 +985,11 @@ export class ReportsService {
 
       const headers = (data[0] || []).map((h: any) => String(h).trim());
       const rows = data.slice(1);
+      const columnMapping = this.buildColumnMapping(headers);
 
       for (let index = 0; index < rows.length; index++) {
         const row = rows[index];
-        const report = this.mapRowToReport(row, headers, sheetName, index);
+        const report = this.mapRowToReport(row, columnMapping, sheetName, index);
         allReports.push(report);
       }
     }
@@ -1125,7 +1134,9 @@ export class ReportsService {
         setCache(cacheKey, stationsDb);
         return stationsDb;
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[ReportsService] Stations DB fetch failed, falling back to reports:', err);
+    }
 
     const reports = await this.getReports();
     const branchNames = Array.from(new Set(reports.map(r => r.branch).filter(Boolean)));
@@ -1211,7 +1222,9 @@ export class ReportsService {
             if (totalRows && totalRows > 1) {
                 updatedRowNumber = String(totalRows);
             }
-        } catch {}
+    } catch (err) {
+      console.warn('[ReportsService] Stations DB fetch failed, falling back to reports:', err);
+    }
     }
     return this.assignSheetIdentity(newReport, targetSheet, updatedRowNumber ? parseInt(updatedRowNumber, 10) : null);
   }

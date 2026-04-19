@@ -13,7 +13,7 @@ Integrate AI-powered summary and analysis features into the "Semua Laporan" (All
 
 ### 2. Action Summary API
 - **Endpoint**: `/api/ai/action-summary` (new proxy route)
-- **Source**: `https://ridzki-nrzngr-gapura-ai.hf.space/api/ai/action-summary`
+- **Source**: `https://gapura-ai.hf.space/api/ai/action-summary`
 - **Purpose**: Provides action recommendations and category-wise statistics
 
 ### 3. AI Analyze API (existing)

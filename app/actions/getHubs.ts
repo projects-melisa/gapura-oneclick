@@ -31,15 +31,14 @@ export async function getAvailableHubs() {
 
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId,
-      range: 'HUB!C', // Assuming hubs are in column C
+      range: "'Data for Vlookup'!C3:C",
     });
 
     const rows = response.data.values || [];
 
-    // Filter headers and empty rows
     const hubs = rows
       .map((row) => row[0])
-      .filter((hub) => hub && hub !== 'HUB' && hub !== 'KODE HUB' && hub !== 'Branch');
+      .filter((hub) => hub && hub.trim() !== '');
 
     // Deduplicate
     const uniqueHubs = Array.from(new Set(hubs));

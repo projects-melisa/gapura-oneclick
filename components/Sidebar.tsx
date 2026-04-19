@@ -276,7 +276,7 @@ export default function Sidebar({ role }: { role: string }) {
         performOptimisticLogout(router);
     }, [router]);
 
-    const handleReturnToOrigin = async () => {
+    const handleReturnToOrigin = useCallback(async () => {
         if (!bundleInfo?.origin) return;
 
         try {
@@ -299,7 +299,7 @@ export default function Sidebar({ role }: { role: string }) {
             setSwitchingOrigin(false);
             window.alert(error instanceof Error ? error.message : 'Gagal kembali ke akun eskalasi');
         }
-    };
+    }, [bundleInfo?.origin, router]);
 
     const canReturnToOrigin = Boolean(
         bundleInfo?.origin &&
@@ -307,7 +307,7 @@ export default function Sidebar({ role }: { role: string }) {
         bundleInfo.origin !== bundleInfo.active
     );
 
-    const navContentProps = {
+    const navContentProps = useMemo(() => ({
         groups,
         pathname,
         role,
@@ -317,13 +317,7 @@ export default function Sidebar({ role }: { role: string }) {
         loading,
         switchingOrigin,
         setMobileOpen
-    };
-
-    useEffect(() => {
-        if (typeof window !== 'undefined') {
-            window.toggleMobileSidebar = () => setMobileOpen(prev => !prev);
-        }
-    }, []);
+    }), [groups, pathname, role, handleLogout, handleReturnToOrigin, canReturnToOrigin, loading, switchingOrigin]);
 
     useEffect(() => {
         if (typeof window !== 'undefined') {

@@ -10,6 +10,7 @@ import { NextResponse } from 'next/server';
 import { reportsService } from '@/lib/services/reports-service';
 import { notifyNewRecordEmail } from '@/lib/notifications';
 import { persistReportMetadata } from '@/lib/report-persistence';
+import { checkDbRateLimit, getClientIpFromRequest } from '@/lib/security/rate-limit';
 import type { Report } from '@/types';
 
 /**
@@ -34,6 +35,12 @@ import type { Report } from '@/types';
  */
 export async function POST(request: Request) {
   try {
+    const clientIp = getClientIpFromRequest(request);
+    const rateLimit = await checkDbRateLimit(`public-report:${clientIp}`, 5, 60 * 60_000);
+    if (!rateLimit.success) {
+      return NextResponse.json({ error: 'Terlalu banyak laporan. Coba lagi dalam 1 jam.' }, { status: 429 });
+    }
+
     const body = await request.json();
     const email = String(body.reporter_email || '').trim();
     const title = String(body.title || '').trim();

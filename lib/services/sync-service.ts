@@ -113,7 +113,7 @@ export class SyncService {
 
       console.log(`[SyncService] Starting sync from Google Sheets (trigger: ${triggerSource})...`);
 
-      const reports = await reportsService['fetchGoogleSheetsReports']();
+      const reports = await reportsService.fetchSheetsReports();
       console.log(`[SyncService] Fetched ${reports.length} reports from Sheets`);
 
       reports.forEach((report) => {

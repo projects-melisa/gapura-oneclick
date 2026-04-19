@@ -68,28 +68,42 @@ export async function GET(request: Request) {
 
         // Calculate Stats
         const totalReports = filteredReports.length;
-        const menungguFeedback = filteredReports.filter(r => r.status === REPORT_STATUS.OPEN).length;
-        const sudahDiverifikasi = filteredReports.filter(r => r.status === REPORT_STATUS['ON PROGRESS']).length;
-        const selesai = filteredReports.filter(r => r.status === REPORT_STATUS.CLOSED).length;
+        let menungguFeedback = 0;
+        let sudahDiverifikasi = 0;
+        let selesai = 0;
+        let criticalSeverity = 0;
+        let highSeverity = 0;
+        let mediumSeverity = 0;
+        let lowSeverity = 0;
+        let slaBreachCount = 0;
 
-        const criticalSeverity = filteredReports.filter(r => r.severity === 'CRITICAL' || r.severity === 'TOP RISK').length;
-        const highSeverity = filteredReports.filter(r => r.severity === 'HIGH').length;
-        const mediumSeverity = filteredReports.filter(r => r.severity === 'MEDIUM').length;
-        const lowSeverity = filteredReports.filter(r => r.severity === 'LOW').length;
+        for (const r of filteredReports) {
+            if (r.status === REPORT_STATUS.OPEN) menungguFeedback++;
+            else if (r.status === REPORT_STATUS['ON PROGRESS']) sudahDiverifikasi++;
+            else if (r.status === REPORT_STATUS.CLOSED) selesai++;
 
-        // SLA Breach: deadline < now AND status != SELESAI
-        const slaBreachCount = filteredReports.filter(r => {
-            if (r.status === REPORT_STATUS.CLOSED) return false;
-            if (!r.sla_deadline) return false;
-            return new Date(r.sla_deadline) < now;
-        }).length;
+            if (r.severity === 'CRITICAL' || r.severity === 'TOP RISK') criticalSeverity++;
+            else if (r.severity === 'HIGH') highSeverity++;
+            else if (r.severity === 'MEDIUM') mediumSeverity++;
+            else lowSeverity++;
+
+            if (r.status !== REPORT_STATUS.CLOSED && r.sla_deadline && new Date(r.sla_deadline) < now) {
+                slaBreachCount++;
+            }
+        }
 
         // Trends (from ALL reports, usually relative to now, regardless of filter? 
         // Original code used `FROM reports` for trends, not `FROM filtered`.
         // So we use `reports` for trends.
-        const todayReports = reports.filter(r => new Date(r.created_at) >= startOfDay).length;
-        const weekReports = reports.filter(r => new Date(r.created_at) >= startOfWeek).length;
-        const monthReports = reports.filter(r => new Date(r.created_at) >= startOfMonth).length;
+        let todayReports = 0;
+        let weekReports = 0;
+        let monthReports = 0;
+        for (const r of reports) {
+            const created = new Date(r.created_at).getTime();
+            if (created >= startOfDay.getTime()) todayReports++;
+            if (created >= startOfWeek.getTime()) weekReports++;
+            if (created >= startOfMonth.getTime()) monthReports++;
+        }
 
         // Top Locations
         const locationBreakdown: Record<string, number> = {};

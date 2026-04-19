@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type ElementType } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   Boxes,
   ClipboardList,
   Download,
@@ -294,6 +295,14 @@ export default function OPComplaintByCategory() {
 
   return (
     <div className="min-h-screen min-w-0 max-w-full space-y-8 overflow-x-hidden bg-[#FAFAFA] text-slate-900 px-4 py-8 sm:px-8 md:px-12 selection:bg-emerald-200">
+      <Link
+        href="/dashboard/op"
+        className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-all hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Kembali ke Dashboard OP
+      </Link>
+
       <OpAnalyticsFilterBar
         filters={filters}
         onFiltersChange={setFilters}

@@ -149,14 +149,27 @@ function SourceCard({
 }
 
 export function AnalyticsSourceStrip({
-  title: _title,
-  description: _description,
-  realSource: _realSource,
-  realStatus: _realStatus,
-  aiSource: _aiSource,
-  aiStatus: _aiStatus,
+  title,
+  description,
+  realSource,
+  realStatus,
+  aiSource,
+  aiStatus,
 }: AnalyticsSourceStripProps) {
-  return null;
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-sm font-black text-slate-900">{title}</h2>
+          {description ? <p className="mt-1 text-xs text-slate-600">{description}</p> : null}
+        </div>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <SourceCard kind="real" source={realSource} status={realStatus} />
+        {aiSource ? <SourceCard kind="ai" source={aiSource} status={aiStatus} /> : null}
+      </div>
+    </div>
+  );
 }
 
 export function AnalyticsSection({

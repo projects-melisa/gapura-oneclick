@@ -14,7 +14,7 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 if (!supabaseServiceRoleKey) {
-    console.warn('SUPABASE_SERVICE_ROLE_KEY is not defined. Admin operations will fail.');
+    throw new Error('[FATAL] SUPABASE_SERVICE_ROLE_KEY environment variable is not set. Admin operations cannot proceed.');
 }
 
 /**
@@ -30,7 +30,7 @@ if (!supabaseServiceRoleKey) {
  *   .eq('id', reportId);
  * ```
  */
-export const supabaseAdmin = createSupabaseClient(supabaseUrl, supabaseServiceRoleKey || '', {
+export const supabaseAdmin = createSupabaseClient(supabaseUrl, supabaseServiceRoleKey, {
     auth: {
         autoRefreshToken: false,
         persistSession: false

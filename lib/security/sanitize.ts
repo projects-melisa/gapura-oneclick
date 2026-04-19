@@ -52,38 +52,23 @@ export function escapeHtml(str: string): string {
  * // ''
  * ```
  */
+const DANGEROUS_TAGS = /\b(script|iframe|object|embed|link|meta|base|svg|math|style|form|input|textarea|select|button|template|noscript|body|frame|frameset|applet)\b/gi;
+
 export function sanitizeHtml(html: string): string {
     if (!html) return '';
     
-    const input = String(html);
+    let sanitized = String(html);
     
-    // Remove dangerous tags and their contents
-    let sanitized = input
-        // Remove <script> tags and contents
-        .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-        // Remove <iframe> tags
-        .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '')
-        // Remove <object> tags
-        .replace(/<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi, '')
-        // Remove <embed> tags
-        .replace(/<embed\b[^>]*>/gi, '')
-        // Remove <link> tags
-        .replace(/<link\b[^>]*>/gi, '')
-        // Remove <meta> tags
-        .replace(/<meta\b[^>]*>/gi, '')
-        // Remove <base> tags
-        .replace(/<base\b[^>]*>/gi, '')
-        // Remove event handlers (on* attributes)
+    sanitized = sanitized
+        .replace(/<(script|iframe|object|embed|link|meta|base|svg|math|style|form|input|textarea|select|button|template|noscript|body|frame|frameset|applet)\b[^<]*(?:(?!<\/\1>)<[^<]*)*<\/\1>/gi, '')
+        .replace(/<(script|iframe|object|embed|link|meta|base|svg|math|style|form|input|textarea|select|button|template|noscript|body|frame|frameset|applet)\b[^>]*>/gi, '')
         .replace(/\s+on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-        // Remove javascript: URLs
-        .replace(/href\s*=\s*(?:"javascript:[^"]*"|'javascript:[^']*')/gi, 'href="#"')
-        .replace(/src\s*=\s*(?:"javascript:[^"]*"|'javascript:[^']*')/gi, '')
-        // Remove style attributes that could contain expression() or url()
-        .replace(/\s+style\s*=\s*(?:"[^"]*(?:expression|url|behavior|@import)[^"]*"|'[^']*(?:expression|url|behavior|@import)[^']*')/gi, '')
-        // Remove data: URLs in src (potential for SVG XSS)
+        .replace(/\s+on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        .replace(/(href|src|action|data|formaction)\s*=\s*(?:"javascript:[^"]*"|'javascript:[^']*')/gi, '$1="#"')
+        .replace(/(href|src|action|data|formaction)\s*=\s*(?:"vbscript:[^"]*"|'vbscript:[^']*')/gi, '$1="#"')
         .replace(/src\s*=\s*(?:"data:[^"]*"|'data:[^']*')/gi, '')
-        // Remove vbscript: URLs
-        .replace(/href\s*=\s*(?:"vbscript:[^"]*"|'vbscript:[^']*')/gi, 'href="#"');
+        .replace(/href\s*=\s*(?:"data:[^"]*"|'data:[^']*')/gi, 'href="#"')
+        .replace(/\s+style\s*=\s*(?:"[^"]*(?:expression|url|behavior|@import)[^"]*"|'[^']*(?:expression|url|behavior|@import)[^']*')/gi, '');
     
     return sanitized;
 }

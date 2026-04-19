@@ -74,7 +74,7 @@ export async function POST(request: Request) {
             const { data: byCode } = await supabase
                 .from('stations')
                 .select('id, code')
-                .ilike('code', String(station_id).toUpperCase())
+                .eq('code', String(station_id).toUpperCase())
                 .single();
             if (byCode) stationRow = byCode as any;
         }
@@ -108,6 +108,12 @@ export async function POST(request: Request) {
         if (password.length < 8) {
             return NextResponse.json(
                 { error: 'Password minimal 8 karakter' },
+                { status: 400 }
+            );
+        }
+        if (password.length > 128) {
+            return NextResponse.json(
+                { error: 'Password maksimal 128 karakter' },
                 { status: 400 }
             );
         }

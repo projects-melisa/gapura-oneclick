@@ -8,6 +8,13 @@ import { createHmac, timingSafeEqual } from 'crypto';
 
 const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
 
+setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of rateLimitMap) {
+        if (now > entry.resetTime) rateLimitMap.delete(key);
+    }
+}, 60_000);
+
 interface RateLimitResult {
     success: boolean;
     remaining: number;

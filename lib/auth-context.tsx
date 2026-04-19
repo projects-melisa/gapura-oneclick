@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 
 interface AuthUser {
     id: string;
@@ -76,8 +76,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
     }, [fetchUser]);
 
+    const refresh = useCallback(() => fetchUser(), [fetchUser]);
+
+    const contextValue = useMemo(() => ({ user, loading, refresh }), [user, loading, refresh]);
+
     return (
-        <AuthContext.Provider value={{ user, loading, refresh: () => fetchUser() }}>
+        <AuthContext.Provider value={contextValue}>
             {children}
         </AuthContext.Provider>
     );

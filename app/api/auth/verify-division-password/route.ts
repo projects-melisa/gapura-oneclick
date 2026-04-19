@@ -6,6 +6,7 @@
 
 import { NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
+import { checkDbRateLimit, getClientIpFromRequest } from '@/lib/security/rate-limit';
 
 /**
  * Division passwords loaded from environment variables.
@@ -18,6 +19,12 @@ const DIVISION_PASSWORDS: Record<string, string> = {
 
 export async function POST(request: Request) {
     try {
+        const clientIp = getClientIpFromRequest(request);
+        const rateLimit = await checkDbRateLimit(`division-pw:${clientIp}`, 10, 15 * 60_000);
+        if (!rateLimit.success) {
+            return NextResponse.json({ error: 'Terlalu banyak percobaan. Coba lagi dalam 15 menit.' }, { status: 429 });
+        }
+
         const body = await request.json() as { divisionCode?: string; password?: string };
         const { divisionCode, password } = body;
 

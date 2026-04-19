@@ -13,7 +13,7 @@ import { serializeAuthBundle } from '@/lib/auth-bundle';
 import { logSecurityEvent } from '@/lib/security/event-service';
 import { enforceBotProtection } from '@/lib/security/botid';
 import { getClientIp } from '@/lib/security/utils';
-import { checkRateLimit, getClientIpFromRequest } from '@/lib/security/rate-limit';
+import { checkDbRateLimit, getClientIpFromRequest } from '@/lib/security/rate-limit';
 
 /**
  * Menangani request GET dengan redirect ke halaman login
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
         }
 
         const clientIp = getClientIpFromRequest(request);
-        const rateLimit = checkRateLimit(`login:${clientIp}`, 5, 15 * 60_000);
+        const rateLimit = await checkDbRateLimit(`login:${clientIp}`, 5, 15 * 60_000);
         if (!rateLimit.success) {
             return NextResponse.json(
                 { error: 'Terlalu banyak percobaan login. Coba lagi dalam 15 menit.' },
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
         const email = (body.email || '').trim().toLowerCase();
         const password = body.password;
 
-        const emailRateLimit = checkRateLimit(`login:${email}`, 10, 15 * 60_000);
+        const emailRateLimit = await checkDbRateLimit(`login:${email}`, 10, 15 * 60_000);
         if (!emailRateLimit.success) {
             return NextResponse.json(
                 { error: 'Terlalu banyak percobaan login. Coba lagi dalam 15 menit.' },
@@ -76,25 +76,21 @@ export async function POST(request: Request) {
         const { data: user, error: fetchError } = await supabase
             .from('users')
             .select('id, email, password, role, status, division, station_id, full_name, phone, nik, unit_id, position_id')
-            .ilike('email', email)
+            .eq('email', email)
             .single();
 
-        console.log('[AUTH_API] User Fetch Result:', !!user, 'Email:', email);
         if (fetchError) {
             console.error('[AUTH_API] Supabase Fetch Error:', fetchError);
         }
 
         if (!user) {
-            console.log('[AUTH_API] Error: User Not Found');
             // ... log security event ...
             return NextResponse.json({ error: 'Email atau password salah' }, { status: 401 });
         }
 
         const isValid = await verifyPassword(password, user.password);
-        console.log('[AUTH_API] Password Valid:', isValid);
 
         if (!isValid) {
-            console.log('[AUTH_API] Error: Invalid Password');
              // ... log security event ...
             return NextResponse.json({ error: 'Email atau password salah' }, { status: 401 });
         }

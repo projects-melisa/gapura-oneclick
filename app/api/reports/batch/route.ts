@@ -50,6 +50,10 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'Data laporan tidak valid' }, { status: 400 });
         }
 
+        if (reports.length > 100) {
+            return NextResponse.json({ error: 'Maksimal 100 laporan per batch' }, { status: 400 });
+        }
+
         // Add user_id to each report for traceability
         const processedReports = reports.map(r => ({
             ...r,

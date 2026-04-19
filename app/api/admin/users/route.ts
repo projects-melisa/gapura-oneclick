@@ -161,7 +161,7 @@ export async function POST(request: Request) {
             newDivision = 'GENERAL';
         }
 
-        const tempPassword = Math.random().toString(36).slice(-10) + '8A!';
+        const tempPassword = require('crypto').randomBytes(12).toString('base64url').slice(0, 16) + '8A!';
         const hashed = await hashPassword(tempPassword);
 
         const insertData: Record<string, unknown> = {

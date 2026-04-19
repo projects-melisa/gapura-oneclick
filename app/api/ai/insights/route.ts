@@ -9,6 +9,7 @@ export const maxDuration = 60;
 
 const SPREADSHEET_ID = process.env.GOOGLE_SHEET_ID;
 const REPORT_SHEETS = ['NON CARGO', 'CGO'];
+const VLOOKUP_SHEET = 'Data for Vlookup';
 
 interface InsightFilters {
   dateFrom?: string;
@@ -32,8 +33,8 @@ async function fetchFilteredSheetData(filters: InsightFilters): Promise<{
 
   const sheetsToFetch =
     filters.source && filters.source !== 'all'
-      ? [filters.source, 'HUB']
-      : [...REPORT_SHEETS, 'HUB'];
+      ? [filters.source, VLOOKUP_SHEET]
+      : [...REPORT_SHEETS, VLOOKUP_SHEET];
 
   const results = await Promise.all(
     sheetsToFetch.map(async (sheetName) => {
@@ -46,7 +47,7 @@ async function fetchFilteredSheetData(filters: InsightFilters): Promise<{
   );
 
   // Extract and build the HUB mapping
-  const hubSheetIndex = results.findIndex(r => r.sheetName === 'HUB');
+  const hubSheetIndex = results.findIndex(r => r.sheetName === VLOOKUP_SHEET);
   let branchToHubMap: Record<string, string> = {};
   if (hubSheetIndex !== -1) {
     const hubRows = results[hubSheetIndex].data;
@@ -72,7 +73,7 @@ async function fetchFilteredSheetData(filters: InsightFilters): Promise<{
 
   // Process data sheets
   const dataResults = results
-    .filter(r => r.sheetName !== 'HUB')
+    .filter(r => r.sheetName !== VLOOKUP_SHEET)
     .map(({ sheetName, data: allRows }) => {
       if (allRows.length < 2) return { rows: [], headers: [], sheetName };
 

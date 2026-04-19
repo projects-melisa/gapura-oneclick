@@ -22,8 +22,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    let canViewAll = true;
-    let userStationCode: string | null = null;
+    const canViewAll = ['SUPER_ADMIN', 'ANALYST', 'DIVISI_ESKALASI'].includes(payload.role as string);
+    const userStationCode = (payload.station_id as string) || null;
 
     const body = await request.json();
     const queries: { id: string; query: QueryDefinition }[] = body.queries;

@@ -1,7 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   Building2,
   Download,
   Filter,
@@ -330,6 +332,14 @@ export default function OPTopIrregularityComplaintCases() {
 
   return (
     <div className="min-h-screen space-y-5 px-3 py-4 sm:px-4 md:px-6 md:py-6">
+      <Link
+        href="/dashboard/op"
+        className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-all hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Kembali ke Dashboard OP
+      </Link>
+
       {/* ── Source strip header ── */}
       <AnalyticsSourceStrip
         title="Top Irregularity & Complaint"

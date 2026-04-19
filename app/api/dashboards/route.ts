@@ -379,13 +379,27 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Dashboard ID required' }, { status: 400 });
     }
 
-    const { error } = await supabase
-      .from('custom_dashboards')
-      .delete()
-      .eq('id', id);
+    const isAdmin = ['SUPER_ADMIN', 'ANALYST'].includes(session.role as string);
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    if (isAdmin) {
+      const { error } = await supabase
+        .from('custom_dashboards')
+        .delete()
+        .eq('id', id);
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+    } else {
+      const { error } = await supabase
+        .from('custom_dashboards')
+        .delete()
+        .eq('id', id)
+        .eq('created_by', session.id);
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
     }
 
     return NextResponse.json({ success: true });

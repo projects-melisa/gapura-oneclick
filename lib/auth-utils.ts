@@ -182,7 +182,7 @@ async function queryWithTimeout<T>(promise: Promise<T>, ms: number): Promise<T |
  */
 export async function verifySession(token: string): Promise<SessionPayload | null> {
     try {
-        const session = await readSessionPayload(token);
+        let session = await readSessionPayload(token);
         if (!session) {
             return null;
         }
@@ -218,6 +218,26 @@ export async function verifySession(token: string): Promise<SessionPayload | nul
             if (!data) {
                 console.warn(`[AUTH_UTILS] Session ${session.sid} NOT FOUND in DB`);
                 return null;
+            }
+
+            try {
+                const { data: userData } = await supabaseAdmin
+                    .from('users')
+                    .select('role, status')
+                    .eq('id', session.id)
+                    .single();
+
+                if (userData) {
+                    if ((userData as Record<string, unknown>).status !== 'active') {
+                        evictSessionCache(session.sid);
+                        return null;
+                    }
+                    if ((userData as Record<string, unknown>).role && (userData as Record<string, unknown>).role !== session.role) {
+                        session = { ...session, role: (userData as Record<string, unknown>).role as string };
+                    }
+                }
+            } catch {
+                // Non-blocking: if user lookup fails, continue with JWT role
             }
 
             // Cache the valid session for subsequent requests

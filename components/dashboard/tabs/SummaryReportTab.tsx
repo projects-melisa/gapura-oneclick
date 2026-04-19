@@ -1,1597 +1,1345 @@
 'use client';
 
-import { useDeferredValue, useMemo, useState } from 'react';
-import {
-  AlertCircle,
-  Building2,
-  CalendarDays,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  FileStack,
-  Plane,
-  Shapes,
-} from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  LabelList,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  Tooltip,
-  XAxis,
-  YAxis,
-  Legend,
-} from 'recharts';
-import type { ComparisonData, Report } from '@/types';
-import { ExecutiveSummaryTables } from '@/components/dashboard/analyst/ExecutiveSummaryTables';
-import { calculateComparisonData } from '@/lib/utils/comparison-utils';
+import type { ReactNode } from 'react';
+import { useMemo, useState } from 'react';
+import type { Report } from '@/types';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { SummarySectionCard } from './summary/SummarySectionCard';
-import { SummaryDenseTable } from './summary/SummaryDenseTable';
-import { SummaryDetailArchive } from './summary/SummaryDetailArchive';
-import { MonthlyAreaWorkbookTable, type MonthlyAreaWorkbookRow } from './summary/MonthlyAreaWorkbookTable';
-import { SummaryMatrixTable } from './summary/SummaryMatrixTable';
-import {
-  ChartCard,
-  CustomTooltip,
-  WrappedYAxisTick,
-  ResponsiveContainer,
-  KpiCard,
-  CategoryBarList,
-  REFERENCE_COLORS,
-  renderPieLabel,
-  PIE_LABEL_LINE_PROPS,
-} from './shared/chart-ui';
-import type {
-  SummaryAirlineRow,
-  SummaryAreaRow,
-  SummaryCategorySlice,
-  SummaryDetailRow,
-  SummaryKpiItem,
-  SummaryMatrixData,
-  SummaryMatrixRow,
-  SummaryMetricRow,
-  SummaryMonthlyRow,
-  SummaryRootCauseAreaRow,
-} from './summary/types';
-import { normalizeText } from './summary/summary-utils';
-import { useDrilldown } from '@/components/chart-detail/useDrilldown';
 
 interface SummaryReportTabProps {
   reports: Report[];
 }
 
-const CATEGORY_FILLS = {
-  accident: 'oklch(0.55 0.18 25)',
-  complaint: 'oklch(0.62 0.2 25)',
-  irregularity: 'oklch(0.68 0.17 165)',
-  compliment: 'oklch(0.68 0.16 205)',
+type MonthColumn = {
+  key: string;
+  label: string;
+  monthIndex: number;
+  year: number;
 };
 
-const MATRIX_MODES = [
-  { id: 'branch', label: 'By Branch' },
-  { id: 'airline', label: 'By Airline' },
-] as const;
+type PivotRow = {
+  id: string;
+  primary: string;
+  secondary?: string;
+  values: Record<string, number>;
+  total: number;
+};
 
-type MatrixMode = (typeof MATRIX_MODES)[number]['id'];
+type YearlyCategoryMonthRow = {
+  id: string;
+  monthIndex: number;
+  monthLabel: string;
+  irregularity: number;
+  complaint: number;
+  compliment: number;
+  total: number;
+};
 
-const SCHEMA_TABS = [
-  { id: 'category_area', label: 'Category Area' },
-  { id: 'identification_root', label: 'Identification of Root' },
-] as const;
+type YearComparisonRow = {
+  id: string;
+  label: string;
+  current: number;
+  previous: number;
+  deltaPct: number;
+  direction: 'improvement' | 'decline' | 'flat' | 'no-baseline';
+};
 
-type SchemaTab = (typeof SCHEMA_TABS)[number]['id'];
+const CATEGORY_ORDER = [
+  'Accident / Incident',
+  'Complaint',
+  'Compliment',
+  'Irregularity',
+];
 
-export function SummaryReportTab({ reports }: SummaryReportTabProps) {
-  const { openDrilldown, DrilldownRenderer } = useDrilldown();
-  const deferredReports = useDeferredValue(reports);
-  const [matrixMode, setMatrixMode] = useState<MatrixMode>('branch');
-  const [schemaTab, setSchemaTab] = useState<SchemaTab>('category_area');
-  const [comparisonBranch, setComparisonBranch] = useState('all');
-  const [comparisonAirline, setComparisonAirline] = useState('all');
-  const [comparisonArea, setComparisonArea] = useState('all');
+const PIVOT_HEADER = 'bg-[oklch(0.76_0.13_145_/_0.9)] text-[oklch(0.24_0.05_145)]';
+const BORDER = 'border-[oklch(0.84_0.03_145_/_0.85)]';
 
-  const kpis = useMemo<SummaryKpiItem[]>(() => {
-    const branches = new Set(deferredReports.map((report) => report.stations?.code || report.branch).filter(Boolean));
-    const airlines = new Set(deferredReports.map((report) => report.airlines || report.airline).filter(Boolean));
-    const complaints = deferredReports.filter((report) => report.category === 'Complaint').length;
-    const compliments = deferredReports.filter((report) => report.category === 'Compliment').length;
-    const open = deferredReports.filter((report) => report.status === 'OPEN').length;
-    const closed = deferredReports.filter((report) => report.status === 'CLOSED').length;
+function normalizeText(value: unknown, fallback = '-') {
+  const normalized = String(value || '').trim();
+  return normalized ? normalized : fallback;
+}
 
-    return [
-      { key: 'total', label: 'Reports', value: deferredReports.length, description: '', tone: 'volume' },
-      { key: 'branches', label: 'Branch', value: branches.size, description: '', tone: 'volume' },
-      { key: 'airlines', label: 'Airlines', value: airlines.size, description: '', tone: 'volume' },
-      { key: 'complaints', label: 'Complaint', value: complaints, description: '', tone: 'mix' },
-      { key: 'compliments', label: 'Compliment Report', value: compliments, description: '', tone: 'mix' },
-      { key: 'open', label: 'Report Open', value: open, description: '', tone: 'workflow' },
-      { key: 'closed', label: 'Report Closed', value: closed, description: '', tone: 'workflow' },
-    ];
-  }, [deferredReports]);
+function resolveBranchLabel(report: Report) {
+  return normalizeText(report.stations?.code || report.branch, 'Unknown').toUpperCase();
+}
 
-  const categoryData = useMemo<SummaryCategorySlice[]>(() => {
-    const counts = {
-      accident: 0,
-      complaint: 0,
-      irregularity: 0,
-      compliment: 0,
-    };
+function resolveAirlineLabel(report: Report) {
+  return normalizeText(report.airlines || report.airline, 'Non Airline Case');
+}
 
-    deferredReports.forEach((report) => {
-      const category = (report.category || '').toLowerCase();
-      if (category.includes('complai')) counts.complaint += 1;
-      else if (category.includes('irreg')) counts.irregularity += 1;
-      else if (category.includes('complim')) counts.compliment += 1;
-      else if (category.includes('accid') || report.accident_incident) counts.accident += 1;
-    });
+function hasMeaningfulValue(value: unknown) {
+  const normalized = String(value || '').trim().toLowerCase();
+  return normalized !== '' &&
+    normalized !== '-' &&
+    normalized !== '#n/a' &&
+    normalized !== 'null' &&
+    normalized !== 'undefined' &&
+    normalized !== 'nil';
+}
 
-    return [
-      { name: 'Accident / Incident', value: counts.accident, fill: CATEGORY_FILLS.accident },
-      { name: 'Complaint', value: counts.complaint, fill: CATEGORY_FILLS.complaint },
-      { name: 'Irregularity', value: counts.irregularity, fill: CATEGORY_FILLS.irregularity },
-      { name: 'Compliment', value: counts.compliment, fill: CATEGORY_FILLS.compliment },
-    ].filter((item) => item.value > 0);
-  }, [deferredReports]);
+function resolveCategory(report: Report) {
+  const accident = normalizeText(report.accident_incident, '');
+  const accidentLower = accident.toLowerCase();
+  if (accidentLower.includes('accident') || accidentLower.includes('incident')) {
+    return 'Accident / Incident';
+  }
 
-  const monthlyData = useMemo<SummaryMonthlyRow[]>(() => {
-    const counts: Record<string, { month: string; shortMonth: string; value: number; year: number; monthIndex: number }> = {};
+  const category = normalizeText(report.category || report.main_category, '');
+  const lower = category.toLowerCase();
+  if (lower.includes('compliment')) return 'Compliment';
+  if (lower.includes('complaint') || lower.includes('complain')) return 'Complaint';
+  if (lower.includes('irregular')) return 'Irregularity';
+  return category || 'Uncategorized';
+}
 
-    deferredReports.forEach((report) => {
-      const dateStr = report.date_of_event || report.created_at;
-      if (!dateStr) return;
+function extractMonthColumn(report: Report): MonthColumn | null {
+  const source = report.date_of_event || report.created_at;
+  if (!source) return null;
 
-      let d: Date;
-      if (typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-        // Pure date string (YYYY-MM-DD) — parse without timezone shift
-        const [y, m, day] = dateStr.split('-').map(Number);
-        d = new Date(y, m - 1, day);
-      } else {
-        // ISO string or other format — extract date parts to avoid timezone issues
-        const parsed = new Date(dateStr);
-        if (Number.isNaN(parsed.getTime())) return;
-        // Use UTC getters to preserve the original calendar date from the API
-        d = new Date(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate());
-      }
-      if (Number.isNaN(d.getTime())) return;
+  let parsed: Date;
+  if (typeof source === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(source)) {
+    const [year, month, day] = source.split('-').map(Number);
+    parsed = new Date(year, month - 1, day);
+  } else {
+    parsed = new Date(source);
+  }
 
-      const year = d.getFullYear();
-      const monthIndex = d.getMonth();
-      const monthName = d.toLocaleString('en-US', { month: 'long' });
-      const twoDigitYear = String(year).slice(-2);
-      const key = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
-      const label = `${monthName} ${year}`;
+  if (Number.isNaN(parsed.getTime())) return null;
 
-      if (!counts[key]) {
-        counts[key] = {
-          month: label,
-          shortMonth: `${monthName.slice(0, 3).toUpperCase()} '${twoDigitYear}`,
-          value: 0,
-          year,
-          monthIndex,
-        };
-      }
-      counts[key].value += 1;
-    });
+  const year = parsed.getFullYear();
+  const monthIndex = parsed.getMonth();
 
-    // Sort ascending: oldest month first (top of chart = oldest)
-    return Object.values(counts)
-      .sort((left, right) => {
-        if (left.year !== right.year) return left.year - right.year;
-        return left.monthIndex - right.monthIndex;
-      });
-  }, [deferredReports]);
+  return {
+    key: `${year}-${String(monthIndex + 1).padStart(2, '0')}`,
+    label: parsed.toLocaleString('en-US', { month: 'long' }),
+    monthIndex,
+    year,
+  };
+}
 
-  const airlineRows = useMemo<SummaryAirlineRow[]>(() => {
-    const grouped: Record<string, SummaryAirlineRow> = {};
+function buildMonthColumns(reports: Report[]) {
+  const buckets = new Map<string, MonthColumn>();
 
-    deferredReports.forEach((report) => {
-      const branch = normalizeText(report.stations?.code || report.branch || 'Unknown');
-      const airline = normalizeText(report.airlines || report.airline || 'Unknown');
-      const key = `${branch}::${airline}`;
+  reports.forEach((report) => {
+    const month = extractMonthColumn(report);
+    if (!month) return;
+    buckets.set(month.key, month);
+  });
 
-      if (!grouped[key]) {
-        grouped[key] = {
-          id: key,
-          branch,
-          airline,
-          accident: 0,
-          complaint: 0,
-          irregularity: 0,
-          compliment: 0,
-          total: 0,
-        };
-      }
+  return Array.from(buckets.values()).sort((a, b) => {
+    if (a.year !== b.year) return a.year - b.year;
+    return a.monthIndex - b.monthIndex;
+  });
+}
 
-      const category = (report.category || '').toLowerCase();
-      if (category.includes('accid') || report.accident_incident) grouped[key].accident += 1;
-      else if (category.includes('complai')) grouped[key].complaint += 1;
-      else if (category.includes('irreg')) grouped[key].irregularity += 1;
-      else if (category.includes('complim')) grouped[key].compliment += 1;
+function buildCategorySummaryRows(reports: Report[], monthColumns: MonthColumn[]) {
+  const categorySet = new Set<string>();
+  const monthCategoryCounts = new Map<string, Record<string, number>>();
+  const monthTotals = new Map<string, number>();
 
-      grouped[key].total += 1;
-    });
+  reports.forEach((report) => {
+    const month = extractMonthColumn(report);
+    if (!month) return;
 
-    return Object.values(grouped).sort((left, right) => right.total - left.total);
-  }, [deferredReports]);
+    const category = resolveCategory(report);
+    categorySet.add(category);
 
-  const caseClassificationRows = useMemo<SummaryMetricRow[]>(
-    () => aggregateMetricRows(deferredReports, 'case_classification'),
-    [deferredReports]
-  );
+    if (!monthCategoryCounts.has(month.key)) monthCategoryCounts.set(month.key, {});
+    const bucket = monthCategoryCounts.get(month.key)!;
+    bucket[category] = (bucket[category] || 0) + 1;
+    monthTotals.set(month.key, (monthTotals.get(month.key) || 0) + 1);
+  });
 
-  const rootCauseRows = useMemo<SummaryMetricRow[]>(
-    () => aggregateMetricRows(deferredReports, 'identification_of_root'),
-    [deferredReports]
-  );
+  const orderedCategories = [
+    ...CATEGORY_ORDER.filter((item) => categorySet.has(item)),
+    ...Array.from(categorySet).filter((item) => !CATEGORY_ORDER.includes(item)).sort(),
+  ];
 
-  const areaPanels = useMemo(
-    () => ({
-      landside: aggregateAreaRows(
-        deferredReports,
-        (report) => Boolean(report.terminal_area_category) || String(report.area || '').toLowerCase().includes('terminal'),
-        'terminal_area_category'
-      ),
-      airside: aggregateAreaRows(
-        deferredReports,
-        (report) => Boolean(report.apron_area_category) || String(report.area || '').toLowerCase().includes('apron'),
-        'apron_area_category'
-      ),
-      general: aggregateAreaRows(
-        deferredReports,
-        (report) => Boolean(report.general_category) || String(report.area || '').toLowerCase().includes('general'),
-        'general_category'
-      ),
-    }),
-    [deferredReports]
-  );
-
-  const workbookTables = useMemo(
-    () => ({
-      landside: aggregateWorkbookRowsByArea(
-        deferredReports,
-        (report) => Boolean(report.terminal_area_category) || String(report.area || '').toLowerCase().includes('terminal'),
-        'terminal_area_category'
-      ),
-      airside: aggregateWorkbookRowsByArea(
-        deferredReports,
-        (report) => Boolean(report.apron_area_category) || String(report.area || '').toLowerCase().includes('apron'),
-        'apron_area_category'
-      ),
-      general: aggregateWorkbookRowsByArea(
-        deferredReports,
-        (report) => Boolean(report.general_category) || String(report.area || '').toLowerCase().includes('general'),
-        'general_category'
-      ),
-    }),
-    [deferredReports]
-  );
-
-  const rootCauseAreaPanels = useMemo(
-    () => ({
-      landside: aggregateRootCauseByArea(
-        deferredReports,
-        (report) => Boolean(report.terminal_area_category && String(report.terminal_area_category).trim()),
-        'terminal_area_category'
-      ),
-      airside: aggregateRootCauseByArea(
-        deferredReports,
-        (report) => Boolean(report.apron_area_category && String(report.apron_area_category).trim()),
-        'apron_area_category'
-      ),
-      general: aggregateRootCauseByArea(
-        deferredReports,
-        (report) => Boolean(report.general_category && String(report.general_category).trim()),
-        'general_category'
-      ),
-    }),
-    [deferredReports]
-  );
-
-  const rootWorkbookTables = useMemo(
-    () => ({
-      primaryIndicators: aggregateRootWorkbookRows(
-        deferredReports,
-        (report) => resolvePrimaryIndicatorLabel(report)
-      ),
-      rootCauseResult: aggregateRootWorkbookRows(
-        deferredReports,
-        (report) => resolveRootCauseResultLabel(report)
-      ),
-    }),
-    [deferredReports]
-  );
-
-  const matrices = useMemo<{ branch: SummaryMatrixData; airline: SummaryMatrixData }>(() => {
-    const branchBuckets: Record<string, Record<string, number>> = {};
-    const branchColumnTotals: Record<string, number> = {};
-    const airlineBuckets: Record<string, Record<string, number>> = {};
-    const airlineColumnTotals: Record<string, number> = {};
-
-    deferredReports.forEach((report) => {
-      const label = normalizeText(report.case_classification);
-      if (!label || label === '-' || label.toLowerCase() === 'unknown') return;
-      const branch = normalizeText(report.stations?.code || report.branch || 'Unknown').toUpperCase();
-      const airline = normalizeText(report.airlines || report.airline || 'Unknown');
-
-      if (!branchBuckets[label]) branchBuckets[label] = {};
-      if (!airlineBuckets[label]) airlineBuckets[label] = {};
-
-      branchBuckets[label][branch] = (branchBuckets[label][branch] || 0) + 1;
-      airlineBuckets[label][airline] = (airlineBuckets[label][airline] || 0) + 1;
-
-      branchColumnTotals[branch] = (branchColumnTotals[branch] || 0) + 1;
-      airlineColumnTotals[airline] = (airlineColumnTotals[airline] || 0) + 1;
+  const rows = monthColumns.map((month) => {
+    const values: Record<string, number> = {};
+    orderedCategories.forEach((category) => {
+      values[category] = monthCategoryCounts.get(month.key)?.[category] || 0;
     });
 
     return {
-      branch: createMatrixData(branchBuckets, branchColumnTotals),
-      airline: createMatrixData(airlineBuckets, airlineColumnTotals),
+      id: month.key,
+      label: `${month.label} ${month.year}`,
+      values,
+      total: monthTotals.get(month.key) || 0,
     };
-  }, [deferredReports]);
+  });
 
-  const detailRows = useMemo<SummaryDetailRow[]>(() => {
-    return deferredReports.map((report) => {
-      const dateSource = report.date_of_event || report.created_at;
-      const parsedDate = new Date(dateSource);
-      const rawDate = Number.isNaN(parsedDate.getTime()) ? 0 : parsedDate.getTime();
+  const columnTotals = orderedCategories.reduce<Record<string, number>>((acc, category) => {
+    acc[category] = rows.reduce((sum, row) => sum + (row.values[category] || 0), 0);
+    return acc;
+  }, {});
 
-      return {
-        id: report.id,
-        date: rawDate > 0 ? parsedDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '-',
-        rawDate,
-        branch: normalizeText(report.stations?.code || report.branch || '-').toUpperCase(),
-        airline: normalizeText(report.airlines || report.airline || 'Non Airline Case'),
-        flight: normalizeText(report.flight_number || '#N/A'),
-        category: normalizeText(report.category || '-'),
-        breakdown: normalizeText(report.breakdown_caused || '-'),
-        rootSummary: normalizeText(report.identification_of_root || '-'),
-        detail: normalizeText(report.description || report.report || '-'),
-        detailRoot: normalizeText(report.root_caused || report.identification_of_root || '-'),
-        action: normalizeText(report.action_taken || '-'),
-        preventive: normalizeText(report.preventive_action || '-'),
-        status: normalizeText(report.status || '-'),
-      };
+  const grandTotal = rows.reduce((sum, row) => sum + row.total, 0);
+
+  return {
+    categories: orderedCategories,
+    rows,
+    columnTotals,
+    grandTotal,
+  };
+}
+
+function buildHierarchicalRows(
+  reports: Report[],
+  monthColumns: MonthColumn[],
+  primaryLabel: (report: Report) => string,
+  secondaryLabel: (report: Report) => string
+) {
+  const buckets = new Map<string, PivotRow>();
+
+  reports.forEach((report) => {
+    const month = extractMonthColumn(report);
+    if (!month) return;
+
+    const primary = normalizeText(primaryLabel(report), '-');
+    const secondary = normalizeText(secondaryLabel(report), '-');
+    const key = `${primary}::${secondary}`;
+
+    if (!buckets.has(key)) {
+      buckets.set(key, {
+        id: key,
+        primary,
+        secondary,
+        values: {},
+        total: 0,
+      });
+    }
+
+    const row = buckets.get(key)!;
+    row.values[month.key] = (row.values[month.key] || 0) + 1;
+    row.total += 1;
+  });
+
+  const rows = Array.from(buckets.values()).sort((a, b) => {
+    if (a.primary !== b.primary) return a.primary.localeCompare(b.primary);
+    if (b.total !== a.total) return b.total - a.total;
+    return (a.secondary || '').localeCompare(b.secondary || '');
+  });
+
+  const monthTotals = monthColumns.reduce<Record<string, number>>((acc, month) => {
+    acc[month.key] = rows.reduce((sum, row) => sum + (row.values[month.key] || 0), 0);
+    return acc;
+  }, {});
+
+  const grandTotal = rows.reduce((sum, row) => sum + row.total, 0);
+
+  return { rows, monthTotals, grandTotal };
+}
+
+function buildSingleDimensionRows(
+  reports: Report[],
+  monthColumns: MonthColumn[],
+  label: (report: Report) => string
+) {
+  const buckets = new Map<string, PivotRow>();
+
+  reports.forEach((report) => {
+    const month = extractMonthColumn(report);
+    if (!month) return;
+
+    const primary = normalizeText(label(report), '-');
+    if (!hasMeaningfulValue(primary)) return;
+
+    if (!buckets.has(primary)) {
+      buckets.set(primary, {
+        id: primary,
+        primary,
+        values: {},
+        total: 0,
+      });
+    }
+
+    const row = buckets.get(primary)!;
+    row.values[month.key] = (row.values[month.key] || 0) + 1;
+    row.total += 1;
+  });
+
+  const rows = Array.from(buckets.values()).sort((a, b) => {
+    if (b.total !== a.total) return b.total - a.total;
+    return a.primary.localeCompare(b.primary);
+  });
+
+  const monthTotals = monthColumns.reduce<Record<string, number>>((acc, month) => {
+    acc[month.key] = rows.reduce((sum, row) => sum + (row.values[month.key] || 0), 0);
+    return acc;
+  }, {});
+
+  const grandTotal = rows.reduce((sum, row) => sum + row.total, 0);
+
+  return { rows, monthTotals, grandTotal };
+}
+
+function cellShade(value: number, maxValue: number) {
+  if (!value || !maxValue) return 'transparent';
+  const ratio = Math.min(1, value / maxValue);
+  const alpha = 0.1 + ratio * 0.35;
+  return `oklch(0.67 0.16 145 / ${alpha.toFixed(3)})`;
+}
+
+function buildYearlyMonthRows(
+  reports: Report[],
+  year: number
+) {
+  const monthRows: YearlyCategoryMonthRow[] = Array.from({ length: 12 }, (_, monthIndex) => {
+    const monthLabel = new Date(year, monthIndex, 1).toLocaleString('en-US', { month: 'short' }).toUpperCase();
+    const values = {
+      irregularity: 0,
+      complaint: 0,
+      compliment: 0,
+      total: 0,
+    };
+
+    reports.forEach((report) => {
+      const month = extractMonthColumn(report);
+      if (!month || month.year !== year || month.monthIndex !== monthIndex) return;
+
+      const category = resolveCategory(report);
+      values.total += 1;
+      if (category === 'Irregularity') values.irregularity += 1;
+      if (category === 'Complaint') values.complaint += 1;
+      if (category === 'Compliment') values.compliment += 1;
     });
-  }, [deferredReports]);
 
-  const comparisonBranchOptions = useMemo(
+    return {
+      id: `${year}-${monthIndex}`,
+      monthIndex,
+      monthLabel,
+      ...values,
+    };
+  });
+
+  const totals = monthRows.reduce(
+    (acc, row) => ({
+      irregularity: acc.irregularity + row.irregularity,
+      complaint: acc.complaint + row.complaint,
+      compliment: acc.compliment + row.compliment,
+      total: acc.total + row.total,
+    }),
+    { irregularity: 0, complaint: 0, compliment: 0, total: 0 }
+  );
+
+  return { rows: monthRows, totals };
+}
+
+function buildYearComparisonRows(
+  previousYearTotals: { irregularity: number; complaint: number; compliment: number; total: number },
+  currentYearTotals: { irregularity: number; complaint: number; compliment: number; total: number }
+) {
+  const metrics = [
+    { id: 'irregularity', label: 'Irregularity', isPositiveGood: false },
+    { id: 'complaint', label: 'Complaint', isPositiveGood: false },
+    { id: 'compliment', label: 'Compliment', isPositiveGood: true },
+    { id: 'total', label: 'Total', isPositiveGood: false },
+  ] as const;
+
+  return metrics.map((metric) => {
+    const previous = previousYearTotals[metric.id];
+    const current = currentYearTotals[metric.id];
+    const deltaPct = previous === 0 ? 0 : (Math.abs(current - previous) / previous) * 100;
+
+    let direction: YearComparisonRow['direction'] = 'flat';
+    if (previous === 0) direction = 'no-baseline';
+    else if (current === previous) direction = 'flat';
+    else {
+      const increased = current > previous;
+      direction = increased === metric.isPositiveGood ? 'improvement' : 'decline';
+    }
+
+    return {
+      id: metric.id,
+      label: metric.label,
+      current,
+      previous,
+      deltaPct,
+      direction,
+    };
+  });
+}
+
+export function SummaryReportTab({ reports }: SummaryReportTabProps) {
+  const [selectedSummaryBranch, setSelectedSummaryBranch] = useState('all');
+  const [selectedSummaryAirline, setSelectedSummaryAirline] = useState('all');
+
+  const monthColumns = useMemo(() => buildMonthColumns(reports), [reports]);
+  const summaryBranchOptions = useMemo(
     () =>
-      Array.from(new Set(deferredReports.map((report) => normalizeText(report.stations?.code || report.branch || '')).filter(Boolean))).sort(),
-    [deferredReports]
+      Array.from(
+        new Set(
+          reports
+            .map((report) => resolveBranchLabel(report))
+            .filter((value) => hasMeaningfulValue(value))
+        )
+      ).sort((a, b) => a.localeCompare(b)),
+    [reports]
   );
-
-  const comparisonAirlineOptions = useMemo(
+  const summaryAirlineOptions = useMemo(
     () =>
-      Array.from(new Set(deferredReports.map((report) => normalizeText(report.airlines || report.airline || '')).filter(Boolean))).sort(),
-    [deferredReports]
+      Array.from(
+        new Set(
+          reports
+            .map((report) => resolveAirlineLabel(report))
+            .filter((value) => hasMeaningfulValue(value))
+        )
+      ).sort((a, b) => a.localeCompare(b)),
+    [reports]
+  );
+  const filteredSummaryReports = useMemo(
+    () =>
+      reports.filter((report) => {
+        const matchesBranch =
+          selectedSummaryBranch === 'all' || resolveBranchLabel(report) === selectedSummaryBranch;
+        const matchesAirline =
+          selectedSummaryAirline === 'all' || resolveAirlineLabel(report) === selectedSummaryAirline;
+        return matchesBranch && matchesAirline;
+      }),
+    [reports, selectedSummaryBranch, selectedSummaryAirline]
+  );
+  const filteredSummaryMonthColumns = useMemo(
+    () => buildMonthColumns(filteredSummaryReports),
+    [filteredSummaryReports]
+  );
+  const summaryYears = useMemo(() => {
+    const years = Array.from(new Set(filteredSummaryMonthColumns.map((month) => month.year))).sort((a, b) => a - b);
+    return years.slice(-2);
+  }, [filteredSummaryMonthColumns]);
+  const hasComparableSummaryYears = summaryYears.length >= 2;
+  const previousYear = summaryYears[0] ?? null;
+  const currentYear = summaryYears[summaryYears.length - 1] ?? null;
+
+  const categorySummary = useMemo(
+    () => buildCategorySummaryRows(reports, monthColumns),
+    [reports, monthColumns]
   );
 
-  const comparisonAreaOptions = useMemo(
-    () => Array.from(new Set(deferredReports.map((report) => normalizeText(report.area || '')).filter(Boolean))).sort(),
-    [deferredReports]
+  const stationSummary = useMemo(
+    () =>
+      buildHierarchicalRows(
+        reports,
+        monthColumns,
+        (report) => normalizeText(report.stations?.code || report.branch, 'Unknown'),
+        (report) => resolveCategory(report)
+      ),
+    [reports, monthColumns]
   );
 
-  const filteredComparisonReports = useMemo(() => {
-    let nextReports = [...deferredReports];
+  const airlineSummary = useMemo(
+    () =>
+      buildHierarchicalRows(
+        reports,
+        monthColumns,
+        (report) => normalizeText(report.airlines || report.airline, 'Non Airline Case'),
+        (report) => resolveCategory(report)
+      ),
+    [reports, monthColumns]
+  );
 
-    if (comparisonBranch !== 'all') {
-      nextReports = nextReports.filter(
-        (report) => normalizeText(report.stations?.code || report.branch || '') === comparisonBranch
-      );
-    }
+  const caseClassificationSummary = useMemo(
+    () =>
+      buildHierarchicalRows(
+        reports.filter((report) => hasMeaningfulValue(report.case_classification)),
+        monthColumns,
+        (report) => normalizeText(report.airlines || report.airline, 'Non Airline Case'),
+        (report) => normalizeText(report.case_classification)
+      ),
+    [reports, monthColumns]
+  );
 
-    if (comparisonAirline !== 'all') {
-      nextReports = nextReports.filter(
-        (report) => normalizeText(report.airlines || report.airline || '') === comparisonAirline
-      );
-    }
+  const rootCauseSummary = useMemo(
+    () =>
+      buildHierarchicalRows(
+        reports.filter((report) => hasMeaningfulValue(report.identification_of_root)),
+        monthColumns,
+        (report) => normalizeText(report.airlines || report.airline, 'Non Airline Case'),
+        (report) => normalizeText(report.identification_of_root)
+      ),
+    [reports, monthColumns]
+  );
 
-    if (comparisonArea !== 'all') {
-      nextReports = nextReports.filter((report) => normalizeText(report.area || '') === comparisonArea);
-    }
+  const previousYearSummary = useMemo(
+    () => (previousYear !== null ? buildYearlyMonthRows(filteredSummaryReports, previousYear) : null),
+    [filteredSummaryReports, previousYear]
+  );
 
-    return nextReports;
-  }, [
-    deferredReports,
-    comparisonAirline,
-    comparisonArea,
-    comparisonBranch,
-  ]);
+  const currentYearSummary = useMemo(
+    () => (currentYear !== null ? buildYearlyMonthRows(filteredSummaryReports, currentYear) : null),
+    [filteredSummaryReports, currentYear]
+  );
 
-  const comparisonData = useMemo<ComparisonData>(() => calculateComparisonData(filteredComparisonReports), [filteredComparisonReports]);
+  const yearComparisonRows = useMemo(
+    () =>
+      previousYearSummary && currentYearSummary
+        ? buildYearComparisonRows(
+            previousYearSummary.totals,
+            currentYearSummary.totals
+          )
+        : [],
+    [previousYearSummary, currentYearSummary]
+  );
 
-  const activeMatrix = matrixMode === 'branch' ? matrices.branch : matrices.airline;
-  const totalCategoryCount = categoryData.reduce((sum, item) => sum + item.value, 0);
+  const landsideReports = useMemo(
+    () => reports.filter((report) => hasMeaningfulValue(report.terminal_area_category)),
+    [reports]
+  );
+
+  const airsideReports = useMemo(
+    () => reports.filter((report) => hasMeaningfulValue(report.apron_area_category)),
+    [reports]
+  );
+
+  const generalServiceReports = useMemo(
+    () => reports.filter((report) => hasMeaningfulValue(report.general_category)),
+    [reports]
+  );
+
+  const landsideCategorySummary = useMemo(
+    () =>
+      buildSingleDimensionRows(
+        landsideReports,
+        monthColumns,
+        (report) => normalizeText(report.terminal_area_category)
+      ),
+    [landsideReports, monthColumns]
+  );
+
+  const landsideAirlineSummary = useMemo(
+    () =>
+      buildHierarchicalRows(
+        landsideReports,
+        monthColumns,
+        (report) => normalizeText(report.airlines || report.airline, 'Non Airline Case'),
+        (report) => normalizeText(report.terminal_area_category)
+      ),
+    [landsideReports, monthColumns]
+  );
+
+  const airsideCategorySummary = useMemo(
+    () =>
+      buildSingleDimensionRows(
+        airsideReports,
+        monthColumns,
+        (report) => normalizeText(report.apron_area_category)
+      ),
+    [airsideReports, monthColumns]
+  );
+
+  const airsideAirlineSummary = useMemo(
+    () =>
+      buildHierarchicalRows(
+        airsideReports,
+        monthColumns,
+        (report) => normalizeText(report.airlines || report.airline, 'Non Airline Case'),
+        (report) => normalizeText(report.apron_area_category)
+      ),
+    [airsideReports, monthColumns]
+  );
+
+  const generalServiceCategorySummary = useMemo(
+    () =>
+      buildSingleDimensionRows(
+        generalServiceReports,
+        monthColumns,
+        (report) => normalizeText(report.general_category)
+      ),
+    [generalServiceReports, monthColumns]
+  );
+
+  const generalServiceAirlineSummary = useMemo(
+    () =>
+      buildHierarchicalRows(
+        generalServiceReports,
+        monthColumns,
+        (report) => normalizeText(report.airlines || report.airline, 'Non Airline Case'),
+        (report) => normalizeText(report.general_category)
+      ),
+    [generalServiceReports, monthColumns]
+  );
 
   return (
     <div className="space-y-6">
-      {/* ── Section 1: Executive Overview ── */}
+      {hasComparableSummaryYears && previousYearSummary && currentYearSummary && previousYear !== null && currentYear !== null ? (
+        <SummarySectionCard
+          title="Report Summary"
+          subtitle=""
+        >
+          <AnnualReportSummary
+            previousYear={previousYear}
+            currentYear={currentYear}
+            previousRows={previousYearSummary.rows}
+            currentRows={currentYearSummary.rows}
+            comparisonRows={yearComparisonRows}
+            branchOptions={summaryBranchOptions}
+            airlineOptions={summaryAirlineOptions}
+            selectedBranch={selectedSummaryBranch}
+            selectedAirline={selectedSummaryAirline}
+            onBranchChange={setSelectedSummaryBranch}
+            onAirlineChange={setSelectedSummaryAirline}
+          />
+        </SummarySectionCard>
+      ) : selectedSummaryBranch !== 'all' || selectedSummaryAirline !== 'all' ? (
+        <SummarySectionCard
+          title="Report Summary"
+          subtitle=""
+        >
+          <div className="rounded-[18px] border border-[oklch(0.88_0.03_145_/_0.9)] bg-white px-5 py-5 text-sm font-semibold text-[var(--text-secondary)]">
+            Filter saat ini tidak memiliki data yang cukup untuk membandingkan dua tahun.
+          </div>
+        </SummarySectionCard>
+      ) : null}
+
       <SummarySectionCard
-        title="Overview"
-        subtitle="Executive summary — key metrics and current operational snapshot"
-      >
-        <div className="space-y-6">
-          {/* KPI Row — CGO-style KpiCard grid */}
-          <div className="grid grid-cols-1 xs:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
-            <KpiCard label="Total Reports" value={kpis.find((k) => k.key === 'total')?.value ?? 0} icon={FileStack} accent="oklch(0.55 0.14 240)" />
-            <KpiCard label="Branches" value={kpis.find((k) => k.key === 'branches')?.value ?? 0} icon={Building2} accent="oklch(0.65 0.18 160)" />
-            <KpiCard label="Airlines" value={kpis.find((k) => k.key === 'airlines')?.value ?? 0} icon={Plane} accent="oklch(0.6 0.14 240)" />
-            <KpiCard label="Complaints" value={kpis.find((k) => k.key === 'complaints')?.value ?? 0} icon={AlertCircle} accent="oklch(0.6 0.18 25)" />
-            <KpiCard label="Compliments" value={kpis.find((k) => k.key === 'compliments')?.value ?? 0} icon={Shapes} accent="oklch(0.8 0.15 80)" />
-            <KpiCard label="Report Open" value={kpis.find((k) => k.key === 'open')?.value ?? 0} icon={Clock} accent="oklch(0.72 0.16 80)" />
-            <KpiCard label="Report Closed" value={kpis.find((k) => k.key === 'closed')?.value ?? 0} icon={CheckCircle2} accent="oklch(0.55 0.18 145)" />
-          </div>
-
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            {/* Category Distribution — Pie Chart */}
-            <ChartCard title="Category Distribution" accent="oklch(0.65 0.18 160)">
-              <div className="h-[220px] sm:h-[280px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={categoryData}
-                      dataKey="value"
-                      nameKey="name"
-                      innerRadius={72}
-                      outerRadius={98}
-                      strokeWidth={0}
-                      paddingAngle={2}
-                      label={renderPieLabel}
-                      labelLine={PIE_LABEL_LINE_PROPS}
-                      onClick={(data: any) => {
-                        const name = data.name || data.payload?.name;
-                        if (!name) return;
-                        const filtered = deferredReports.filter(r => {
-                            const cat = (r.category || '').toLowerCase();
-                            if (name === 'Accident / Incident') return cat.includes('accid') || r.accident_incident;
-                            if (name === 'Complaint') return cat.includes('complai');
-                            if (name === 'Irregularity') return cat.includes('irreg');
-                            if (name === 'Compliment') return cat.includes('complim');
-                            return false;
-                        });
-                        openDrilldown(filtered, `Category: ${name}`);
-                      }}
-                      className="cursor-pointer"
-                    >
-                      {categoryData.map((entry) => (
-                        <Cell key={entry.name} fill={entry.fill} />
-                      ))}
-                    </Pie>
-                    <Tooltip content={<CustomTooltip />} />
-                    <text
-                      x="50%"
-                      y="48%"
-                      textAnchor="middle"
-                      className="fill-[var(--text-muted)] text-[11px] font-black uppercase tracking-[0.24em]"
-                    >
-                      TOTAL
-                    </text>
-                    <text
-                      x="50%"
-                      y="57%"
-                      textAnchor="middle"
-                      className="fill-[var(--text-primary)] text-[28px] font-black"
-                    >
-                      {totalCategoryCount}
-                    </text>
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {categoryData.map((item) => {
-                  const share = totalCategoryCount > 0 ? Math.round((item.value / totalCategoryCount) * 100) : 0;
-
-                  return (
-                    <div key={item.name} className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.75)] bg-white/80 px-3 py-2.5">
-                      <div className="flex items-center gap-2 overflow-hidden">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.fill }} />
-                        <span className="min-w-0 break-words text-[0.74rem] font-bold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-                          {item.name}
-                        </span>
-                      </div>
-                      <div className="mt-2 flex items-end justify-between">
-                        <span className="font-mono text-lg font-black text-[var(--text-primary)]">{item.value}</span>
-                        <span className="text-[0.72rem] font-semibold text-[var(--text-muted)]">{share}%</span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </ChartCard>
-
-            {/* Monthly Trend — Bar Chart (CGO style) */}
-            <ChartCard title="Monthly Trend" accent="oklch(0.6 0.14 240)">
-              <div className="max-h-[300px] overflow-y-auto overflow-x-hidden custom-scrollbar pr-1">
-                <div style={{ height: Math.max(200, monthlyData.length * 50) }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={monthlyData}
-                      layout="vertical"
-                      margin={{ top: 4, right: 40, left: 40, bottom: 4 }}
-                      barCategoryGap="30%"
-                    >
-                      <CartesianGrid strokeDasharray="2 6" horizontal={false} stroke="oklch(0 0 0 / 0.05)" />
-                      <XAxis type="number" tick={{ fill: 'var(--text-muted)', fontSize: 10, fontWeight: 600 }} axisLine={false} tickLine={false} />
-                      <YAxis type="category" dataKey="shortMonth" tick={<WrappedYAxisTick />} axisLine={false} tickLine={false} width={110} interval={0} />
-                      <Tooltip content={<CustomTooltip />} />
-                      <Bar 
-                        dataKey="value" 
-                        name="Count" 
-                        fill={REFERENCE_COLORS.irregularity} 
-                        radius={[0, 4, 4, 0]} 
-                        maxBarSize={28}
-                        onClick={(data: any) => {
-                          if (!data || !data.shortMonth) return;
-                          const filtered = deferredReports.filter((report) => {
-                            const dateStr = report.date_of_event || report.created_at;
-                            if (!dateStr) return false;
-                            
-                            let d: Date;
-                            if (typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-                              const [y, m, day] = dateStr.split('-').map(Number);
-                              d = new Date(y, m - 1, day);
-                            } else {
-                              const parsed = new Date(dateStr);
-                              if (Number.isNaN(parsed.getTime())) return false;
-                              d = new Date(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate());
-                            }
-                            
-                            const monthName = d.toLocaleString('en-US', { month: 'long' });
-                            const shortMonthStr = `${monthName.slice(0, 3).toUpperCase()} '${String(d.getFullYear()).slice(-2)}`;
-                            return shortMonthStr === data.shortMonth;
-                          });
-                          openDrilldown(filtered, `Tingkat Laporan: ${data.shortMonth}`);
-                        }}
-                        className="cursor-pointer hover:opacity-80 transition-opacity"
-                      >
-                        <LabelList dataKey="value" position="right" style={{ fill: 'var(--text-primary)', fontSize: 11, fontWeight: 700 }} />
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-            </ChartCard>
-          </div>
-
-          {/* Airline Category Breakdown — DenseTable wrapped in ChartCard */}
-          <ChartCard title="Airline Category Breakdown" accent="oklch(0.6 0.2 25)">
-            <div className="h-[340px] sm:h-[460px] min-h-0">
-              <SummaryDenseTable
-                data={airlineRows}
-                rowKey={(row) => row.id}
-                itemsPerPage={7}
-                initialSort={{ columnId: 'total', direction: 'desc' }}
-                columns={[
-                  {
-                    id: 'branch',
-                    header: 'Branch',
-                    accessor: (row) => <span className="font-mono font-bold">{row.branch}</span>,
-                    sortValue: (row) => row.branch,
-                    minWidth: '88px',
-                  },
-                  {
-                    id: 'airline',
-                    header: 'Airline',
-                    accessor: (row) => <span title={row.airline}>{row.airline}</span>,
-                    sortValue: (row) => row.airline,
-                    minWidth: '180px',
-                  },
-                  {
-                    id: 'accident',
-                    header: 'Accident / Incident',
-                    accessor: (row) => row.accident || '\u2013',
-                    sortValue: (row) => row.accident,
-                    align: 'right',
-                  },
-                  {
-                    id: 'complaint',
-                    header: 'Complaint',
-                    accessor: (row) => row.complaint || '\u2013',
-                    sortValue: (row) => row.complaint,
-                    align: 'right',
-                  },
-                  {
-                    id: 'irregularity',
-                    header: 'Irregularity',
-                    accessor: (row) => row.irregularity || '\u2013',
-                    sortValue: (row) => row.irregularity,
-                    align: 'right',
-                  },
-                  {
-                    id: 'compliment',
-                    header: 'Compliment',
-                    accessor: (row) => row.compliment || '\u2013',
-                    sortValue: (row) => row.compliment,
-                    align: 'right',
-                  },
-                  {
-                    id: 'total',
-                    header: 'Total',
-                    accessor: (row) => <span className="font-mono font-black text-[var(--brand-emerald-700)]">{row.total}</span>,
-                    sortValue: (row) => row.total,
-                    align: 'right',
-                  },
-                ]}
-              />
-            </div>
-          </ChartCard>
-        </div>
-      </SummarySectionCard>
-
-      {/* ── Section 1.5: Trend Analysis (MoM & YoY) ── */}
-      <SummarySectionCard
-        title="Trend Analysis"
-        subtitle="Month-over-Month and Year-over-Year"
-      >
-        <div className="space-y-6">
-          {/* Simplified Filters */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="mb-2 block text-[10px] font-black uppercase tracking-[0.18em] text-[var(--text-secondary)]">
-                Branch
-              </label>
-              <select
-                value={comparisonBranch}
-                onChange={(event) => setComparisonBranch(event.target.value)}
-                className="h-[42px] w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 outline-none transition-colors focus:border-emerald-500"
-              >
-                <option value="all">All Branches</option>
-                {comparisonBranchOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-2 block text-[10px] font-black uppercase tracking-[0.18em] text-[var(--text-secondary)]">
-                Airline
-              </label>
-              <select
-                value={comparisonAirline}
-                onChange={(event) => setComparisonAirline(event.target.value)}
-                className="h-[42px] w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 outline-none transition-colors focus:border-emerald-500"
-              >
-                <option value="all">All Airlines</option>
-                {comparisonAirlineOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-2 block text-[10px] font-black uppercase tracking-[0.18em] text-[var(--text-secondary)]">
-                Area
-              </label>
-              <select
-                value={comparisonArea}
-                onChange={(event) => setComparisonArea(event.target.value)}
-                className="h-[42px] w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 outline-none transition-colors focus:border-emerald-500"
-              >
-                <option value="all">All Areas</option>
-                {comparisonAreaOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Simplified Trend Line Chart - Responsive with horizontal scroll */}
-          <div className="rounded-2xl border border-slate-200/70 bg-white p-3 sm:p-4 shadow-sm overflow-hidden">
-            {/* Horizontal scroll container for chart */}
-            <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-slate-50">
-              <div className="min-w-[600px] h-[180px] sm:h-[250px] md:h-[300px] lg:min-w-0">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={comparisonData.monthlyTrend} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.92 0.02 90)" />
-                    <XAxis 
-                      dataKey="month" 
-                      tick={{ fontSize: 10, fill: 'oklch(0.5 0.03 250)' }}
-                      tickLine={false}
-                      axisLine={{ stroke: 'oklch(0.88 0.02 90)' }}
-                      interval={0}
-                      angle={-45}
-                      textAnchor="end"
-                      height={50}
-                    />
-                    <YAxis 
-                      tick={{ fontSize: 10, fill: 'oklch(0.5 0.03 250)' }}
-                      tickLine={false}
-                      axisLine={{ stroke: 'oklch(0.88 0.02 90)' }}
-                      width={35}
-                    />
-                    <Tooltip 
-                      contentStyle={{
-                        backgroundColor: 'oklch(0.99 0.01 90)',
-                        border: '1px solid oklch(0.9 0.02 90)',
-                        borderRadius: '12px',
-                        fontSize: '11px',
-                      }}
-                    />
-                    <Legend 
-                      wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }}
-                      iconType="line"
-                      iconSize={12}
-                    />
-                    {/* Total - Dashed line (Slate - neutral aggregate) */}
-                    <Line 
-                      type="monotone" 
-                      dataKey="total" 
-                      name="Total"
-                      stroke="#64748b"
-                      strokeWidth={2.5}
-                      strokeDasharray="8 4"
-                      dot={{ fill: '#64748b', strokeWidth: 2, r: 4 }}
-                      activeDot={{ r: 5, strokeWidth: 2 }}
-                    />
-                    {/* Irregularity - Solid line (Rose - danger/alert) */}
-                    <Line 
-                      type="monotone" 
-                      dataKey="irregularity" 
-                      name="Irregularity"
-                      stroke="#e11d48"
-                      strokeWidth={2.5}
-                      dot={{ fill: '#e11d48', strokeWidth: 2, r: 4 }}
-                    />
-                    {/* Complaint - Solid line (Amber - warning/attention) */}
-                    <Line 
-                      type="monotone" 
-                      dataKey="complaint" 
-                      name="Complaint"
-                      stroke="#f59e0b"
-                      strokeWidth={2.5}
-                      dot={{ fill: '#f59e0b', strokeWidth: 2, r: 4 }}
-                    />
-                    {/* Compliment - Solid line (Emerald - positive/success) */}
-                    <Line 
-                      type="monotone" 
-                      dataKey="compliment" 
-                      name="Compliment"
-                      stroke="#10b981"
-                      strokeWidth={2.5}
-                      dot={{ fill: '#10b981', strokeWidth: 2, r: 4 }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </div>
-
-          {/* Detailed Trend Comparison Table - Fully Responsive */}
-          {(() => {
-            const allTrend = comparisonData.monthlyTrend;
-            const trend = allTrend.slice(-6).reverse();
-            
-            const byYear: Record<string, typeof trend> = {};
-            allTrend.forEach(item => {
-              const year = item.month.split(' ')[0];
-              if (!byYear[year]) byYear[year] = [];
-              byYear[year].push(item);
-            });
-            const years = Object.keys(byYear).sort((a, b) => Number(b) - Number(a));
-            const currentYear = years[0];
-            const prevYear = years[1];
-            
-            const calcDelta = (curr: number, prev: number) => {
-              if (prev === 0) return null;
-              return ((curr - prev) / prev) * 100;
-            };
-            
-            const DeltaBadge = ({ delta, size = 'sm' }: { delta: number | null; size?: 'sm' | 'lg' }) => {
-              if (delta === null || isNaN(delta)) {
-                return <span className={`font-bold px-1 py-0.5 rounded-full bg-slate-100 text-slate-500 ${size === 'lg' ? 'text-xs' : 'text-[10px]'} px-2`}>N/A</span>;
-              }
-              const isImprovement = delta > 0;
-              const isDecline = delta < 0;
-              return (
-                <span className={`inline-flex items-center gap-0.5 font-bold px-1.5 py-0.5 rounded-full ${
-                  size === 'lg' ? 'text-xs px-2' : 'text-[10px]'
-                } ${
-                  isImprovement ? 'bg-emerald-100 text-emerald-700' : isDecline ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'
-                }`}>
-                  {delta > 0 ? '↑' : delta < 0 ? '↓' : '→'} {Math.abs(delta).toFixed(1)}%
-                </span>
-              );
-            };
-            
-            const metrics = [
-              { key: 'total', label: 'Total', shortLabel: 'Total', color: '#64748b', better: 'less' },
-              { key: 'irregularity', label: 'Irregularity', shortLabel: 'Irr.', color: '#e11d48', better: 'less' },
-              { key: 'complaint', label: 'Complaint', shortLabel: 'Comp.', color: '#f59e0b', better: 'less' },
-              { key: 'compliment', label: 'Compliment', shortLabel: 'Cmpl.', color: '#10b981', better: 'more' },
-            ];
-            
-            const getBetterText = (better: string) => better === 'more' ? '↑ is improvement' : '↓ is improvement';
-            
-            return (
-              <div className="space-y-3 sm:space-y-4">
-                <div className="rounded-xl sm:rounded-2xl border border-slate-200/70 bg-white shadow-sm overflow-hidden">
-                  {/* Mobile: Card-based view */}
-                  <div className="block sm:hidden">
-                    <div className="flex items-center px-3 py-2 bg-slate-50 border-b border-slate-200/60">
-                      <span className="w-1/2 text-[10px] font-black uppercase tracking-wider text-slate-500">Period</span>
-                      <div className="w-1/2 grid grid-cols-2 gap-1">
-                        {metrics.map(m => (
-                          <div key={m.key} className="text-center">
-                            <span className="text-[9px] font-black uppercase tracking-wider" style={{ color: m.color }}>{m.shortLabel}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="flex items-center px-3 py-1.5 bg-slate-100/50 border-b border-slate-200/40">
-                      <span className="w-1/2 text-[8px] text-slate-400 italic">Direction:</span>
-                      <div className="w-1/2 grid grid-cols-2 gap-1">
-                        {metrics.map(m => (
-                          <div key={m.key} className="text-center">
-                            <span className="text-[8px] text-slate-400 italic">{getBetterText(m.better)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                    {trend.map((item, idx) => {
-                      const originalIdx = allTrend.length - 1 - idx;
-                      const prevItem = originalIdx > 0 ? allTrend[originalIdx - 1] : null;
-                      const isCurrentMonth = idx === 0;
-                      
-                      return (
-                        <div key={item.month} className={`p-3 border-b border-slate-100 last:border-b-0 ${isCurrentMonth ? 'bg-emerald-50/50' : ''}`}>
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="font-bold text-slate-700 text-sm">{item.month}</span>
-                            {isCurrentMonth && (
-                              <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-emerald-500 text-white uppercase">Current</span>
-                            )}
-                          </div>
-                          <div className="grid grid-cols-2 gap-2">
-                            {metrics.map(m => {
-                              const curr = item[m.key as keyof typeof item] as number || 0;
-                              const prev = prevItem ? prevItem[m.key as keyof typeof prevItem] as number || 0 : 0;
-                              const delta = calcDelta(curr, prev);
-                              
-                              return (
-                                <div key={m.key} className="flex items-center justify-between bg-slate-50 rounded-lg px-2 py-1.5">
-                                  <span className="text-[10px] font-medium" style={{ color: m.color }}>{m.shortLabel}</span>
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="text-sm font-bold text-slate-700">{curr}</span>
-                                    {prevItem && <DeltaBadge delta={delta} />}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  
-                  {/* Tablet/Desktop: Table view */}
-                  <div className="hidden sm:block overflow-x-auto">
-                    <table className="w-full text-xs min-w-[500px]">
-                      <thead>
-                        <tr className="bg-slate-100 border-b-2 border-slate-300">
-                          <th className="px-3 py-2.5 lg:px-4 lg:py-3 text-left font-black uppercase tracking-wider text-slate-600 whitespace-nowrap">Period</th>
-                          {metrics.map(m => (
-                            <th key={m.key} className="px-3 py-2.5 lg:px-4 lg:py-3 text-center font-black uppercase tracking-wider whitespace-nowrap" style={{ color: m.color }}>
-                              <span className="hidden md:inline">{m.label}</span>
-                              <span className="md:hidden">{m.shortLabel}</span>
-                            </th>
-                          ))}
-                        </tr>
-                        <tr className="bg-slate-50/50">
-                          <td className="px-3 py-1.5 lg:px-4 lg:py-2 text-[9px] text-slate-400 italic">Direction:</td>
-                          {metrics.map(m => (
-                            <td key={m.key} className="px-3 py-1.5 lg:px-4 lg:py-2 text-center text-[9px] text-slate-400 italic">
-                              {getBetterText(m.better)}
-                            </td>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {trend.map((item, idx) => {
-                          const originalIdx = allTrend.length - 1 - idx;
-                          const prevItem = originalIdx > 0 ? allTrend[originalIdx - 1] : null;
-                          const isCurrentMonth = idx === 0;
-                          
-                          return (
-                            <tr key={item.month} className={`${isCurrentMonth ? 'bg-emerald-50/50' : ''} hover:bg-slate-50/50 transition-colors`}>
-                              <td className="px-3 py-2.5 lg:px-4 lg:py-3 font-bold text-slate-700 whitespace-nowrap text-xs sm:text-sm">
-                                {item.month}
-                                {isCurrentMonth && <span className="ml-1.5 sm:ml-2 text-[9px] sm:text-[10px] font-black px-1 sm:px-1.5 py-0.5 rounded-full bg-emerald-500 text-white uppercase">Current</span>}
-                              </td>
-                              {metrics.map(m => {
-                                const curr = item[m.key as keyof typeof item] as number || 0;
-                                const prev = prevItem ? prevItem[m.key as keyof typeof prevItem] as number || 0 : 0;
-                                const delta = calcDelta(curr, prev);
-                                
-                                return (
-                                  <td key={m.key} className="px-3 py-2.5 lg:px-4 lg:py-3 text-center">
-                                    <div className="flex items-center justify-center gap-1.5 sm:gap-2">
-                                      <span className="font-bold text-slate-700 text-xs sm:text-sm">{curr}</span>
-                                      {prevItem && <DeltaBadge delta={delta} />}
-                                    </div>
-                                  </td>
-                                );
-                              })}
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                      {years.length >= 2 && currentYear && prevYear && (
-                        <tfoot>
-                          <tr className="bg-slate-100 border-t-2 border-slate-300 font-bold">
-                            <td className="px-3 py-2.5 lg:px-4 lg:py-3 text-slate-600 whitespace-nowrap text-xs sm:text-sm">
-                              <div className="flex items-center gap-1">
-                                <span className="text-slate-800">{currentYear}</span>
-                                <span className="text-slate-400">vs</span>
-                                <span className="text-slate-500">{prevYear}</span>
-                              </div>
-                            </td>
-                            {metrics.map(m => {
-                              const currTotal = byYear[currentYear]?.reduce((sum, item) => sum + (item[m.key as keyof typeof item] as number || 0), 0) || 0;
-                              const prevTotal = byYear[prevYear]?.reduce((sum, item) => sum + (item[m.key as keyof typeof item] as number || 0), 0) || 0;
-                              const delta = calcDelta(currTotal, prevTotal);
-                              
-                              return (
-                                <td key={m.key} className="px-3 py-2.5 lg:px-4 lg:py-3 text-center">
-                                  <div className="flex items-center justify-center gap-1.5 sm:gap-2">
-                                    <span className="font-bold text-xs sm:text-sm" style={{ color: m.color }}>{currTotal}</span>
-                                    <DeltaBadge delta={delta} size="lg" />
-                                  </div>
-                                </td>
-                              );
-                            })}
-                          </tr>
-                        </tfoot>
-                      )}
-                    </table>
-                  </div>
-                </div>
-                
-                {/* Legend */}
-                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 sm:gap-6 text-[9px] sm:text-[10px] text-slate-500 px-2">
-                  <span className="flex items-center gap-1">
-                    <span className="inline-flex items-center justify-center w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-emerald-100 text-emerald-700 font-black text-[8px] sm:text-[10px]">↓</span> 
-                    <span className="hidden xs:inline">Improving</span>
-                    <span className="xs:hidden">Imp.</span>
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="inline-flex items-center justify-center w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-rose-100 text-rose-700 font-black text-[8px] sm:text-[10px]">↑</span> 
-                    <span className="hidden xs:inline">Worsening</span>
-                    <span className="xs:hidden">Wors.</span>
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="inline-flex items-center justify-center w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-slate-100 text-slate-600 font-black text-[8px] sm:text-[10px]">→</span> 
-                    <span className="hidden xs:inline">No Change</span>
-                    <span className="xs:hidden">Same</span>
-                  </span>
-                </div>
-              </div>
-            );
-          })()}
-        </div>
-      </SummarySectionCard>
-
-      {/* ── Section 1.6: Monthly Workbook ── */}
-      <SummarySectionCard
-        title="Monthly Workbook"
-        subtitle="Complete 12-month breakdown per area and root cause category"
-        toolbar={
-          <div className="inline-flex rounded-full border border-[oklch(0.9_0.01_90_/_0.85)] bg-white/85 p-1">
-            {SCHEMA_TABS.map((tab) => {
-              const active = schemaTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setSchemaTab(tab.id)}
-                  className={`rounded-full px-4 py-2 text-[0.72rem] font-black uppercase tracking-[0.18em] transition-all ${
-                    active
-                      ? 'bg-[var(--brand-emerald-500)] text-white shadow-[0_10px_24px_-16px_oklch(0.65_0.18_160_/_0.7)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-        }
-      >
-        {schemaTab === 'category_area' ? (
-          <div className="grid grid-cols-1 gap-5">
-            <MonthlyAreaWorkbookTable
-              title="Category by Landside Area / Terminal Area"
-              rows={workbookTables.landside}
-            />
-            <MonthlyAreaWorkbookTable
-              title="Category by Airside / Apron Area"
-              rows={workbookTables.airside}
-            />
-            <MonthlyAreaWorkbookTable
-              title="Category by General Service Area"
-              rows={workbookTables.general}
-            />
-          </div>
-        ) : null}
-
-        {schemaTab === 'identification_root' ? (
-          <div className="grid grid-cols-1 gap-5">
-            <MonthlyAreaWorkbookTable
-              title="Airlines Report - Primary Indicators of Root"
-              rows={rootWorkbookTables.primaryIndicators}
-              detailHeader="Primary Indicators of Root"
-              totalDetailLabel="All Primary Indicators"
-            />
-            <MonthlyAreaWorkbookTable
-              title="Airlines Report - Root Cause Result"
-              rows={rootWorkbookTables.rootCauseResult}
-              detailHeader="Root Cause Result"
-              totalDetailLabel="All Root Cause Result"
-            />
-          </div>
-        ) : null}
-      </SummarySectionCard>
-
-      {/* ── Section 2: Classification & Root Cause ── */}
-      <SummarySectionCard
-        title="Case Classification and Root Cause Report"
-        subtitle="Classification breakdown and root cause analysis by operational area"
+        title="Summary Report Overview - Category Station Airlines"
+        subtitle=""
       >
         <div className="space-y-5">
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            {/* Case Classification — wrapped in card-glass with CategoryBarList */}
-            <ChartCard title="Case Classification" accent="oklch(0.65 0.18 160)">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-[9px] text-[var(--text-muted)] font-black uppercase tracking-widest">Classification</span>
-                <span className="text-[9px] text-[var(--text-muted)] font-black uppercase tracking-widest">Total</span>
-              </div>
-              <CategoryBarList 
-                data={caseClassificationRows} 
-                color="oklch(0.65 0.18 160)" 
-                onClick={(item) => {
-                  const filtered = deferredReports.filter(r => normalizeText(r.case_classification) === item.name);
-                  openDrilldown(filtered, `Classification: ${item.name}`);
-                }}
-              />
-            </ChartCard>
-
-            {/* Root Cause Identification — wrapped in card-glass with CategoryBarList */}
-            <ChartCard title="Root Cause Identification" accent="oklch(0.6 0.2 25)">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-[9px] text-[var(--text-muted)] font-black uppercase tracking-widest">Root Cause</span>
-                <span className="text-[9px] text-[var(--text-muted)] font-black uppercase tracking-widest">Total</span>
-              </div>
-              <CategoryBarList 
-                data={rootCauseRows} 
-                color="oklch(0.65 0.18 160)" 
-                onClick={(item) => {
-                  const filtered = deferredReports.filter(r => normalizeText(r.identification_of_root) === item.name);
-                  openDrilldown(filtered, `Root Cause: ${item.name}`);
-                }}
-              />
-            </ChartCard>
-          </div>
-
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-            <AreaBreakdownPanel
-              title="Landside Area"
-              subtitle=""
-              accent="oklch(0.65 0.18 160)"
-              rows={areaPanels.landside}
-            />
-            <AreaBreakdownPanel
-              title="Airside Area"
-              subtitle=""
-              accent="oklch(0.6 0.14 240)"
-              rows={areaPanels.airside}
-            />
-            <AreaBreakdownPanel
-              title="General Service"
-              subtitle=""
-              accent="oklch(0.8 0.15 80)"
-              rows={areaPanels.general}
-            />
-          </div>
+          <CategoryMonthPivotTable
+            title="Summary Category"
+            categories={categorySummary.categories}
+            rows={categorySummary.rows}
+            columnTotals={categorySummary.columnTotals}
+            grandTotal={categorySummary.grandTotal}
+          />
+          <HierarchicalMonthPivotTable
+            title="Summary Station"
+            primaryHeader="Station"
+            secondaryHeader="Category"
+            monthColumns={monthColumns}
+            rows={stationSummary.rows}
+            monthTotals={stationSummary.monthTotals}
+            grandTotal={stationSummary.grandTotal}
+          />
+          <HierarchicalMonthPivotTable
+            title="Summary Airlines"
+            primaryHeader="Airlines"
+            secondaryHeader="Category"
+            monthColumns={monthColumns}
+            rows={airlineSummary.rows}
+            monthTotals={airlineSummary.monthTotals}
+            grandTotal={airlineSummary.grandTotal}
+          />
         </div>
       </SummarySectionCard>
 
-      {/* ── Section 3: Hotspot Matrix ── */}
       <SummarySectionCard
-        title="Breakdown of Identified Causes by Branch & Airlines"
-        subtitle="Cross-tabulation of case classifications across branches and airlines"
-        toolbar={
-          <div className="inline-flex rounded-full border border-[oklch(0.9_0.01_90_/_0.85)] bg-white/85 p-1">
-            {MATRIX_MODES.map((mode) => {
-              const active = matrixMode === mode.id;
-              return (
-                <button
-                  key={mode.id}
-                  type="button"
-                  onClick={() => setMatrixMode(mode.id)}
-                  className={`rounded-full px-3 sm:px-4 py-2.5 sm:py-2 text-[0.72rem] font-black uppercase tracking-[0.18em] transition-all ${
-                    active
-                      ? 'bg-[var(--brand-emerald-500)] text-white shadow-[0_10px_24px_-16px_oklch(0.65_0.18_160_/_0.7)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {mode.label}
-                </button>
-              );
-            })}
-          </div>
-        }
+        title="Summary Report Landside Area Category"
+        subtitle=""
       >
-        <SummaryMatrixTable
-          data={activeMatrix}
-          columnLabel={matrixMode === 'branch' ? 'branch' : 'airline'}
-        />
-      </SummarySectionCard>
-
-      {/* ── Section 6: Detailed Root Cause ── */}
-      <SummarySectionCard
-        title="Detail Root Cause Identification by Area"
-        subtitle="Granular root cause analysis per operational area"
-      >
-        <div className="space-y-6">
-          <div className="space-y-2">
-            <h3 className="text-[0.72rem] font-black uppercase tracking-[0.2em] text-[var(--brand-emerald-700)]">Landside Area</h3>
-            <SummaryDenseTable
-              data={rootCauseAreaPanels.landside}
-              rowKey={(row) => row.id}
-              itemsPerPage={8}
-              initialSort={{ columnId: 'branch', direction: 'asc' }}
-              columns={[
-                { id: 'branch', header: 'Branch', accessor: (row) => <span>{row.branch}</span>, sortValue: (row) => row.branch },
-                { id: 'airline', header: 'Airlines', accessor: (row) => <span>{row.airline}</span>, sortValue: (row) => row.airline },
-                { id: 'category', header: 'Category', accessor: (row) => <span>{row.category}</span>, sortValue: (row) => row.category },
-                { id: 'areaCategory', header: 'Landside Area', accessor: (row) => <span className="break-words">{row.areaCategory}</span>, sortValue: (row) => row.areaCategory },
-                { id: 'issueCaused', header: 'Issue Caused', accessor: (row) => <span className="break-words">{row.issueCaused}</span>, sortValue: (row) => row.issueCaused },
-                { id: 'breakdownCaused', header: 'Breakdown Caused', accessor: (row) => <span className="break-words">{row.breakdownCaused}</span>, sortValue: (row) => row.breakdownCaused },
-                { id: 'rootCause', header: 'Root Caused', accessor: (row) => <span className="break-words">{row.rootCause}</span>, sortValue: (row) => row.rootCause },
-              ]}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <h3 className="text-[0.72rem] font-black uppercase tracking-[0.2em] text-[var(--brand-emerald-700)]">Airside Area</h3>
-            <SummaryDenseTable
-              data={rootCauseAreaPanels.airside}
-              rowKey={(row) => row.id}
-              itemsPerPage={8}
-              initialSort={{ columnId: 'rootCause', direction: 'asc' }}
-              columns={[
-                { id: 'branch', header: 'Branch', accessor: (row) => <span>{row.branch}</span>, sortValue: (row) => row.branch },
-                { id: 'airline', header: 'Airlines', accessor: (row) => <span>{row.airline}</span>, sortValue: (row) => row.airline },
-                { id: 'category', header: 'Category', accessor: (row) => <span>{row.category}</span>, sortValue: (row) => row.category },
-                { id: 'areaCategory', header: 'Airside Area', accessor: (row) => <span className="break-words">{row.areaCategory}</span>, sortValue: (row) => row.areaCategory },
-                { id: 'issueCaused', header: 'Issue Caused', accessor: (row) => <span className="break-words">{row.issueCaused}</span>, sortValue: (row) => row.issueCaused },
-                { id: 'breakdownCaused', header: 'Breakdown Caused', accessor: (row) => <span className="break-words">{row.breakdownCaused}</span>, sortValue: (row) => row.breakdownCaused },
-                { id: 'rootCause', header: 'Root Caused', accessor: (row) => <span className="break-words">{row.rootCause}</span>, sortValue: (row) => row.rootCause },
-              ]}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <h3 className="text-[0.72rem] font-black uppercase tracking-[0.2em] text-[var(--brand-emerald-700)]">General Service Area</h3>
-            <SummaryDenseTable
-              data={rootCauseAreaPanels.general}
-              rowKey={(row) => row.id}
-              itemsPerPage={8}
-              initialSort={{ columnId: 'rootCause', direction: 'asc' }}
-              columns={[
-                { id: 'branch', header: 'Branch', accessor: (row) => <span>{row.branch}</span>, sortValue: (row) => row.branch },
-                { id: 'airline', header: 'Airlines', accessor: (row) => <span>{row.airline}</span>, sortValue: (row) => row.airline },
-                { id: 'category', header: 'Category', accessor: (row) => <span>{row.category}</span>, sortValue: (row) => row.category },
-                { id: 'areaCategory', header: 'General Service', accessor: (row) => <span className="break-words">{row.areaCategory}</span>, sortValue: (row) => row.areaCategory },
-                { id: 'issueCaused', header: 'Issue Caused', accessor: (row) => <span className="break-words">{row.issueCaused}</span>, sortValue: (row) => row.issueCaused },
-                { id: 'breakdownCaused', header: 'Breakdown Caused', accessor: (row) => <span className="break-words">{row.breakdownCaused}</span>, sortValue: (row) => row.breakdownCaused },
-                { id: 'rootCause', header: 'Root Caused', accessor: (row) => <span className="break-words">{row.rootCause}</span>, sortValue: (row) => row.rootCause },
-              ]}
-            />
-          </div>
+        <div className="space-y-5">
+          <SingleDimensionMonthPivotTable
+            title="Report Landside Category Area"
+            primaryHeader="Terminal Area Category"
+            monthColumns={monthColumns}
+            rows={landsideCategorySummary.rows}
+            monthTotals={landsideCategorySummary.monthTotals}
+            grandTotal={landsideCategorySummary.grandTotal}
+            compact
+          />
+          <HierarchicalMonthPivotTable
+            title="Landside Area by Airlines Report"
+            primaryHeader="Airlines"
+            secondaryHeader="Terminal Area Category"
+            monthColumns={monthColumns}
+            rows={landsideAirlineSummary.rows}
+            monthTotals={landsideAirlineSummary.monthTotals}
+            grandTotal={landsideAirlineSummary.grandTotal}
+            compact
+          />
         </div>
       </SummarySectionCard>
 
-      {/* ── Section 7: Individual Reports Archive ── */}
       <SummarySectionCard
-        title="Detail Report"
-        subtitle="Complete individual report archive"
+        title="Summary Report Airside Area Category"
+        subtitle=""
       >
-        <SummaryDetailArchive rows={detailRows} />
+        <div className="space-y-5">
+          <SingleDimensionMonthPivotTable
+            title="Report Airside Category Area"
+            primaryHeader="Apron Area Category"
+            monthColumns={monthColumns}
+            rows={airsideCategorySummary.rows}
+            monthTotals={airsideCategorySummary.monthTotals}
+            grandTotal={airsideCategorySummary.grandTotal}
+            compact
+          />
+          <HierarchicalMonthPivotTable
+            title="Airside Area by Airlines Report"
+            primaryHeader="Airlines"
+            secondaryHeader="Apron Area Category"
+            monthColumns={monthColumns}
+            rows={airsideAirlineSummary.rows}
+            monthTotals={airsideAirlineSummary.monthTotals}
+            grandTotal={airsideAirlineSummary.grandTotal}
+            compact
+          />
+        </div>
       </SummarySectionCard>
-      {DrilldownRenderer()}
+
+      <SummarySectionCard
+        title="Summary Report General Service Category"
+        subtitle=""
+      >
+        <div className="space-y-5">
+          <SingleDimensionMonthPivotTable
+            title="Report General Service"
+            primaryHeader="General Category"
+            monthColumns={monthColumns}
+            rows={generalServiceCategorySummary.rows}
+            monthTotals={generalServiceCategorySummary.monthTotals}
+            grandTotal={generalServiceCategorySummary.grandTotal}
+            compact
+          />
+          <HierarchicalMonthPivotTable
+            title="General Service by Airlines Report"
+            primaryHeader="Airlines"
+            secondaryHeader="General Category"
+            monthColumns={monthColumns}
+            rows={generalServiceAirlineSummary.rows}
+            monthTotals={generalServiceAirlineSummary.monthTotals}
+            grandTotal={generalServiceAirlineSummary.grandTotal}
+            compact
+          />
+        </div>
+      </SummarySectionCard>
+
+      <SummarySectionCard
+        title="Summary Report Case Classification and Identification of Root"
+        subtitle=""
+      >
+        <div className="space-y-5">
+          <HierarchicalMonthPivotTable
+            title="Report Case Classification"
+            primaryHeader="Airlines"
+            secondaryHeader="Case Classification"
+            monthColumns={monthColumns}
+            rows={caseClassificationSummary.rows}
+            monthTotals={caseClassificationSummary.monthTotals}
+            grandTotal={caseClassificationSummary.grandTotal}
+            compact
+          />
+          <HierarchicalMonthPivotTable
+            title="Report Identification of Root"
+            primaryHeader="Airlines"
+            secondaryHeader="Identification of Root"
+            monthColumns={monthColumns}
+            rows={rootCauseSummary.rows}
+            monthTotals={rootCauseSummary.monthTotals}
+            grandTotal={rootCauseSummary.grandTotal}
+            compact
+          />
+        </div>
+      </SummarySectionCard>
+
     </div>
   );
 }
 
-function AreaBreakdownPanel({
-  title,
-  subtitle,
-  accent,
-  rows,
+function AnnualReportSummary({
+  previousYear,
+  currentYear,
+  previousRows,
+  currentRows,
+  comparisonRows,
+  branchOptions,
+  airlineOptions,
+  selectedBranch,
+  selectedAirline,
+  onBranchChange,
+  onAirlineChange,
 }: {
-  title: string;
-  subtitle: string;
-  accent: string;
-  rows: SummaryAreaRow[];
+  previousYear: number;
+  currentYear: number;
+  previousRows: YearlyCategoryMonthRow[];
+  currentRows: YearlyCategoryMonthRow[];
+  comparisonRows: YearComparisonRow[];
+  branchOptions: string[];
+  airlineOptions: string[];
+  selectedBranch: string;
+  selectedAirline: string;
+  onBranchChange: (value: string) => void;
+  onAirlineChange: (value: string) => void;
 }) {
   return (
-    <ChartCard title={title} accent={accent}>
-      <div className="min-h-0 flex-1">
-        <SummaryDenseTable
-          data={rows}
-          rowKey={(row) => row.id}
-          itemsPerPage={9}
-          initialSort={{ columnId: 'total', direction: 'desc' }}
-          columns={[
-            {
-              id: 'category',
-              header: 'Category',
-              accessor: (row) => <span className="block max-w-[120px] break-words">{row.category}</span>,
-              sortValue: (row) => row.category,
-            },
-            {
-              id: 'classification',
-              header: 'Case Classification',
-              accessor: (row) => <span className="block max-w-[140px] break-words">{row.classification}</span>,
-              sortValue: (row) => row.classification,
-            },
-            {
-              id: 'total',
-              header: 'Total',
-              accessor: (row) => <span className="font-mono font-black text-[var(--brand-emerald-700)]">{row.total}</span>,
-              sortValue: (row) => row.total,
-              align: 'right',
-            },
-          ]}
-        />
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <div className="flex items-center gap-3">
+          <span className="h-11 w-[5px] rounded-full bg-[linear-gradient(180deg,oklch(0.68_0.18_160),oklch(0.58_0.19_145))]" />
+          <div className="space-y-1">
+            <div className="flex items-center gap-2.5 text-[0.64rem] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+              <span className="rounded-full bg-[var(--surface-2)] px-2.5 py-0.5">Periode</span>
+              <span>{previousYear} &amp; {currentYear}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <label className="flex min-w-[180px] flex-col gap-1">
+            <span className="text-[0.62rem] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+              Branch
+            </span>
+            <select
+              value={selectedBranch}
+              onChange={(event) => onBranchChange(event.target.value)}
+              className="h-10 rounded-xl border border-[oklch(0.88_0.03_145_/_0.9)] bg-white px-3 text-sm font-semibold text-[var(--text-primary)] outline-none transition focus:border-[oklch(0.68_0.18_160)]"
+            >
+              <option value="all">All Branch</option>
+              {branchOptions.map((branch) => (
+                <option key={branch} value={branch}>
+                  {branch}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex min-w-[220px] flex-col gap-1">
+            <span className="text-[0.62rem] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+              Airlines
+            </span>
+            <select
+              value={selectedAirline}
+              onChange={(event) => onAirlineChange(event.target.value)}
+              className="h-10 rounded-xl border border-[oklch(0.88_0.03_145_/_0.9)] bg-white px-3 text-sm font-semibold text-[var(--text-primary)] outline-none transition focus:border-[oklch(0.68_0.18_160)]"
+            >
+              <option value="all">All Airlines</option>
+              {airlineOptions.map((airline) => (
+                <option key={airline} value={airline}>
+                  {airline}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
-    </ChartCard>
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <YearCategorySummaryTable year={previousYear} rows={previousRows} />
+        <YearCategorySummaryTable year={currentYear} rows={currentRows} />
+      </div>
+
+      <YearImprovementSummaryTable
+        previousYear={previousYear}
+        currentYear={currentYear}
+        rows={comparisonRows}
+      />
+    </div>
   );
 }
 
-function aggregateMetricRows(reports: Report[], field: keyof Report): SummaryMetricRow[] {
-  const counts: Record<string, number> = {};
-
-  reports.forEach((report) => {
-    const value = report[field];
-    if (typeof value !== 'string') return;
-    const normalized = value.trim();
-    if (!normalized) return;
-    counts[normalized] = (counts[normalized] || 0) + 1;
-  });
-
-  return Object.entries(counts)
-    .map(([name, value]) => ({
-      id: name,
-      name,
-      value,
-    }))
-    .sort((left, right) => right.value - left.value);
+function YearCategorySummaryTable({
+  year,
+  rows,
+}: {
+  year: number;
+  rows: YearlyCategoryMonthRow[];
+}) {
+  return (
+    <div className="overflow-hidden rounded-[22px] border border-[oklch(0.88_0.03_145_/_0.9)] bg-[linear-gradient(180deg,oklch(0.995_0.01_145),white)] shadow-[0_18px_40px_-30px_rgba(15,23,42,0.16)]">
+      <div className="border-b border-[oklch(0.9_0.02_145_/_0.8)] bg-[oklch(0.985_0.01_145)] px-4 py-3 text-center">
+        <h4 className="text-[1.02rem] font-black tracking-[0.16em] text-[var(--text-primary)]">{year}</h4>
+      </div>
+      <div className="overflow-auto">
+        <table className="min-w-full border-separate border-spacing-0 text-[10px] sm:text-[11px]">
+          <thead>
+            <tr className={PIVOT_HEADER}>
+              <th className="rounded-tl-[16px] border-r border-[oklch(0.84_0.03_145_/_0.4)] px-3 py-2.5 text-left text-[0.72rem] font-black uppercase tracking-[0.12em]">Month</th>
+              <th className="border-r border-[oklch(0.84_0.03_145_/_0.4)] px-3 py-2.5 text-center text-[0.72rem] font-black uppercase tracking-[0.12em]">Irregularity</th>
+              <th className="border-r border-[oklch(0.84_0.03_145_/_0.4)] px-3 py-2.5 text-center text-[0.72rem] font-black uppercase tracking-[0.12em]">Complaint</th>
+              <th className="border-r border-[oklch(0.84_0.03_145_/_0.4)] px-3 py-2.5 text-center text-[0.72rem] font-black uppercase tracking-[0.12em]">Compliment</th>
+              <th className="rounded-tr-[16px] px-3 py-2.5 text-center text-[0.72rem] font-black uppercase tracking-[0.12em]">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id} className="hover:bg-[var(--surface-2)]/45">
+                <td className={`border-b ${BORDER} px-3 py-2.5 font-black uppercase tracking-[0.08em] text-[oklch(0.5_0.04_250)]`}>
+                  {row.monthLabel}
+                </td>
+                <td className={`border-b ${BORDER} px-3 py-2.5 text-center text-[0.98rem] font-medium text-[oklch(0.38_0.04_250)]`}>
+                  {row.irregularity > 0 ? row.irregularity : '-'}
+                </td>
+                <td className={`border-b ${BORDER} px-3 py-2.5 text-center text-[0.98rem] font-medium text-[oklch(0.38_0.04_250)]`}>
+                  {row.complaint > 0 ? row.complaint : '-'}
+                </td>
+                <td className={`border-b ${BORDER} px-3 py-2.5 text-center text-[0.98rem] font-black text-[oklch(0.66_0.19_245)]`}>
+                  {row.compliment > 0 ? row.compliment : '-'}
+                </td>
+                <td className={`border-b ${BORDER} px-3 py-2.5 text-center text-[1rem] font-black text-[var(--text-primary)]`}>
+                  {row.total > 0 ? row.total : '-'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
 }
 
-function aggregateAreaRows(
-  reports: Report[],
-  filterFn: (report: Report) => boolean,
-  categoryField: keyof Report
-): SummaryAreaRow[] {
-  const buckets: Record<string, SummaryAreaRow> = {};
+function YearImprovementSummaryTable({
+  previousYear,
+  currentYear,
+  rows,
+}: {
+  previousYear: number;
+  currentYear: number;
+  rows: YearComparisonRow[];
+}) {
+  return (
+    <div className="overflow-hidden rounded-[22px] border border-[oklch(0.88_0.03_145_/_0.9)] bg-[linear-gradient(180deg,oklch(0.995_0.01_145),white)] shadow-[0_18px_40px_-30px_rgba(15,23,42,0.16)]">
+      <table className="min-w-full border-separate border-spacing-0 text-[10px] sm:text-[11px]">
+        <thead>
+          <tr className={PIVOT_HEADER}>
+            <th className="px-5 py-3 text-left text-[0.72rem] font-black uppercase tracking-[0.12em]">Category</th>
+            <th className="px-3 py-3 text-right text-[0.72rem] font-black uppercase tracking-[0.12em]">{previousYear}</th>
+            <th className="px-3 py-3 text-right text-[0.72rem] font-black uppercase tracking-[0.12em]">{currentYear}</th>
+            <th className="px-5 py-3 text-right text-[0.72rem] font-black uppercase tracking-[0.12em]">Improvement</th>
+          </tr>
+          <tr className="bg-[oklch(0.985_0.01_145)]">
+            <th className="border-b border-[oklch(0.9_0.02_145_/_0.8)] px-5 py-1.5 text-left text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[var(--text-secondary)]" colSpan={4}>
+              Full-year comparison: {previousYear} vs {currentYear}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const tone =
+              row.direction === 'improvement'
+                ? 'text-[oklch(0.76_0.18_160)]'
+                : row.direction === 'decline'
+                  ? 'text-[oklch(0.72_0.24_20)]'
+                  : 'text-white/70';
+            const icon =
+              row.direction === 'improvement'
+                ? '↗'
+                : row.direction === 'decline'
+                  ? '↘'
+                  : '→';
+            const rowBackground =
+              row.label.toLowerCase() === 'total'
+                ? 'bg-[oklch(0.97_0.03_145)]'
+                : 'bg-white';
 
-  reports.filter(filterFn).forEach((report) => {
-    const category = normalizeText(report[categoryField], '');
-    if (!category) return;
+            return (
+              <tr
+                key={row.id}
+                className={`${rowBackground} hover:bg-[var(--surface-2)]/45`}
+              >
+                <td className="border-b border-[oklch(0.9_0.02_145_/_0.8)] px-5 py-4 text-[0.98rem] font-black text-[var(--text-primary)]">
+                  {row.label}
+                </td>
+                <td className="border-b border-[oklch(0.9_0.02_145_/_0.8)] px-3 py-4 text-right text-[0.98rem] font-black text-[var(--text-secondary)]">
+                  {row.previous}
+                </td>
+                <td className="border-b border-[oklch(0.9_0.02_145_/_0.8)] px-3 py-4 text-right text-[0.98rem] font-black text-[var(--text-primary)]">
+                  {row.current}
+                </td>
+                <td className="border-b border-[oklch(0.9_0.02_145_/_0.8)] px-5 py-4 text-right">
+                  <span className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[0.82rem] font-black ${tone} ${
+                    row.direction === 'improvement'
+                      ? 'bg-emerald-50'
+                      : row.direction === 'decline'
+                        ? 'bg-rose-50'
+                        : 'bg-slate-100'
+                  }`}>
+                    <span>{icon}</span>
+                    <span>{row.direction === 'no-baseline' ? 'N/A' : `${Math.round(row.deltaPct)}%`}</span>
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
-    const classification = normalizeText(report.case_classification);
-    if (!classification || classification === '-') return;
-    const key = `${category}::${classification}`;
+function SingleDimensionMonthPivotTable({
+  title,
+  primaryHeader,
+  monthColumns,
+  rows,
+  monthTotals,
+  grandTotal,
+  compact = false,
+}: {
+  title: string;
+  primaryHeader: string;
+  monthColumns: MonthColumn[];
+  rows: PivotRow[];
+  monthTotals: Record<string, number>;
+  grandTotal: number;
+  compact?: boolean;
+}) {
+  const PAGE_SIZE = 10;
+  const [page, setPage] = useState(0);
+  const maxValue = Math.max(1, ...rows.flatMap((row) => monthColumns.map((month) => row.values[month.key] || 0)));
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pagedRows = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const startIndex = rows.length === 0 ? 0 : safePage * PAGE_SIZE + 1;
+  const endIndex = Math.min(rows.length, safePage * PAGE_SIZE + pagedRows.length);
+  const cellPadding = compact ? 'px-1.5 py-1' : 'px-2 py-1.5';
+  const tableText = compact ? 'text-[9px] sm:text-[10px]' : 'text-[10px] sm:text-[11px]';
 
-    if (!buckets[key]) {
-      buckets[key] = {
-        id: key,
-        category,
-        classification,
-        total: 0,
-      };
+  return (
+    <TableShell title={title}>
+      <div className="overflow-auto">
+        <table className={`min-w-full border-separate border-spacing-0 ${tableText}`}>
+          <thead>
+            <tr className={PIVOT_HEADER}>
+              <th className={`border-b ${BORDER} px-3 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em]`} colSpan={monthColumns.length + 2}>
+                Date of Event (Month) / Record Count
+              </th>
+            </tr>
+            <tr className="bg-white">
+              <th className={`border-b ${BORDER} ${cellPadding} text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]`}>
+                {primaryHeader}
+              </th>
+              {monthColumns.map((month) => (
+                <th key={month.key} className={`border-b ${BORDER} ${cellPadding} text-center text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap`}>
+                  {month.label} {month.year}
+                </th>
+              ))}
+              <th className={`border-b ${BORDER} ${cellPadding} text-right text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap`}>
+                Grand total
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {pagedRows.map((row) => (
+              <tr key={row.id} className="hover:bg-[var(--surface-2)]/50">
+                <td className={`border-b ${BORDER} ${cellPadding} align-top font-semibold text-[var(--text-primary)] ${compact ? 'max-w-[220px]' : ''}`}>
+                  {row.primary}
+                </td>
+                {monthColumns.map((month) => {
+                  const value = row.values[month.key] || 0;
+                  return (
+                    <td
+                      key={`${row.id}-${month.key}`}
+                      className={`border-b ${BORDER} ${cellPadding} text-center font-semibold text-[var(--text-primary)]`}
+                      style={{ backgroundColor: cellShade(value, maxValue) }}
+                    >
+                      {value > 0 ? value : '-'}
+                    </td>
+                  );
+                })}
+                <td className={`border-b ${BORDER} ${cellPadding} text-right font-black text-[var(--text-primary)] whitespace-nowrap`}>{row.total}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="bg-white">
+              <td className={`border-t ${BORDER} px-3 py-2 font-black text-[var(--text-primary)]`}>
+                Grand total
+              </td>
+              {monthColumns.map((month) => (
+                <td key={month.key} className={`border-t ${BORDER} px-3 py-2 text-center font-black text-[var(--text-primary)]`}>
+                  {monthTotals[month.key] || '-'}
+                </td>
+              ))}
+              <td className={`border-t ${BORDER} px-3 py-2 text-right font-black text-[var(--text-primary)]`}>{grandTotal}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      {rows.length > PAGE_SIZE && (
+        <div className={`flex items-center justify-between border-t ${BORDER} bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]`}>
+          <span>{startIndex}-{endIndex} of {rows.length}</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPage((current) => Math.max(0, current - 1))}
+              disabled={safePage === 0}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
+            >
+              <ChevronLeft size={12} />
+            </button>
+            <span className="min-w-[4rem] text-center">{safePage + 1}/{totalPages}</span>
+            <button
+              type="button"
+              onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
+              disabled={safePage >= totalPages - 1}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
+            >
+              <ChevronRight size={12} />
+            </button>
+          </div>
+        </div>
+      )}
+    </TableShell>
+  );
+}
+
+function TableShell({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="overflow-hidden rounded-[18px] border border-[oklch(0.88_0.02_145_/_0.85)] bg-white/75 shadow-[0_18px_42px_-28px_rgba(15,23,42,0.28)]">
+      <div className="border-b border-[oklch(0.9_0.02_145_/_0.8)] bg-white px-4 py-3">
+        <h3 className="text-sm font-black text-[var(--text-primary)]">{title}</h3>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function CategoryMonthPivotTable({
+  title,
+  categories,
+  rows,
+  columnTotals,
+  grandTotal,
+}: {
+  title: string;
+  categories: string[];
+  rows: Array<{ id: string; label: string; values: Record<string, number>; total: number }>;
+  columnTotals: Record<string, number>;
+  grandTotal: number;
+}) {
+  const PAGE_SIZE = 10;
+  const [page, setPage] = useState(0);
+  const maxValue = Math.max(1, ...rows.flatMap((row) => categories.map((category) => row.values[category] || 0)));
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pagedRows = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const startIndex = rows.length === 0 ? 0 : safePage * PAGE_SIZE + 1;
+  const endIndex = Math.min(rows.length, safePage * PAGE_SIZE + pagedRows.length);
+
+  return (
+    <TableShell title={title}>
+      <div className="overflow-auto">
+        <table className="min-w-full border-separate border-spacing-0 text-[10px] sm:text-[11px]">
+          <thead>
+            <tr className={PIVOT_HEADER}>
+              <th className={`border-b ${BORDER} px-3 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em]`} colSpan={categories.length + 2}>
+                Accident / Record Count
+              </th>
+            </tr>
+            <tr className="bg-white">
+              <th className={`border-b ${BORDER} px-3 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]`}>
+                Date
+              </th>
+              {categories.map((category) => (
+                <th key={category} className={`border-b ${BORDER} px-3 py-2 text-center text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]`}>
+                  {category}
+                </th>
+              ))}
+              <th className={`border-b ${BORDER} px-3 py-2 text-right text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]`}>
+                Grand total
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {pagedRows.map((row) => (
+              <tr key={row.id} className="hover:bg-[var(--surface-2)]/50">
+                <td className={`border-b ${BORDER} px-2 py-1.5 font-semibold text-[var(--text-primary)] whitespace-nowrap`}>{row.label}</td>
+                {categories.map((category) => {
+                  const value = row.values[category] || 0;
+                  return (
+                    <td
+                      key={`${row.id}-${category}`}
+                      className={`border-b ${BORDER} px-2 py-1.5 text-center font-semibold text-[var(--text-primary)]`}
+                      style={{ backgroundColor: cellShade(value, maxValue) }}
+                    >
+                      {value > 0 ? value : '-'}
+                    </td>
+                  );
+                })}
+                <td className={`border-b ${BORDER} px-2 py-1.5 text-right font-black text-[var(--text-primary)]`}>{row.total}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="bg-white">
+              <td className={`border-t ${BORDER} px-3 py-2 font-black text-[var(--text-primary)]`}>Grand total</td>
+              {categories.map((category) => (
+                <td key={category} className={`border-t ${BORDER} px-3 py-2 text-center font-black text-[var(--text-primary)]`}>
+                  {columnTotals[category] || '-'}
+                </td>
+              ))}
+              <td className={`border-t ${BORDER} px-3 py-2 text-right font-black text-[var(--text-primary)]`}>{grandTotal}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      {rows.length > PAGE_SIZE && (
+        <div className={`flex items-center justify-between border-t ${BORDER} bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]`}>
+          <span>{startIndex}-{endIndex} of {rows.length}</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPage((current) => Math.max(0, current - 1))}
+              disabled={safePage === 0}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
+            >
+              <ChevronLeft size={12} />
+            </button>
+            <span className="min-w-[4rem] text-center">{safePage + 1}/{totalPages}</span>
+            <button
+              type="button"
+              onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
+              disabled={safePage >= totalPages - 1}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
+            >
+              <ChevronRight size={12} />
+            </button>
+          </div>
+        </div>
+      )}
+    </TableShell>
+  );
+}
+
+function HierarchicalMonthPivotTable({
+  title,
+  primaryHeader,
+  secondaryHeader,
+  monthColumns,
+  rows,
+  monthTotals,
+  grandTotal,
+  compact = false,
+}: {
+  title: string;
+  primaryHeader: string;
+  secondaryHeader: string;
+  monthColumns: MonthColumn[];
+  rows: PivotRow[];
+  monthTotals: Record<string, number>;
+  grandTotal: number;
+  compact?: boolean;
+}) {
+  const PAGE_SIZE = 10;
+  const [page, setPage] = useState(0);
+  const maxValue = Math.max(1, ...rows.flatMap((row) => monthColumns.map((month) => row.values[month.key] || 0)));
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pagedRows = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const startIndex = rows.length === 0 ? 0 : safePage * PAGE_SIZE + 1;
+  const endIndex = Math.min(rows.length, safePage * PAGE_SIZE + pagedRows.length);
+  const cellPadding = compact ? 'px-1.5 py-1' : 'px-2 py-1.5';
+  const tableText = compact ? 'text-[9px] sm:text-[10px]' : 'text-[10px] sm:text-[11px]';
+
+  function getPrimaryRowSpan(rowIndex: number) {
+    const globalIndex = safePage * PAGE_SIZE + rowIndex;
+    const primary = rows[globalIndex]?.primary;
+    if (!primary) return 1;
+
+    let span = 1;
+    for (let nextIndex = globalIndex + 1; nextIndex < rows.length; nextIndex += 1) {
+      if (rows[nextIndex].primary !== primary) break;
+      span += 1;
     }
 
-    buckets[key].total += 1;
-  });
-
-  return Object.values(buckets).sort((left, right) => right.total - left.total);
-}
-
-function aggregateWorkbookRowsByArea(
-  reports: Report[],
-  filterFn: (report: Report) => boolean,
-  categoryField: keyof Report
-): MonthlyAreaWorkbookRow[] {
-  const buckets: Record<string, MonthlyAreaWorkbookRow> = {};
-
-  reports.filter(filterFn).forEach((report) => {
-    const category = normalizeText(report[categoryField], '');
-    if (!category) return;
-
-    const airline = normalizeText(report.airlines || report.airline || 'Non Airline Case');
-    if (!airline) return;
-
-    const monthIndex = getReportMonthIndex(report);
-    if (monthIndex === null) return;
-
-    const key = `${airline}::${category}`;
-    if (!buckets[key]) {
-      buckets[key] = {
-        id: key,
-        airline,
-        category,
-        months: new Array(12).fill(0),
-        total: 0,
-        improvementPct: null,
-        improvementDirection: null,
-      };
-    }
-
-    buckets[key].months[monthIndex] += 1;
-    buckets[key].total += 1;
-  });
-
-  const latestMonthIndex = getLatestAvailableMonthIndex(reports);
-
-  return Object.values(buckets)
-    .map((row) => {
-      const improvement = calculateMonthImprovement(row.months, latestMonthIndex);
-      return {
-        ...row,
-        improvementPct: improvement.pct,
-        improvementDirection: improvement.direction,
-      };
-    })
-    .sort((left, right) => {
-      if (right.total !== left.total) return right.total - left.total;
-      const airlineCompare = left.airline.localeCompare(right.airline);
-      if (airlineCompare !== 0) return airlineCompare;
-      return left.category.localeCompare(right.category);
-    });
-}
-
-function aggregateRootWorkbookRows(
-  reports: Report[],
-  resolveLabel: (report: Report) => string
-): MonthlyAreaWorkbookRow[] {
-  const buckets: Record<string, MonthlyAreaWorkbookRow> = {};
-
-  reports.forEach((report) => {
-    const airline = normalizeText(report.airlines || report.airline || 'Non Airline Case');
-    if (!airline) return;
-
-    const label = resolveLabel(report);
-    const monthIndex = getReportMonthIndex(report);
-    if (monthIndex === null) return;
-
-    const key = `${airline}::${label}`;
-    if (!buckets[key]) {
-      buckets[key] = {
-        id: key,
-        airline,
-        category: label,
-        months: new Array(12).fill(0),
-        total: 0,
-        improvementPct: null,
-        improvementDirection: null,
-      };
-    }
-
-    buckets[key].months[monthIndex] += 1;
-    buckets[key].total += 1;
-  });
-
-  const latestMonthIndex = getLatestAvailableMonthIndex(reports);
-
-  return Object.values(buckets)
-    .map((row) => {
-      const improvement = calculateMonthImprovement(row.months, latestMonthIndex);
-      return {
-        ...row,
-        improvementPct: improvement.pct,
-        improvementDirection: improvement.direction,
-      };
-    })
-    .sort((left, right) => {
-      if (right.total !== left.total) return right.total - left.total;
-      const airlineCompare = left.airline.localeCompare(right.airline);
-      if (airlineCompare !== 0) return airlineCompare;
-      if (left.category === '(blank)' && right.category !== '(blank)') return -1;
-      if (right.category === '(blank)' && left.category !== '(blank)') return 1;
-      return left.category.localeCompare(right.category);
-    });
-}
-
-function resolvePrimaryIndicatorLabel(report: Report): string {
-  const caseClassification = normalizeWorkbookLabel(report.case_classification);
-  if (caseClassification) return caseClassification;
-
-  const remarksCase = normalizeWorkbookLabel(report.remarks_case);
-  if (remarksCase) return remarksCase;
-
-  return '(blank)';
-}
-
-function resolveRootCauseResultLabel(report: Report): string {
-  const identification = normalizeWorkbookLabel(report.identification_of_root);
-  if (identification) return identification;
-
-  return '(blank)';
-}
-
-function normalizeWorkbookLabel(value: unknown): string {
-  const normalized = normalizeText(value, '');
-  if (!normalized) return '';
-
-  const lower = normalized.toLowerCase();
-  if (lower === '-' || lower === 'nil' || lower === 'n/a' || lower === '#n/a' || lower === '(blank)') {
-    return '';
+    return span;
   }
 
-  return normalized;
-}
 
-function getReportMonthIndex(report: Report): number | null {
-  const dateSource = report.date_of_event || report.created_at;
-  if (!dateSource) return null;
-
-  if (typeof dateSource === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateSource)) {
-    const [, month] = dateSource.split('-').map(Number);
-    return Number.isFinite(month) ? month - 1 : null;
-  }
-
-  const parsed = new Date(dateSource);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.getUTCMonth();
-}
-
-function getLatestAvailableMonthIndex(reports: Report[]): number | null {
-  let latestTime = Number.NEGATIVE_INFINITY;
-  let latestMonthIndex: number | null = null;
-
-  reports.forEach((report) => {
-    const dateSource = report.date_of_event || report.created_at;
-    if (!dateSource) return;
-
-    let parsed: Date;
-    if (typeof dateSource === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateSource)) {
-      const [year, month, day] = dateSource.split('-').map(Number);
-      parsed = new Date(year, month - 1, day);
-    } else {
-      parsed = new Date(dateSource);
-    }
-
-    if (Number.isNaN(parsed.getTime())) return;
-    if (parsed.getTime() > latestTime) {
-      latestTime = parsed.getTime();
-      latestMonthIndex = parsed.getMonth();
-    }
-  });
-
-  return latestMonthIndex;
-}
-
-function calculateMonthImprovement(
-  months: number[],
-  latestMonthIndex: number | null
-): { pct: number | null; direction: MonthlyAreaWorkbookRow['improvementDirection'] } {
-  if (latestMonthIndex === null) {
-    return { pct: null, direction: null };
-  }
-
-  const current = months[latestMonthIndex] || 0;
-  const previousMonthIndex = latestMonthIndex === 0 ? 11 : latestMonthIndex - 1;
-  const previous = months[previousMonthIndex] || 0;
-
-  if (previous === 0 && current === 0) {
-    return { pct: null, direction: null };
-  }
-
-  if (previous === 0 && current > 0) {
-    return { pct: 100, direction: 'up' };
-  }
-
-  if (current === previous) {
-    return { pct: 0, direction: 'flat' };
-  }
-
-  const pct = Math.abs(((current - previous) / previous) * 100);
-  return {
-    pct,
-    direction: current > previous ? 'up' : 'down',
-  };
-}
-
-function createMatrixData(
-  buckets: Record<string, Record<string, number>>,
-  columnTotals: Record<string, number>
-): SummaryMatrixData {
-  const columns = Object.entries(columnTotals)
-    .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
-    .map(([name]) => name);
-
-  let maxValue = 0;
-
-  const rows: SummaryMatrixRow[] = Object.entries(buckets)
-    .map(([label, values]) => {
-      const total = columns.reduce((sum, column) => sum + (values[column] || 0), 0);
-      maxValue = Math.max(maxValue, ...Object.values(values));
-
-      return {
-        id: label,
-        label,
-        values,
-        total,
-      };
-    })
-    .sort((left, right) => right.total - left.total);
-
-  return {
-    columns,
-    rows,
-    maxValue,
-  };
-}
-
-function aggregateRootCauseByArea(
-  reports: Report[],
-  filterFn: (report: Report) => boolean,
-  areaCategoryField: keyof Report
-): SummaryRootCauseAreaRow[] {
-  const EXCLUDED_SERVICE_TYPES = ['joumpa service', 'gse service performance'];
-
-  const buckets: Record<string, SummaryRootCauseAreaRow> = {};
-
-  reports.filter((report) => {
-    if (!filterFn(report)) return false;
-    const sbt = String(report.service_business_type || '').trim().toLowerCase();
-    if (EXCLUDED_SERVICE_TYPES.some((excluded) => sbt.includes(excluded))) return false;
-    return true;
-  }).forEach((report) => {
-    const branch = normalizeText(report.stations?.code || report.branch, '-').toUpperCase();
-    const airline = normalizeText(report.airlines || report.airline, '-');
-    const category = normalizeText(report.accident_incident, '-');
-    const areaCategory = normalizeText(report[areaCategoryField], '-');
-    // Issue Caused = Remarks Case
-    const issueCaused = normalizeText(report.remarks_case);
-    // Breakdown Caused = Case Classification
-    const breakdownCaused = normalizeText(report.case_classification);
-    if (!issueCaused || issueCaused === '-') return;
-    if (!breakdownCaused || breakdownCaused === '-') return;
-    // Root Caused = Identification of Root
-    const rootCause = normalizeText(report.identification_of_root || report.root_caused, '-');
-
-    const key = `${branch}::${airline}::${category}::${areaCategory}::${issueCaused}::${breakdownCaused}::${rootCause}`;
-
-    if (!buckets[key]) {
-      buckets[key] = {
-        id: key,
-        branch,
-        airline,
-        category,
-        areaCategory,
-        issueCaused,
-        breakdownCaused,
-        rootCause,
-        total: 0,
-      };
-    }
-
-    buckets[key].total += 1;
-  });
-
-  return Object.values(buckets).sort((left, right) => right.total - left.total);
+  return (
+    <TableShell title={title}>
+      <div className="overflow-auto">
+        <table className={`min-w-full border-separate border-spacing-0 ${tableText}`}>
+          <thead>
+            <tr className={PIVOT_HEADER}>
+              <th className={`border-b ${BORDER} px-3 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em]`} colSpan={monthColumns.length + 3}>
+                Date of Event (Month) / Record Count
+              </th>
+            </tr>
+            <tr className="bg-white">
+              <th className={`border-b border-r ${BORDER} ${cellPadding} text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]`}>
+                {primaryHeader}
+              </th>
+              <th className={`border-b border-r ${BORDER} ${cellPadding} text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]`}>
+                {secondaryHeader}
+              </th>
+              {monthColumns.map((month) => (
+                <th key={month.key} className={`border-b ${BORDER} ${cellPadding} text-center text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap`}>
+                  {month.label} {month.year}
+                </th>
+              ))}
+              <th className={`border-b ${BORDER} ${cellPadding} text-right text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap`}>
+                Grand total
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {pagedRows.map((row, index) => {
+              const showPrimary = index === 0 || pagedRows[index - 1].primary !== row.primary;
+              const primaryRowSpan = showPrimary ? getPrimaryRowSpan(index) : 0;
+              return (
+                <tr key={row.id} className="hover:bg-[var(--surface-2)]/50">
+                  {showPrimary ? (
+                    <td rowSpan={primaryRowSpan} className={`border-b border-r ${BORDER} bg-white ${cellPadding} align-top font-semibold text-[var(--text-primary)] ${compact ? 'max-w-[120px]' : ''}`}>
+                      {row.primary}
+                    </td>
+                  ) : null}
+                  <td className={`border-b border-r ${BORDER} ${cellPadding} align-top text-[var(--text-primary)] ${compact ? 'max-w-[220px]' : ''}`}>
+                    {row.secondary}
+                  </td>
+                  {monthColumns.map((month) => {
+                    const value = row.values[month.key] || 0;
+                    return (
+                      <td
+                        key={`${row.id}-${month.key}`}
+                        className={`border-b ${BORDER} ${cellPadding} text-center font-semibold text-[var(--text-primary)]`}
+                        style={{ backgroundColor: cellShade(value, maxValue) }}
+                      >
+                        {value > 0 ? value : '-'}
+                      </td>
+                    );
+                  })}
+                  <td className={`border-b ${BORDER} ${cellPadding} text-right font-black text-[var(--text-primary)] whitespace-nowrap`}>{row.total}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr className="bg-white">
+              <td className={`border-t ${BORDER} px-3 py-2 font-black text-[var(--text-primary)]`} colSpan={2}>
+                Grand total
+              </td>
+              {monthColumns.map((month) => (
+                <td key={month.key} className={`border-t ${BORDER} px-3 py-2 text-center font-black text-[var(--text-primary)]`}>
+                  {monthTotals[month.key] || '-'}
+                </td>
+              ))}
+              <td className={`border-t ${BORDER} px-3 py-2 text-right font-black text-[var(--text-primary)]`}>{grandTotal}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      {rows.length > PAGE_SIZE && (
+        <div className={`flex items-center justify-between border-t ${BORDER} bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]`}>
+          <span>{startIndex}-{endIndex} of {rows.length}</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPage((current) => Math.max(0, current - 1))}
+              disabled={safePage === 0}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
+            >
+              <ChevronLeft size={12} />
+            </button>
+            <span className="min-w-[4rem] text-center">{safePage + 1}/{totalPages}</span>
+            <button
+              type="button"
+              onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
+              disabled={safePage >= totalPages - 1}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
+            >
+              <ChevronRight size={12} />
+            </button>
+          </div>
+        </div>
+      )}
+    </TableShell>
+  );
 }
