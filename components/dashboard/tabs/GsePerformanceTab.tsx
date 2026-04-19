@@ -19,6 +19,7 @@ import type { Report } from '@/types';
 import { normalizeText } from './summary/summary-utils';
 import { useDrilldown } from '@/components/chart-detail/useDrilldown';
 import { SummarySectionCard } from './summary/SummarySectionCard';
+import { renderPieLabel, PIE_LABEL_LINE_PROPS } from './shared/chart-ui';
 
 interface GsePerformanceTabProps {
   reports: Report[];
@@ -722,6 +723,11 @@ export function GsePerformanceTab({ reports }: GsePerformanceTabProps) {
                   nameKey="label"
                   outerRadius={75}
                   innerRadius={40}
+                  strokeWidth={0}
+                  paddingAngle={2}
+                  label={renderPieLabel}
+                  labelLine={PIE_LABEL_LINE_PROPS}
+                  className="cursor-pointer hover:opacity-80 transition-opacity"
                   onClick={(value: unknown) => {
                     const row = (value as { payload?: MetricRow } | undefined)?.payload;
                     if (!row?.label) return;
@@ -735,8 +741,6 @@ export function GsePerformanceTab({ reports }: GsePerformanceTabProps) {
                     <Cell
                       key={row.id}
                       fill={PIE_COLORS[index % PIE_COLORS.length]}
-                      stroke="oklch(1 0 0 / 0.8)"
-                      strokeWidth={2}
                     />
                   ))}
                 </Pie>
