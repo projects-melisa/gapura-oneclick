@@ -181,7 +181,7 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
         {
             title: 'HC Home',
             items: [
-                { href: '/dashboard/hc', label: 'Edaran & Materi HC', icon: LayoutDashboard },
+                { href: '/dashboard/hc', label: 'Edaran & Materi Sosialisasi', icon: LayoutDashboard },
             ]
         }
     ],

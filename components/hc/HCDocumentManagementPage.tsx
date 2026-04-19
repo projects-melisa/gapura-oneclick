@@ -482,7 +482,7 @@ export function HCDocumentManagementPage() {
             <div className="min-h-screen bg-white px-6 py-6 text-[14px]" style={{ fontFamily: 'var(--font-body)' }}>
                 <div className="mx-auto max-w-[1100px]">
                     <header className="flex items-center justify-between gap-4">
-                        <h1 className="text-[24px] font-bold tracking-[-0.02em] text-[#111111]">Edaran &amp; Materi HC</h1>
+                        <h1 className="text-[24px] font-bold tracking-[-0.02em] text-[#111111]">Edaran &amp; Materi Sosialisasi</h1>
                         <div className="flex items-center gap-2">
                             <button
                                 type="button"
