@@ -6,7 +6,7 @@ import { motion } from 'framer-motion';
 import { logoutWithPwaCleanup } from '@/lib/pwa/logout';
 import {
     Plane, Shield, GraduationCap,
-    ArrowRight, Eye, EyeOff, Layers
+    ArrowRight, Eye, EyeOff, Layers, BookOpen
 } from 'lucide-react';
 
 const divisionCards = [
@@ -36,6 +36,15 @@ const divisionCards = [
         gradient: 'from-sky-500 via-blue-600 to-indigo-600',
         hoverShadow: 'hover:shadow-sky-500/25',
         divisionLabel: '',
+    },
+    {
+        code: 'HC',
+        name: 'Edaran & Materi',
+        description: 'Akses dokumen edaran dan materi sosialisasi',
+        icon: BookOpen,
+        gradient: 'from-violet-500 via-purple-600 to-fuchsia-600',
+        hoverShadow: 'hover:shadow-violet-500/25',
+        divisionLabel: 'Pusat & Seluruh Cabang',
     },
 ];
 
