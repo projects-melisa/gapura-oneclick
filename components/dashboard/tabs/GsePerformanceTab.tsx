@@ -53,7 +53,9 @@ type DetailRow = {
   rawReports: Report[];
 };
 
-const EXCLUDED_SERVICE_TYPES = ['joumpa service', 'general operational service'];
+function isIncludedServiceType(report: Report) {
+  return normalizeLower(report.service_business_type) === 'gse service performance';
+}
 
 const EXCLUDED_REMARKS_CASES_MOTORIZE = [
   'safety & security',
@@ -92,10 +94,6 @@ function normalizeLower(value: unknown) {
 function isExcludedRoot(value: unknown) {
   const normalized = normalizeLower(value);
   return !normalized || EXCLUDED_ROOT_LABELS.has(normalized);
-}
-
-function isIncludedServiceType(report: Report) {
-  return !EXCLUDED_SERVICE_TYPES.includes(normalizeLower(report.service_business_type));
 }
 
 function getGseRequirement(report: Report) {

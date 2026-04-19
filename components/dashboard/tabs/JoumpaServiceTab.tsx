@@ -418,7 +418,7 @@ export function JoumpaServiceTab({ allReports, reports }: JoumpaServiceTabProps)
     [activeReportIds, allReports]
   );
   const scopedMainReports = useMemo(
-    () => activeMainReports.filter((report) => isJoumpaSourceReport(report)),
+    () => activeMainReports.filter((report) => isExactJoumpaService(report)),
     [activeMainReports]
   );
 
@@ -460,21 +460,16 @@ export function JoumpaServiceTab({ allReports, reports }: JoumpaServiceTabProps)
   const operationalReports = useMemo(() => (
     scopedMainReports.filter((report) => {
       const category = normalizeLower(report.category);
-      const serviceType = normalizeLower(report.service_business_type);
-      return (
-        category !== 'compliment' &&
-        serviceType !== 'general operational service' &&
-        serviceType !== 'gse service performance'
-      );
+      return category !== 'compliment';
     })
   ), [scopedMainReports]);
 
   const complimentReports = useMemo(() => (
-    activeMainReports.filter((report) => {
+    scopedMainReports.filter((report) => {
       const category = normalizeLower(report.category);
       return category !== 'complaint' && category !== 'irregularity';
     })
-  ), [activeMainReports]);
+  ), [scopedMainReports]);
 
   const operationalMonthly = useMemo(
     () => buildMonthlyRows(operationalReports, (report) => report.date_of_event || report.created_at),

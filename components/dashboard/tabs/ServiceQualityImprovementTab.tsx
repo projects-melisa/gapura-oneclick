@@ -240,7 +240,7 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
     () =>
       baseReports.filter((report) => {
         const serviceType = normalizeLower(report.service_business_type);
-        return serviceType !== 'joumpa service' && serviceType !== 'gse service excellence' && serviceType !== 'gse service performance';
+        return serviceType !== '' && serviceType !== 'joumpa service' && serviceType !== 'gse service performance';
       }),
     [baseReports]
   );
@@ -815,6 +815,19 @@ function AreaDetailTable({
     setExpandedIds((current) => ({ ...current, [id]: !current[id] }));
   };
 
+  const groups = useMemo(() => {
+    const result: { caseClassification: string; rows: AreaDetailRow[] }[] = [];
+    pageRows.forEach((row) => {
+      const current = result[result.length - 1];
+      if (current && current.caseClassification === row.caseClassification) {
+        current.rows.push(row);
+        return;
+      }
+      result.push({ caseClassification: row.caseClassification, rows: [row] });
+    });
+    return result;
+  }, [pageRows]);
+
   return (
     <HeatmapTableCard title={title} accent="oklch(0.65 0.18 160)" className="p-3 sm:p-4">
       <div className="overflow-hidden rounded-xl border border-[oklch(0.86_0.03_150_/_0.9)] bg-white/70">
@@ -822,7 +835,7 @@ function AreaDetailTable({
           <table className="min-w-full border-separate border-spacing-0 text-[11px]">
             <thead className="sticky top-0 z-20 bg-white">
               <tr>
-                {[ 'Case Classification', areaLabel, 'Airlines', 'Category', 'Identification of Root', 'See Details' ].map((label, index) => (
+                {['Case Classification', areaLabel, 'Airlines', 'Category', 'Identification of Root', 'See Details'].map((label, index) => (
                   <th
                     key={label}
                     className={`border-b border-[oklch(0.88_0.02_145_/_0.75)] px-2 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] ${index === 5 ? 'text-right' : ''}`}
@@ -840,80 +853,90 @@ function AreaDetailTable({
                   </td>
                 </tr>
               ) : (
-                pageRows.map((row, index) => {
-                  const isExpanded = Boolean(expandedIds[row.id]);
-                  const isLastRow = index === pageRows.length - 1 && !isExpanded;
+                groups.map((group) =>
+                  group.rows.map((row, index) => {
+                    const isExpanded = Boolean(expandedIds[row.id]);
+                    const isGroupLast = index === group.rows.length - 1 && !isExpanded;
+                    const borderColor = !isGroupLast ? 'border-b border-[oklch(0.9_0.01_90_/_0.5)]' : '';
 
-                  return (
-                    <Fragment key={row.id}>
-                      <tr className="hover:bg-[var(--surface-2)]/60">
-                        <td className={`px-2 py-2 align-top font-semibold text-[var(--text-primary)] ${!isLastRow ? 'border-b border-[oklch(0.9_0.01_90_/_0.5)]' : ''}`}>{row.caseClassification}</td>
-                        <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${!isLastRow ? 'border-b border-[oklch(0.9_0.01_90_/_0.5)]' : ''}`}>{row.areaCategory}</td>
-                        <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${!isLastRow ? 'border-b border-[oklch(0.9_0.01_90_/_0.5)]' : ''}`}>{row.airlines}</td>
-                        <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${!isLastRow ? 'border-b border-[oklch(0.9_0.01_90_/_0.5)]' : ''}`}>{row.category}</td>
-                        <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${!isLastRow ? 'border-b border-[oklch(0.9_0.01_90_/_0.5)]' : ''}`}>{row.identificationOfRoot}</td>
-                        <td className={`px-2 py-2 text-right align-top ${!isLastRow ? 'border-b border-[oklch(0.9_0.01_90_/_0.5)]' : ''}`}>
-                          <button
-                            type="button"
-                            onClick={() => toggleRow(row.id)}
-                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] transition-all ${
-                              isExpanded
-                                ? 'border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)]'
-                                : 'border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] text-white'
-                            }`}
-                          >
-                            {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                            {isExpanded ? 'Hide' : 'See Details'}
-                          </button>
-                        </td>
-                      </tr>
-                      {isExpanded ? (
-                        <tr className="bg-[var(--surface-0)]/80">
-                          <td colSpan={6} className="border-b border-[oklch(0.9_0.01_90_/_0.5)] px-4 py-4">
-                            <div className="grid gap-4 lg:grid-cols-2">
-                              <DetailBlock label="Detail Root Caused" value={row.detailRoot} />
-                              <DetailBlock label="Action Taken" value={row.action} />
-                              <DetailBlock label="Preventive Action" value={row.preventive} />
-                              <DetailBlock label="Status" value={row.status} />
-                              <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
-                                <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
-                                  Evidence Links
-                                </p>
-                                <div className="space-y-2">
-                                  {row.evidenceLinks.length === 0 ? (
-                                    <p className="text-sm text-[var(--text-muted)]">No evidence link.</p>
-                                  ) : (
-                                    row.evidenceLinks.map((link, linkIndex) => (
-                                      <a
-                                        key={`${row.id}-evidence-${linkIndex}`}
-                                        href={link}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="block truncate text-sm text-[var(--brand-emerald-700)] underline-offset-2 hover:underline"
-                                      >
-                                        {link}
-                                      </a>
-                                    ))
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                            <div className="mt-4 flex justify-end">
-                              <button
-                                type="button"
-                                onClick={() => onOpenDetail(row.rawReport, `${title}: ${row.caseClassification}`)}
-                                className="inline-flex items-center gap-2 rounded-full border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] px-3 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-white"
-                              >
-                                <ExternalLink size={12} />
-                                Open Detail
-                              </button>
-                            </div>
+                    return (
+                      <Fragment key={row.id}>
+                        <tr className="hover:bg-[var(--surface-2)]/60">
+                          {index === 0 ? (
+                            <td
+                              rowSpan={group.rows.length}
+                              className="border-b border-[oklch(0.9_0.01_90_/_0.5)] px-2 py-2 align-top font-bold text-[var(--text-primary)]"
+                            >
+                              {group.caseClassification}
+                            </td>
+                          ) : null}
+                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>{row.areaCategory}</td>
+                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>{row.airlines}</td>
+                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>{row.category}</td>
+                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>{row.identificationOfRoot}</td>
+                          <td className={`px-2 py-2 text-right align-top ${borderColor}`}>
+                            <button
+                              type="button"
+                              onClick={() => toggleRow(row.id)}
+                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] transition-all ${
+                                isExpanded
+                                  ? 'border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)]'
+                                  : 'border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] text-white'
+                              }`}
+                            >
+                              {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                              {isExpanded ? 'Hide' : 'See Details'}
+                            </button>
                           </td>
                         </tr>
-                      ) : null}
-                    </Fragment>
-                  );
-                })
+                        {isExpanded ? (
+                          <tr className="bg-[var(--surface-0)]/80">
+                            <td colSpan={6} className="border-b border-[oklch(0.9_0.01_90_/_0.5)] px-4 py-4">
+                              <div className="grid gap-4 lg:grid-cols-2">
+                                <DetailBlock label="Detail Root Caused" value={row.detailRoot} />
+                                <DetailBlock label="Action Taken" value={row.action} />
+                                <DetailBlock label="Preventive Action" value={row.preventive} />
+                                <DetailBlock label="Status" value={row.status} />
+                                <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
+                                  <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
+                                    Evidence Links
+                                  </p>
+                                  <div className="space-y-2">
+                                    {row.evidenceLinks.length === 0 ? (
+                                      <p className="text-sm text-[var(--text-muted)]">No evidence link.</p>
+                                    ) : (
+                                      row.evidenceLinks.map((link, linkIndex) => (
+                                        <a
+                                          key={`${row.id}-evidence-${linkIndex}`}
+                                          href={link}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="block truncate text-sm text-[var(--brand-emerald-700)] underline-offset-2 hover:underline"
+                                        >
+                                          {link}
+                                        </a>
+                                      ))
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="mt-4 flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenDetail(row.rawReport, `${title}: ${row.caseClassification}`)}
+                                  className="inline-flex items-center gap-2 rounded-full border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] px-3 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-white"
+                                >
+                                  <ExternalLink size={12} />
+                                  Open Detail
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ) : null}
+                      </Fragment>
+                    );
+                  })
+                )
               )}
             </tbody>
           </table>

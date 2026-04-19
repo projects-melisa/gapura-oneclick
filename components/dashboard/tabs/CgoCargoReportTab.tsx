@@ -295,7 +295,7 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
 
   // ── CGO Data Filtering ───────────────────────────────────────────────────
   const cgoReports = useMemo(() =>
-    reports.filter(r => r.source_sheet === 'CGO'),
+    reports.filter(r => r.source_sheet === 'CGO' && (r.service_business_type || '').trim().toLowerCase() === 'cargo service'),
   [reports]);
 
   // ── KPI Aggregation ──────────────────────────────────────────────────────
