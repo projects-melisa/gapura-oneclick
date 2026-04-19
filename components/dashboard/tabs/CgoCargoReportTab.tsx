@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import {
   BarChart, Bar, Cell, LabelList, CartesianGrid, XAxis, YAxis, Tooltip,
 } from 'recharts';
@@ -11,6 +11,11 @@ import {
   FileStack,
   BarChart3,
   Activity,
+  ChevronDown,
+  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
 } from 'lucide-react';
 import type { Report } from '@/types';
 import { SummarySectionCard } from './summary/SummarySectionCard';
@@ -61,81 +66,151 @@ interface CaseReportByAreaBranchItem {
 
 const DETAIL_PAGE_SIZE = 10;
 
+function DetailBlock({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
+      <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
+        {label}
+      </p>
+      <p className="text-sm leading-7 text-[var(--text-primary)]">{value}</p>
+    </div>
+  );
+}
+
+function getEvidenceLinks(report: Report) {
+  const links = [
+    ...((report.evidence_urls || []).filter(Boolean) as string[]),
+    ...(report.evidence_url ? [report.evidence_url] : []),
+  ].map((v) => (typeof v === 'string' ? v.trim() : '')).filter(Boolean);
+  return Array.from(new Set(links));
+}
+
 function CGODetailReportTable({ data }: { data: Report[] }) {
   const [page, setPage] = useState(0);
-  const totalPages = Math.ceil(data.length / DETAIL_PAGE_SIZE);
-  const pageItems = data.slice(page * DETAIL_PAGE_SIZE, (page + 1) * DETAIL_PAGE_SIZE);
-  const startIdx = page * DETAIL_PAGE_SIZE + 1;
-  const endIdx = Math.min((page + 1) * DETAIL_PAGE_SIZE, data.length);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const totalPages = Math.max(1, Math.ceil(data.length / DETAIL_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pageItems = data.slice(safePage * DETAIL_PAGE_SIZE, safePage * DETAIL_PAGE_SIZE + DETAIL_PAGE_SIZE);
+  const startIdx = data.length === 0 ? 0 : safePage * DETAIL_PAGE_SIZE + 1;
+  const endIdx = Math.min(data.length, safePage * DETAIL_PAGE_SIZE + pageItems.length);
+
+  const toggleRow = (id: string) => {
+    setExpandedIds((current) => ({ ...current, [id]: !current[id] }));
+  };
 
   if (data.length === 0) {
-    return <p className="text-xs text-gray-400 text-center py-4">Tidak ada data</p>;
+    return <p className="text-xs text-[var(--text-muted)] text-center py-4">Tidak ada data</p>;
   }
 
   return (
-    <div>
-      <div className="overflow-x-auto">
-        <div className="max-h-[260px] sm:max-h-[340px] overflow-y-auto">
-          <table className="w-full text-xs min-w-[1200px]">
-            <thead className="sticky top-0 z-10 bg-white">
-              <tr className="border-b border-gray-200">
-                <th className="text-left py-1.5 px-2 font-semibold text-gray-700 whitespace-nowrap">Date</th>
-                <th className="text-left py-1.5 px-2 font-semibold text-gray-700 whitespace-nowrap">Category</th>
-                <th className="text-left py-1.5 px-2 font-semibold text-gray-700 whitespace-nowrap">Branch</th>
-                <th className="text-left py-1.5 px-2 font-semibold text-gray-700 whitespace-nowrap">Airlines</th>
-                <th className="text-left py-1.5 px-2 font-semibold text-gray-700 whitespace-nowrap">Flight</th>
-                <th className="text-left py-1.5 px-2 font-semibold text-gray-700">Report</th>
-                <th className="text-left py-1.5 px-2 font-semibold text-gray-700">Root Caused</th>
-                <th className="text-left py-1.5 px-2 font-semibold text-gray-700">Action Taken</th>
-                <th className="text-left py-1.5 px-2 font-semibold text-gray-700">Preventive Action</th>
-                <th className="text-left py-1.5 px-2 font-semibold text-gray-700 whitespace-nowrap">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pageItems.map((r, idx) => {
-                const date = r.date_of_event
-                  ? new Date(r.date_of_event).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-                  : '-';
-                const branch = r.stations?.code || r.branch || '-';
-                return (
-                  <tr key={`${r.id || idx}-${idx}`} className="border-b border-gray-100 hover:bg-gray-50 align-top">
-                    <td className="py-1.5 px-2 whitespace-nowrap text-gray-700">{date}</td>
-                    <td className="py-1.5 px-2 whitespace-nowrap text-gray-700">{r.category || r.main_category || '-'}</td>
-                    <td className="py-1.5 px-2 whitespace-nowrap font-medium text-gray-800">{branch}</td>
-                    <td className="py-1.5 px-2 whitespace-nowrap text-gray-700">{r.airlines || '-'}</td>
-                    <td className="py-1.5 px-2 whitespace-nowrap text-gray-700">{(r as any).flight_number || (r as any).flight || '-'}</td>
-                    <td className="py-1.5 px-2 text-gray-700 min-w-[260px]"><p className="whitespace-pre-wrap break-words leading-snug">{(r as any).description || (r as any).report || '-'}</p></td>
-                    <td className="py-1.5 px-2 text-gray-700 min-w-[260px]"><p className="whitespace-pre-wrap break-words leading-snug">{(r as any).root_caused || (r as any).identification_of_root || (r as any).root_cause || '-'}</p></td>
-                    <td className="py-1.5 px-2 text-gray-700 min-w-[220px]"><p className="whitespace-pre-wrap break-words leading-snug">{(r as any).action_taken || '-'}</p></td>
-                    <td className="py-1.5 px-2 text-gray-700 min-w-[220px]"><p className="whitespace-pre-wrap break-words leading-snug">{(r as any).preventive_action || '-'}</p></td>
-                    <td className="py-1.5 px-2 whitespace-nowrap"><StatusBadge status={r.status} /></td>
+    <div className="overflow-hidden rounded-xl border border-[oklch(0.86_0.03_150_/_0.9)] bg-white/70">
+      <div className="overflow-auto">
+        <table className="min-w-full border-separate border-spacing-0 text-[11px]">
+          <thead className="sticky top-0 z-20 bg-white">
+            <tr>
+              {['Date', 'Category', 'Branch', 'Airlines', 'Flight', 'Case Classification', 'Root Caused', 'Status', 'See Details'].map((label, index) => (
+                <th
+                  key={label}
+                  className={`border-b border-[oklch(0.88_0.02_145_/_0.75)] px-2 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] ${index >= 7 ? 'text-right' : ''}`}
+                >
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {pageItems.map((r, idx) => {
+              const rowId = String(r.id || idx);
+              const isExpanded = Boolean(expandedIds[rowId]);
+              const isLastRow = idx === pageItems.length - 1 && !isExpanded;
+              const borderColor = !isLastRow ? 'border-b border-[oklch(0.9_0.01_90_/_0.5)]' : '';
+              const date = r.date_of_event
+                ? new Date(r.date_of_event).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+                : '-';
+              const branch = r.stations?.code || r.branch || '-';
+
+              return (
+                <Fragment key={rowId}>
+                  <tr className="hover:bg-[var(--surface-2)]/60">
+                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{date}</td>
+                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{r.category || r.main_category || '-'}</td>
+                    <td className={`px-2 py-2 align-top font-semibold text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{branch}</td>
+                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{r.airlines || '-'}</td>
+                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{(r as any).flight_number || (r as any).flight || '-'}</td>
+                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{r.case_classification || '-'}</td>
+                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] max-w-[180px] ${borderColor}`}>
+                      <p className="whitespace-pre-wrap break-words leading-snug">{(r as any).root_caused || (r as any).identification_of_root || '-'}</p>
+                    </td>
+                    <td className={`px-2 py-2 align-top whitespace-nowrap ${borderColor}`}><StatusBadge status={r.status} /></td>
+                    <td className={`px-2 py-2 text-right align-top ${borderColor}`}>
+                      <button
+                        type="button"
+                        onClick={() => toggleRow(rowId)}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] transition-all ${
+                          isExpanded
+                            ? 'border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)]'
+                            : 'border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] text-white'
+                        }`}
+                      >
+                        {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                        {isExpanded ? 'Hide' : 'See Details'}
+                      </button>
+                    </td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                  {isExpanded ? (
+                    <tr className="bg-[var(--surface-0)]/80">
+                      <td colSpan={9} className="border-b border-[oklch(0.9_0.01_90_/_0.5)] px-4 py-4">
+                        <div className="grid gap-4 lg:grid-cols-2">
+                          <DetailBlock label="Report / Description" value={(r as any).description || (r as any).report || '-'} />
+                          <DetailBlock label="Root Caused / Identification of Root" value={(r as any).root_caused || (r as any).identification_of_root || (r as any).root_cause || '-'} />
+                          <DetailBlock label="Action Taken" value={(r as any).action_taken || '-'} />
+                          <DetailBlock label="Preventive Action" value={(r as any).preventive_action || '-'} />
+                          <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
+                            <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
+                              Evidence Links
+                            </p>
+                            <div className="space-y-2">
+                              {(() => { const links = getEvidenceLinks(r); return links.length === 0 ? <p className="text-sm text-[var(--text-muted)]">No evidence link.</p> : links.map((link, i) => <a key={i} href={link} target="_blank" rel="noopener noreferrer" className="block truncate text-sm text-[var(--brand-emerald-700)] underline-offset-2 hover:underline">{link}</a>); })()}
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 px-4 py-3">
+                            <div>
+                              <p className="text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">Status</p>
+                              <p className="text-lg font-black text-[var(--text-primary)]"><StatusBadge status={r.status} /></p>
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex items-center justify-between border-t border-[oklch(0.88_0.02_145_/_0.75)] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+        <span>{startIdx}-{endIdx} of {data.length}</span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPage((current) => Math.max(0, current - 1))}
+            disabled={safePage === 0}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
+          >
+            <ChevronLeft size={12} />
+          </button>
+          <span className="min-w-[4rem] text-center">{safePage + 1}/{totalPages}</span>
+          <button
+            type="button"
+            onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
+            disabled={safePage >= totalPages - 1}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
+          >
+            <ChevronRight size={12} />
+          </button>
         </div>
       </div>
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between mt-3">
-          <span className="text-[10px] text-gray-500">
-            {startIdx}&ndash;{endIdx} / {data.length} records
-          </span>
-          <div className="flex items-center gap-2">
-            <button className="p-1 rounded-lg hover:bg-gray-100 disabled:opacity-30 transition-colors" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
-              <svg className="w-4 h-4 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
-            </button>
-            <span className="text-[10px] font-semibold text-gray-600 tabular-nums">Page {page + 1} / {totalPages}</span>
-            <button className="p-1 rounded-lg hover:bg-gray-100 disabled:opacity-30 transition-colors" disabled={page >= totalPages - 1} onClick={() => setPage((p) => p + 1)}>
-              <svg className="w-4 h-4 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
