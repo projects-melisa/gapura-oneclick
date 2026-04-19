@@ -234,11 +234,20 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
     return () => controller.abort();
   }, []);
 
-  const reportByStaffSourceReports = liveSheetReports ?? reports;
+  const baseReports = liveSheetReports ?? reports;
+
+  const filteredSourceReports = useMemo(
+    () =>
+      baseReports.filter((report) => {
+        const serviceType = normalizeLower(report.service_business_type);
+        return serviceType !== 'joumpa service' && serviceType !== 'gse service excellence' && serviceType !== 'gse service performance';
+      }),
+    [baseReports]
+  );
 
   // 1. KPIs
   const kpis = useMemo(() => {
-    const sourceReports = reportByStaffSourceReports;
+    const sourceReports = filteredSourceReports;
     const branches = new Set(
       sourceReports
         .map((report) => normalizeText(report.stations?.code || report.branch || report.reporting_branch))
@@ -269,11 +278,11 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
       accidentIncident,
       resolutionRate,
     };
-  }, [reportByStaffSourceReports]);
+  }, [filteredSourceReports]);
 
   const reportByStaffDateData = useMemo(() => {
     return buildDistinctCountRows(
-      reportByStaffSourceReports,
+      filteredSourceReports,
       (report) => monthBucketKey(report.date_of_event),
       { sortBy: 'dimension', formatDimension: formatMonthAxisLabel }
     )
@@ -282,16 +291,12 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
         ...row,
         val: row.value,
       }));
-  }, [reportByStaffSourceReports]);
+  }, [filteredSourceReports]);
 
   const reportByStaffRemarksData = useMemo(() => {
-    const filtered = reportByStaffSourceReports.filter((report) => {
+    const filtered = filteredSourceReports.filter((report) => {
       const category = normalizeLower(report.category || report.main_category);
-      const serviceType = normalizeLower(report.service_business_type);
-
       if (category.includes('compliment')) return false;
-      if (serviceType === 'joumpa service') return false;
-      if (serviceType === 'gse service performance') return false;
       return true;
     });
 
@@ -299,10 +304,10 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
       ...row,
       val: row.value,
     }));
-  }, [reportByStaffSourceReports]);
+  }, [filteredSourceReports]);
 
   const reportByStaffCaseCategoryData = useMemo(() => {
-    const filtered = reportByStaffSourceReports.filter((report) => normalizeText(report.accident_incident));
+    const filtered = filteredSourceReports.filter((report) => normalizeText(report.accident_incident));
 
     return buildDistinctCountRows(filtered, (report) => normalizeText(report.accident_incident)).map((row) => {
       const normalized = normalizeLower(row.rawName);
@@ -318,10 +323,10 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
         fill,
       };
     });
-  }, [reportByStaffSourceReports]);
+  }, [filteredSourceReports]);
 
   const reportByStaffAreaData = useMemo(() => {
-    const filtered = reportByStaffSourceReports.filter((report) => normalizeText(report.accident_incident));
+    const filtered = filteredSourceReports.filter((report) => normalizeText(report.accident_incident));
 
     return buildDistinctCountRows(filtered, (report) => normalizeText(report.area)).map((row) => {
       const normalized = normalizeLower(row.rawName);
@@ -336,36 +341,26 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
         fill,
       };
     });
-  }, [reportByStaffSourceReports]);
+  }, [filteredSourceReports]);
 
   const identifiedCauseCaseRows = useMemo(() => {
-    const filtered = reportByStaffSourceReports.filter((report) => {
-      const serviceType = normalizeLower(report.service_business_type);
-      return serviceType !== 'joumpa service' && serviceType !== 'gse service performance';
-    });
-
-    return buildTotalCountRows(filtered, (report) => normalizeText(report.case_classification));
-  }, [reportByStaffSourceReports]);
+    return buildTotalCountRows(filteredSourceReports, (report) => normalizeText(report.case_classification));
+  }, [filteredSourceReports]);
 
   const identifiedRootRows = useMemo(() => {
-    const filtered = reportByStaffSourceReports.filter((report) => {
-      const serviceType = normalizeLower(report.service_business_type);
+    const filtered = filteredSourceReports.filter((report) => {
       const category = normalizeLower(report.category || report.main_category);
-
-      if (serviceType === 'joumpa service') return false;
       if (category.includes('compliment')) return false;
       return true;
     });
 
     return buildTotalCountRows(filtered, (report) => normalizeText(report.identification_of_root));
-  }, [reportByStaffSourceReports]);
+  }, [filteredSourceReports]);
 
   const areaDetailSections = useMemo(() => {
     const includeAreaReport = (report: Report) => {
-      const serviceType = normalizeLower(report.service_business_type);
       const reportCategory = normalizeLower(report.category || report.main_category);
 
-      if (serviceType === 'joumpa service' || serviceType === 'gse service performance') return false;
       if (reportCategory.includes('compliment')) return false;
       if (!hasMeaningfulValue(report.case_classification)) return false;
       return true;
@@ -375,7 +370,7 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
       filterFn: (report: Report) => boolean,
       areaCategoryField: keyof Report
     ): AreaDetailRow[] => {
-      return reportByStaffSourceReports
+      return filteredSourceReports
         .filter((report) => includeAreaReport(report) && filterFn(report))
         .map((report) => ({
           id: `${report.id}-${String(areaCategoryField)}`,
@@ -424,7 +419,7 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
         ),
       },
     ];
-  }, [reportByStaffSourceReports]);
+  }, [filteredSourceReports]);
 
   return (
     <div className="space-y-6">
@@ -466,8 +461,8 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
         })()}
       </SummarySectionCard>
 
-      {/* ══════ Report by Staff Joumpa ══════ */}
-      <SummarySectionCard title="Report by Staff Joumpa">
+      {/* ══════ Summary Service Report ══════ */}
+      <SummarySectionCard title="Summary Service Report">
         {liveSheetError && (
           <div className="mb-4 rounded-2xl border border-[oklch(0.82_0.12_25_/_0.6)] bg-[oklch(0.97_0.03_25_/_0.7)] px-4 py-3 text-xs font-semibold text-[oklch(0.42_0.13_25)]">
             {liveSheetError}. Menampilkan fallback dari dataset dashboard saat ini.
@@ -493,7 +488,7 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
                       className="cursor-pointer hover:opacity-80 transition-opacity"
                       onClick={(data: ChartSelection) => {
                         if (!data?.rawName) return;
-                        const filtered = reportByStaffSourceReports.filter((report) => monthBucketKey(report.date_of_event) === data.rawName);
+                        const filtered = filteredSourceReports.filter((report) => monthBucketKey(report.date_of_event) === data.rawName);
                         openDrilldown(filtered, `Monthly Report: ${data.name}`);
                       }}
                     >
@@ -523,13 +518,10 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
                       className="cursor-pointer hover:opacity-80 transition-opacity"
                       onClick={(data: ChartSelection) => {
                         if (!data?.rawName) return;
-                        const filtered = reportByStaffSourceReports.filter((report) => {
+                        const filtered = filteredSourceReports.filter((report) => {
                           const category = normalizeLower(report.category || report.main_category);
-                          const serviceType = normalizeLower(report.service_business_type);
 
                           if (category.includes('compliment')) return false;
-                          if (serviceType === 'joumpa service') return false;
-                          if (serviceType === 'gse service performance') return false;
                           return normalizeText(report.remarks_case) === data.rawName;
                         });
                         openDrilldown(filtered, `Remarks Case: ${data.name}`);
@@ -562,7 +554,7 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
                       onClick={(data: ChartSelection) => {
                         const name = data.name || data.payload?.name;
                         if (!name) return;
-                        const filtered = reportByStaffSourceReports.filter((report) => normalizeText(report.accident_incident) === name);
+                        const filtered = filteredSourceReports.filter((report) => normalizeText(report.accident_incident) === name);
                         openDrilldown(filtered, `Case Category: ${name}`);
                       }}
                     >
@@ -611,7 +603,7 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
                       onClick={(data: ChartSelection) => {
                         const name = data.name || data.payload?.name;
                         if (!name) return;
-                        const filtered = reportByStaffSourceReports.filter((report) => normalizeText(report.accident_incident) && normalizeText(report.area) === name);
+                        const filtered = filteredSourceReports.filter((report) => normalizeText(report.accident_incident) && normalizeText(report.area) === name);
                         openDrilldown(filtered, `Area: ${name}`);
                       }}
                     >
@@ -651,9 +643,7 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
             rows={identifiedCauseCaseRows}
             accent="oklch(0.65 0.18 160)"
             onRowClick={(name) => {
-              const filtered = reportByStaffSourceReports.filter((report) => {
-                const serviceType = normalizeLower(report.service_business_type);
-                if (serviceType === 'joumpa service' || serviceType === 'gse service performance') return false;
+              const filtered = filteredSourceReports.filter((report) => {
                 return normalizeText(report.case_classification) === name;
               });
               openDrilldown(filtered, `Case Classification: ${name}`);
@@ -664,10 +654,8 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
             rows={identifiedRootRows}
             accent="oklch(0.65 0.18 160)"
             onRowClick={(name) => {
-              const filtered = reportByStaffSourceReports.filter((report) => {
-                const serviceType = normalizeLower(report.service_business_type);
+              const filtered = filteredSourceReports.filter((report) => {
                 const category = normalizeLower(report.category || report.main_category);
-                if (serviceType === 'joumpa service') return false;
                 if (category.includes('compliment')) return false;
                 return normalizeText(report.identification_of_root) === name;
               });

@@ -772,6 +772,8 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             rows={stationSummary.rows}
             monthTotals={stationSummary.monthTotals}
             grandTotal={stationSummary.grandTotal}
+            scrollable
+            positiveTrend="auto"
             onCellClick={(monthKey, primaryValue, secondaryValue) =>
               handleHierarchicalCellClick('summary-station', monthKey, primaryValue, secondaryValue)
             }
@@ -784,6 +786,8 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             rows={airlineSummary.rows}
             monthTotals={airlineSummary.monthTotals}
             grandTotal={airlineSummary.grandTotal}
+            scrollable
+            positiveTrend="auto"
             onCellClick={(monthKey, primaryValue, secondaryValue) =>
               handleHierarchicalCellClick('summary-airlines', monthKey, primaryValue, secondaryValue)
             }
@@ -804,6 +808,7 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             monthTotals={caseClassificationSummary.monthTotals}
             grandTotal={caseClassificationSummary.grandTotal}
             compact
+            scrollable
             onCellClick={(monthKey, primaryValue) =>
               handleSingleDimensionCellClick('case-classification', monthKey, primaryValue)
             }
@@ -816,6 +821,7 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             monthTotals={rootCauseSummary.monthTotals}
             grandTotal={rootCauseSummary.grandTotal}
             compact
+            scrollable
             onCellClick={(monthKey, primaryValue) =>
               handleSingleDimensionCellClick('root-cause', monthKey, primaryValue)
             }
@@ -836,6 +842,7 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             monthTotals={landsideCategorySummary.monthTotals}
             grandTotal={landsideCategorySummary.grandTotal}
             compact
+            scrollable
             onCellClick={(monthKey, primaryValue) =>
               handleSingleDimensionCellClick('landside-category', monthKey, primaryValue)
             }
@@ -849,6 +856,7 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             monthTotals={landsideAirlineSummary.monthTotals}
             grandTotal={landsideAirlineSummary.grandTotal}
             compact
+            scrollable
             onCellClick={(monthKey, primaryValue, secondaryValue) =>
               handleHierarchicalCellClick('landside-airlines', monthKey, primaryValue, secondaryValue)
             }
@@ -869,6 +877,7 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             monthTotals={airsideCategorySummary.monthTotals}
             grandTotal={airsideCategorySummary.grandTotal}
             compact
+            scrollable
             onCellClick={(monthKey, primaryValue) =>
               handleSingleDimensionCellClick('airside-category', monthKey, primaryValue)
             }
@@ -882,6 +891,7 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             monthTotals={airsideAirlineSummary.monthTotals}
             grandTotal={airsideAirlineSummary.grandTotal}
             compact
+            scrollable
             onCellClick={(monthKey, primaryValue, secondaryValue) =>
               handleHierarchicalCellClick('airside-airlines', monthKey, primaryValue, secondaryValue)
             }
@@ -902,6 +912,7 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             monthTotals={generalServiceCategorySummary.monthTotals}
             grandTotal={generalServiceCategorySummary.grandTotal}
             compact
+            scrollable
             onCellClick={(monthKey, primaryValue) =>
               handleSingleDimensionCellClick('general-category', monthKey, primaryValue)
             }
@@ -915,6 +926,7 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             monthTotals={generalServiceAirlineSummary.monthTotals}
             grandTotal={generalServiceAirlineSummary.grandTotal}
             compact
+            scrollable
             onCellClick={(monthKey, primaryValue, secondaryValue) =>
               handleHierarchicalCellClick('general-airlines', monthKey, primaryValue, secondaryValue)
             }
@@ -1096,18 +1108,36 @@ function YearImprovementSummaryTable({
         </thead>
         <tbody>
           {rows.map((row) => {
-            const tone =
-              row.direction === 'improvement'
-                ? 'text-[oklch(0.76_0.18_160)]'
-                : row.direction === 'decline'
-                  ? 'text-[oklch(0.72_0.24_20)]'
-                  : 'text-white/70';
-            const icon =
-              row.direction === 'improvement'
-                ? '↗'
-                : row.direction === 'decline'
-                  ? '↘'
-                  : '→';
+            const isPositiveMetric = row.id === 'compliment';
+            const isNegativeMetric = row.id === 'irregularity' || row.id === 'complaint';
+
+            let tone: string;
+            let icon: string;
+            let bgClass: string;
+
+            if (row.direction === 'flat') {
+              tone = 'text-white/70';
+              icon = '→';
+              bgClass = 'bg-slate-100';
+            } else if (row.direction === 'no-baseline') {
+              tone = 'text-white/70';
+              icon = '→';
+              bgClass = 'bg-slate-100';
+            } else {
+              const isImprovement = row.direction === 'improvement';
+              const isGood = isPositiveMetric ? isImprovement : isNegativeMetric ? !isImprovement : isImprovement;
+
+              if (isGood) {
+                tone = 'text-[oklch(0.76_0.18_160)]';
+                icon = '↘';
+                bgClass = 'bg-emerald-50';
+              } else {
+                tone = 'text-[oklch(0.72_0.24_20)]';
+                icon = '↗';
+                bgClass = 'bg-rose-50';
+              }
+            }
+
             const rowBackground =
               row.label.toLowerCase() === 'total'
                 ? 'bg-[oklch(0.97_0.03_145)]'
@@ -1128,13 +1158,7 @@ function YearImprovementSummaryTable({
                   {row.current}
                 </td>
                 <td className="border-b border-[oklch(0.9_0.02_145_/_0.8)] px-5 py-4 text-right">
-                  <span className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[0.82rem] font-black ${tone} ${
-                    row.direction === 'improvement'
-                      ? 'bg-emerald-50'
-                      : row.direction === 'decline'
-                        ? 'bg-rose-50'
-                        : 'bg-slate-100'
-                  }`}>
+                  <span className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[0.82rem] font-black ${tone} ${bgClass}`}>
                     <span>{icon}</span>
                     <span>{row.direction === 'no-baseline' ? 'N/A' : `${Math.round(row.deltaPct)}%`}</span>
                   </span>
@@ -1148,6 +1172,95 @@ function YearImprovementSummaryTable({
   );
 }
 
+type TrendDirection = 'down' | 'up' | 'auto';
+
+function computeRowTrend(
+  row: { values: Record<string, number> },
+  monthColumns: MonthColumn[]
+): { current: number; previous: number; deltaPct: number; prevMonthLabel: string } | null {
+  if (monthColumns.length < 2) return null;
+
+  const lastMonth = monthColumns[monthColumns.length - 1];
+  const prevMonth = monthColumns[monthColumns.length - 2];
+
+  const current = row.values[lastMonth.key] || 0;
+  const previous = row.values[prevMonth.key] || 0;
+
+  if (current === 0 && previous === 0) return null;
+
+  const deltaPct = previous === 0 ? (current > 0 ? 100 : 0) : Math.round((Math.abs(current - previous) / previous) * 100);
+
+  return {
+    current,
+    previous,
+    deltaPct,
+    prevMonthLabel: `${prevMonth.label} ${prevMonth.year}`,
+  };
+}
+
+function isPositiveTrendForLabel(label: string): boolean | null {
+  const lower = label.toLowerCase();
+  if (lower.includes('compliment')) return true;
+  if (lower.includes('irregular') || lower.includes('complaint') || lower.includes('complain')) return false;
+  return null;
+}
+
+function TrendBadge({
+  trend,
+  positiveTrend,
+  rowLabel,
+}: {
+  trend: { current: number; previous: number; deltaPct: number; prevMonthLabel: string } | null;
+  positiveTrend: TrendDirection;
+  rowLabel?: string;
+}) {
+  if (!trend) return <span className="text-[8px] text-[var(--text-muted)]">-</span>;
+
+  const { current, previous, deltaPct, prevMonthLabel } = trend;
+  const isDown = current < previous;
+  const isUp = current > previous;
+  const isFlat = current === previous;
+
+  if (isFlat) {
+    return (
+      <span
+        className="inline-flex items-center gap-1 text-[8px] font-bold text-[var(--text-muted)]"
+        title={`vs ${prevMonthLabel}: no change (${current} = ${previous})`}
+      >
+        → 0%
+      </span>
+    );
+  }
+
+  let isGood: boolean;
+  if (positiveTrend === 'down') {
+    isGood = isDown;
+  } else if (positiveTrend === 'up') {
+    isGood = isUp;
+  } else {
+    const labelResult = rowLabel ? isPositiveTrendForLabel(rowLabel) : null;
+    if (labelResult === true) isGood = isUp;
+    else if (labelResult === false) isGood = isDown;
+    else isGood = isDown;
+  }
+
+  const color = isGood
+    ? 'text-[oklch(0.55_0.15_145)]'
+    : 'text-[oklch(0.58_0.2_25)]';
+
+  const arrow = isDown ? '↓' : '↑';
+  const directionWord = isDown ? 'turun' : 'naik';
+
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 text-[8px] font-black ${color}`}
+      title={`vs ${prevMonthLabel}: ${directionWord} dari ${previous} → ${current} (${deltaPct}%)`}
+    >
+      {arrow}{deltaPct}%
+    </span>
+  );
+}
+
 function SingleDimensionMonthPivotTable({
   title,
   primaryHeader,
@@ -1157,6 +1270,8 @@ function SingleDimensionMonthPivotTable({
   grandTotal,
   compact = false,
   onCellClick,
+  scrollable = false,
+  positiveTrend = 'down',
 }: {
   title: string;
   primaryHeader: string;
@@ -1166,6 +1281,8 @@ function SingleDimensionMonthPivotTable({
   grandTotal: number;
   compact?: boolean;
   onCellClick?: (monthKey: string, primaryValue: string) => void;
+  scrollable?: boolean;
+  positiveTrend?: TrendDirection;
 }) {
   const maxValue = Math.max(1, ...rows.flatMap((row) => monthColumns.map((month) => row.values[month.key] || 0)));
   const cellPadding = compact ? 'px-1.5 py-1' : 'px-2 py-1.5';
@@ -1184,17 +1301,19 @@ function SingleDimensionMonthPivotTable({
     return span;
   }
 
+  const stickyHeader = scrollable ? 'sticky top-0 z-10' : '';
+
   return (
-    <TableShell title={title}>
-      <div className="overflow-auto">
+    <TableShell title={title} scrollable={scrollable}>
+      <div className="overflow-auto" style={scrollable ? { maxHeight: 'calc(11 * 2.25rem)' } : undefined}>
         <table className={`min-w-full border-separate border-spacing-0 ${tableText}`}>
           <thead>
-            <tr className={PIVOT_HEADER}>
-              <th className={`border-b ${BORDER} px-3 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em]`} colSpan={monthColumns.length + 2}>
+            <tr className={`${PIVOT_HEADER} ${stickyHeader}`}>
+              <th className={`border-b ${BORDER} px-3 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em]`} colSpan={monthColumns.length + 3}>
                 Date of Event (Month) / Record Count
               </th>
             </tr>
-            <tr className="bg-white">
+            <tr className={`bg-white ${stickyHeader}`}>
               <th className={`border-b ${BORDER} ${cellPadding} text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]`}>
                 {primaryHeader}
               </th>
@@ -1206,12 +1325,16 @@ function SingleDimensionMonthPivotTable({
               <th className={`border-b ${BORDER} ${cellPadding} text-right text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap`}>
                 Grand total
               </th>
+              <th className={`border-b ${BORDER} ${cellPadding} text-center text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap`} title="Perbandingan bulan terakhir vs bulan sebelumnya">
+                vs Prev Mo
+              </th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row, index) => {
               const showPrimary = index === 0 || rows[index - 1].primary !== row.primary;
               const primaryRowSpan = showPrimary ? getPrimaryRowSpan(index) : 0;
+              const trend = computeRowTrend(row, monthColumns);
               return (
               <tr key={row.id} className="hover:bg-[var(--surface-2)]/50">
                 {showPrimary ? (
@@ -1235,6 +1358,9 @@ function SingleDimensionMonthPivotTable({
                   );
                 })}
                 <td className={`border-b ${BORDER} ${cellPadding} text-right font-black text-[var(--text-primary)] whitespace-nowrap`}>{row.total}</td>
+                <td className={`border-b ${BORDER} ${cellPadding} text-center whitespace-nowrap`}>
+                  <TrendBadge trend={trend} positiveTrend={positiveTrend} rowLabel={row.primary} />
+                </td>
               </tr>
             );})}
           </tbody>
@@ -1249,10 +1375,12 @@ function SingleDimensionMonthPivotTable({
                 </td>
               ))}
               <td className={`border-t ${BORDER} px-3 py-2 text-right font-black text-[var(--text-primary)]`}>{grandTotal}</td>
+              <td className={`border-t ${BORDER} px-3 py-2`}></td>
             </tr>
           </tfoot>
         </table>
       </div>
+      <TrendLegend positiveTrend={positiveTrend} />
     </TableShell>
   );
 }
@@ -1260,16 +1388,36 @@ function SingleDimensionMonthPivotTable({
 function TableShell({
   title,
   children,
+  scrollable,
 }: {
   title: string;
   children: ReactNode;
+  scrollable?: boolean;
 }) {
   return (
     <div className="overflow-hidden rounded-[18px] border border-[oklch(0.88_0.02_145_/_0.85)] bg-white/75 shadow-[0_18px_42px_-28px_rgba(15,23,42,0.28)]">
       <div className="border-b border-[oklch(0.9_0.02_145_/_0.8)] bg-white px-4 py-3">
         <h3 className="text-sm font-black text-[var(--text-primary)]">{title}</h3>
       </div>
-      {children}
+      <div className={scrollable ? 'relative' : ''}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function TrendLegend({ positiveTrend }: { positiveTrend: TrendDirection }) {
+  const legendText = positiveTrend === 'up'
+    ? '↑ naik = baik (hijau) · ↓ turun = buruk (merah)'
+    : positiveTrend === 'down'
+      ? '↓ turun = baik (hijau) · ↑ naik = buruk (merah)'
+      : '↓ turun Irregularity/Complaint = baik (hijau) · ↑ naik Compliment = baik (hijau)';
+
+  return (
+    <div className="border-t border-[oklch(0.9_0.02_145_/_0.6)] bg-[oklch(0.985_0.005_145_/_0.6)] px-4 py-2">
+      <p className="text-[8px] font-bold uppercase tracking-[0.15em] text-[var(--text-muted)]">
+        Trend: vs bulan sebelumnya — {legendText}
+      </p>
     </div>
   );
 }
@@ -1281,6 +1429,7 @@ function CategoryMonthPivotTable({
   columnTotals,
   grandTotal,
   onCellClick,
+  scrollable = false,
 }: {
   title: string;
   categories: string[];
@@ -1288,6 +1437,7 @@ function CategoryMonthPivotTable({
   columnTotals: Record<string, number>;
   grandTotal: number;
   onCellClick?: (monthKey: string, category: string) => void;
+  scrollable?: boolean;
 }) {
   const maxValue = Math.max(1, ...rows.flatMap((row) => categories.map((category) => row.values[category] || 0)));
 
@@ -1304,17 +1454,19 @@ function CategoryMonthPivotTable({
     return span;
   }
 
+  const stickyHeader = scrollable ? 'sticky top-0 z-10' : '';
+
   return (
-    <TableShell title={title}>
-      <div className="overflow-auto">
+    <TableShell title={title} scrollable={scrollable}>
+      <div className="overflow-auto" style={scrollable ? { maxHeight: 'calc(11 * 2.25rem)' } : undefined}>
         <table className="min-w-full border-separate border-spacing-0 text-[10px] sm:text-[11px]">
           <thead>
-            <tr className={PIVOT_HEADER}>
-              <th className={`border-b ${BORDER} px-3 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em]`} colSpan={categories.length + 2}>
+            <tr className={`${PIVOT_HEADER} ${stickyHeader}`}>
+              <th className={`border-b ${BORDER} px-3 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em]`} colSpan={categories.length + 3}>
                 Accident / Record Count
               </th>
             </tr>
-            <tr className="bg-white">
+            <tr className={`bg-white ${stickyHeader}`}>
               <th className={`border-b ${BORDER} px-3 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]`}>
                 Date
               </th>
@@ -1326,12 +1478,17 @@ function CategoryMonthPivotTable({
               <th className={`border-b ${BORDER} px-3 py-2 text-right text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]`}>
                 Grand total
               </th>
+              <th className={`border-b ${BORDER} px-3 py-2 text-center text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap`} title="Perbandingan total bulan ini vs bulan sebelumnya">
+                vs Prev Mo
+              </th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row, index) => {
               const showLabel = index === 0 || rows[index - 1].label !== row.label;
               const labelRowSpan = showLabel ? getLabelRowSpan(index) : 0;
+              const prevRow = index > 0 ? rows[index - 1] : null;
+              const trendData = prevRow ? { current: row.total, previous: prevRow.total, deltaPct: prevRow.total === 0 ? (row.total > 0 ? 100 : 0) : Math.round((Math.abs(row.total - prevRow.total) / prevRow.total) * 100), prevMonthLabel: prevRow.label } : null;
               return (
               <tr key={row.id} className="hover:bg-[var(--surface-2)]/50">
                 {showLabel ? (
@@ -1353,6 +1510,9 @@ function CategoryMonthPivotTable({
                   );
                 })}
                 <td className={`border-b ${BORDER} px-2 py-1.5 text-right font-black text-[var(--text-primary)]`}>{row.total}</td>
+                <td className={`border-b ${BORDER} px-2 py-1.5 text-center whitespace-nowrap`}>
+                  <TrendBadge trend={trendData} positiveTrend="down" rowLabel="total" />
+                </td>
               </tr>
             );})}
           </tbody>
@@ -1365,10 +1525,12 @@ function CategoryMonthPivotTable({
                 </td>
               ))}
               <td className={`border-t ${BORDER} px-3 py-2 text-right font-black text-[var(--text-primary)]`}>{grandTotal}</td>
+              <td className={`border-t ${BORDER} px-3 py-2`}></td>
             </tr>
           </tfoot>
         </table>
       </div>
+      <TrendLegend positiveTrend="down" />
     </TableShell>
   );
 }
@@ -1383,6 +1545,8 @@ function HierarchicalMonthPivotTable({
   grandTotal,
   compact = false,
   onCellClick,
+  scrollable = false,
+  positiveTrend = 'down',
 }: {
   title: string;
   primaryHeader: string;
@@ -1393,6 +1557,8 @@ function HierarchicalMonthPivotTable({
   grandTotal: number;
   compact?: boolean;
   onCellClick?: (monthKey: string, primaryValue: string, secondaryValue: string) => void;
+  scrollable?: boolean;
+  positiveTrend?: TrendDirection;
 }) {
   const maxValue = Math.max(1, ...rows.flatMap((row) => monthColumns.map((month) => row.values[month.key] || 0)));
   const cellPadding = compact ? 'px-1.5 py-1' : 'px-2 py-1.5';
@@ -1411,18 +1577,19 @@ function HierarchicalMonthPivotTable({
     return span;
   }
 
+  const stickyHeader = scrollable ? 'sticky top-0 z-10' : '';
 
   return (
-    <TableShell title={title}>
-      <div className="overflow-auto">
+    <TableShell title={title} scrollable={scrollable}>
+      <div className="overflow-auto" style={scrollable ? { maxHeight: 'calc(11 * 2.25rem)' } : undefined}>
         <table className={`min-w-full border-separate border-spacing-0 ${tableText}`}>
           <thead>
-            <tr className={PIVOT_HEADER}>
-              <th className={`border-b ${BORDER} px-3 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em]`} colSpan={monthColumns.length + 3}>
+            <tr className={`${PIVOT_HEADER} ${stickyHeader}`}>
+              <th className={`border-b ${BORDER} px-3 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em]`} colSpan={monthColumns.length + 4}>
                 Date of Event (Month) / Record Count
               </th>
             </tr>
-            <tr className="bg-white">
+            <tr className={`bg-white ${stickyHeader}`}>
               <th className={`border-b border-r ${BORDER} ${cellPadding} text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]`}>
                 {primaryHeader}
               </th>
@@ -1437,12 +1604,16 @@ function HierarchicalMonthPivotTable({
               <th className={`border-b ${BORDER} ${cellPadding} text-right text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap`}>
                 Grand total
               </th>
+              <th className={`border-b ${BORDER} ${cellPadding} text-center text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap`} title="Perbandingan bulan terakhir vs bulan sebelumnya">
+                vs Prev Mo
+              </th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row, index) => {
               const showPrimary = index === 0 || rows[index - 1].primary !== row.primary;
               const primaryRowSpan = showPrimary ? getPrimaryRowSpan(index) : 0;
+              const trend = computeRowTrend(row, monthColumns);
               return (
                 <tr key={row.id} className="hover:bg-[var(--surface-2)]/50">
                   {showPrimary ? (
@@ -1469,6 +1640,9 @@ function HierarchicalMonthPivotTable({
                     );
                   })}
                   <td className={`border-b ${BORDER} ${cellPadding} text-right font-black text-[var(--text-primary)] whitespace-nowrap`}>{row.total}</td>
+                  <td className={`border-b ${BORDER} ${cellPadding} text-center whitespace-nowrap`}>
+                    <TrendBadge trend={trend} positiveTrend={positiveTrend} rowLabel={row.secondary} />
+                  </td>
                 </tr>
               );
             })}
@@ -1484,10 +1658,12 @@ function HierarchicalMonthPivotTable({
                 </td>
               ))}
               <td className={`border-t ${BORDER} px-3 py-2 text-right font-black text-[var(--text-primary)]`}>{grandTotal}</td>
+              <td className={`border-t ${BORDER} px-3 py-2`}></td>
             </tr>
           </tfoot>
         </table>
       </div>
+      <TrendLegend positiveTrend={positiveTrend} />
     </TableShell>
   );
 }
