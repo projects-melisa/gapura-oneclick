@@ -82,8 +82,15 @@ const EXCLUDED_REMARKS_CASES_NON_MOTORIZE = [
 
 const PIE_COLORS = ['#ff9800', '#1488b5', '#e53935', '#43a047', '#8e24aa', '#00897b'];
 
+const EXCLUDED_ROOT_LABELS = new Set(['unknown', '#n/a', '-']);
+
 function normalizeLower(value: unknown) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
+function isExcludedRoot(value: unknown) {
+  const normalized = normalizeLower(value);
+  return !normalized || EXCLUDED_ROOT_LABELS.has(normalized);
 }
 
 function isIncludedServiceType(report: Report) {
@@ -351,6 +358,19 @@ function DetailGseTable({
     setExpandedIds((current) => ({ ...current, [id]: !current[id] }));
   };
 
+  const groups = useMemo(() => {
+    const result: { remarkCase: string; rows: DetailRow[] }[] = [];
+    pageRows.forEach((row) => {
+      const current = result[result.length - 1];
+      if (current && current.remarkCase === row.remarkCase) {
+        current.rows.push(row);
+        return;
+      }
+      result.push({ remarkCase: row.remarkCase, rows: [row] });
+    });
+    return result;
+  }, [pageRows]);
+
   return (
     <SummarySectionCard
       title="Detail GSE Report Identification of Root"
@@ -389,108 +409,115 @@ function DetailGseTable({
                   </td>
                 </tr>
               ) : (
-                pageRows.map((row, index) => {
-                  const isExpanded = Boolean(expandedIds[row.id]);
-                  const isLastRow = index === pageRows.length - 1 && !isExpanded;
-                  const borderColor = !isLastRow
-                    ? 'border-b border-[oklch(0.9_0.01_90_/_0.5)]'
-                    : '';
+                groups.map((group) =>
+                  group.rows.map((row, index) => {
+                    const isExpanded = Boolean(expandedIds[row.id]);
+                    const isGroupLast = index === group.rows.length - 1 && !isExpanded;
+                    const borderColor = !isGroupLast
+                      ? 'border-b border-[oklch(0.9_0.01_90_/_0.5)]'
+                      : '';
 
-                  return (
-                    <Fragment key={row.id}>
-                      <tr className="hover:bg-[var(--surface-2)]/60">
-                        <td className={`px-2 py-2 align-top font-semibold text-[var(--text-primary)] ${borderColor}`}>
-                          {row.remarkCase}
-                        </td>
-                        <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
-                          {row.branch}
-                        </td>
-                        <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
-                          {row.airline}
-                        </td>
-                        <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
-                          {row.category}
-                        </td>
-                        <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
-                          {row.requirement}
-                        </td>
-                        <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
-                          {row.root}
-                        </td>
-                        <td className={`px-2 py-2 text-right align-top ${borderColor}`}>
-                          <button
-                            type="button"
-                            onClick={() => toggleRow(row.id)}
-                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] transition-all ${
-                              isExpanded
-                                ? 'border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)]'
-                                : 'border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] text-white'
-                            }`}
-                          >
-                            {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                            {isExpanded ? 'Hide' : 'See Details'}
-                          </button>
-                        </td>
-                      </tr>
-                      {isExpanded ? (
-                        <tr className="bg-[var(--surface-0)]/80">
-                          <td colSpan={7} className="border-b border-[oklch(0.9_0.01_90_/_0.5)] px-4 py-4">
-                            <div className="grid gap-4 lg:grid-cols-2">
-                              <DetailBlock label="Detail Root Caused" value={row.detailRoot} />
-                              <DetailBlock label="Action Taken" value={row.action} />
-                              <DetailBlock label="Preventive Action" value={row.preventive} />
-                              <DetailBlock label="Status" value={row.status} />
-                              <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
-                                <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
-                                  Evidence Links
-                                </p>
-                                <div className="space-y-2">
-                                  {row.evidenceLinks.length === 0 ? (
-                                    <p className="text-sm text-[var(--text-muted)]">No evidence link.</p>
-                                  ) : (
-                                    row.evidenceLinks.map((link, linkIndex) => (
-                                      <a
-                                        key={`${row.id}-evidence-${linkIndex}`}
-                                        href={link}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="block truncate text-sm text-[var(--brand-emerald-700)] underline-offset-2 hover:underline"
-                                      >
-                                        {link}
-                                      </a>
-                                    ))
-                                  )}
-                                </div>
-                              </div>
-                              <div className="flex items-center justify-between rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 px-4 py-3">
-                                <div>
-                                  <p className="text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
-                                    Total Reports
-                                  </p>
-                                  <p className="text-lg font-black text-[var(--text-primary)]">
-                                    {row.rawReports.length}
-                                  </p>
-                                </div>
-                              </div>
-                            </div>
-                            <div className="mt-4 flex justify-end">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onOpenDetail(row.rawReports, `${row.remarkCase}: ${row.root}`)
-                                }
-                                className="inline-flex items-center gap-2 rounded-full border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] px-3 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-white"
-                              >
-                                <ExternalLink size={12} />
-                                Open Detail
-                              </button>
-                            </div>
+                    return (
+                      <Fragment key={row.id}>
+                        <tr className="hover:bg-[var(--surface-2)]/60">
+                          {index === 0 ? (
+                            <td
+                              rowSpan={group.rows.length}
+                              className="border-b border-[oklch(0.9_0.01_90_/_0.5)] px-2 py-2 align-top font-bold text-[var(--text-primary)]"
+                            >
+                              {group.remarkCase}
+                            </td>
+                          ) : null}
+                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
+                            {row.branch}
+                          </td>
+                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
+                            {row.airline}
+                          </td>
+                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
+                            {row.category}
+                          </td>
+                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
+                            {row.requirement}
+                          </td>
+                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
+                            {row.root}
+                          </td>
+                          <td className={`px-2 py-2 text-right align-top ${borderColor}`}>
+                            <button
+                              type="button"
+                              onClick={() => toggleRow(row.id)}
+                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] transition-all ${
+                                isExpanded
+                                  ? 'border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)]'
+                                  : 'border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] text-white'
+                              }`}
+                            >
+                              {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                              {isExpanded ? 'Hide' : 'See Details'}
+                            </button>
                           </td>
                         </tr>
-                      ) : null}
-                    </Fragment>
-                  );
-                })
+                        {isExpanded ? (
+                          <tr className="bg-[var(--surface-0)]/80">
+                            <td colSpan={7} className="border-b border-[oklch(0.9_0.01_90_/_0.5)] px-4 py-4">
+                              <div className="grid gap-4 lg:grid-cols-2">
+                                <DetailBlock label="Detail Root Caused" value={row.detailRoot} />
+                                <DetailBlock label="Action Taken" value={row.action} />
+                                <DetailBlock label="Preventive Action" value={row.preventive} />
+                                <DetailBlock label="Status" value={row.status} />
+                                <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
+                                  <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
+                                    Evidence Links
+                                  </p>
+                                  <div className="space-y-2">
+                                    {row.evidenceLinks.length === 0 ? (
+                                      <p className="text-sm text-[var(--text-muted)]">No evidence link.</p>
+                                    ) : (
+                                      row.evidenceLinks.map((link, linkIndex) => (
+                                        <a
+                                          key={`${row.id}-evidence-${linkIndex}`}
+                                          href={link}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="block truncate text-sm text-[var(--brand-emerald-700)] underline-offset-2 hover:underline"
+                                        >
+                                          {link}
+                                        </a>
+                                      ))
+                                    )}
+                                  </div>
+                                </div>
+                                <div className="flex items-center justify-between rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 px-4 py-3">
+                                  <div>
+                                    <p className="text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
+                                      Total Reports
+                                    </p>
+                                    <p className="text-lg font-black text-[var(--text-primary)]">
+                                      {row.rawReports.length}
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="mt-4 flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onOpenDetail(row.rawReports, `${row.remarkCase}: ${row.root}`)
+                                  }
+                                  className="inline-flex items-center gap-2 rounded-full border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] px-3 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-white"
+                                >
+                                  <ExternalLink size={12} />
+                                  Open Detail
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ) : null}
+                      </Fragment>
+                    );
+                  })
+                )
               )}
             </tbody>
           </table>
@@ -610,13 +637,19 @@ export function GsePerformanceTab({ reports }: GsePerformanceTabProps) {
 
   const motorizedRootRows = useMemo(
     () =>
-      aggregateMetricRows(motorizedReports, (report) => report.identification_of_root || report.root_caused),
+      aggregateMetricRows(
+        motorizedReports.filter((r) => !isExcludedRoot(r.identification_of_root || r.root_caused)),
+        (report) => report.identification_of_root || report.root_caused
+      ),
     [motorizedReports]
   );
 
   const nonMotorizedRootRows = useMemo(
     () =>
-      aggregateMetricRows(nonMotorizedReports, (report) => report.identification_of_root || report.root_caused),
+      aggregateMetricRows(
+        nonMotorizedReports.filter((r) => !isExcludedRoot(r.identification_of_root || r.root_caused)),
+        (report) => report.identification_of_root || report.root_caused
+      ),
     [nonMotorizedReports]
   );
 
