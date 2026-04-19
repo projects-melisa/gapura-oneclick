@@ -1,6 +1,5 @@
 "use client";
 
-import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { purgePwaClientState } from "@/lib/pwa/client-state";
 
 const LOGOUT_ENDPOINT = "/api/auth/logout";
@@ -9,13 +8,7 @@ const LOGOUT_REQUEST_TIMEOUT_MS = 5000;
 
 let logoutInFlight = false;
 
-function navigateToLoggedOutPage(router?: AppRouterInstance | null) {
-  if (router) {
-    router.replace(LOGOUT_REDIRECT);
-    router.refresh();
-    return;
-  }
-
+function navigateToLoggedOutPage() {
   window.location.replace(LOGOUT_REDIRECT);
 }
 
@@ -44,7 +37,7 @@ async function requestLogout() {
   }
 }
 
-export async function performOptimisticLogout(router?: AppRouterInstance | null) {
+export async function performOptimisticLogout() {
   if (logoutInFlight) return;
   logoutInFlight = true;
 
@@ -61,7 +54,7 @@ export async function performOptimisticLogout(router?: AppRouterInstance | null)
       return;
     }
 
-    navigateToLoggedOutPage(router);
+    navigateToLoggedOutPage();
   } finally {
     logoutInFlight = false;
   }
