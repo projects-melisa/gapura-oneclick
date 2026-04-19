@@ -6,7 +6,7 @@
  */
 
 import Image from 'next/image';
-import LoginForm from '@/components/auth/LoginForm';
+import LoginFormLoader from '@/components/auth/LoginFormLoader';
 
 export default function LoginPage() {
     return (
@@ -111,7 +111,7 @@ export default function LoginPage() {
                         <p className="text-gray-500 mt-1.5 sm:mt-2 text-sm sm:text-base">Masuk ke platform OneClick Anda</p>
                     </div>
 
-                    <LoginForm />
+                    <LoginFormLoader />
                 </div>
             </div>
         </div>

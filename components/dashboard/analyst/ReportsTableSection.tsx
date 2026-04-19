@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { FileText, Eye } from 'lucide-react';
 import { ResponsiveTable } from '@/components/tables/ResponsiveTable';
@@ -28,12 +29,13 @@ export function ReportsTableSection({
   const router = useRouter();
 
   // Filter today's cases
-  const todayCases = reports.filter(
-    (r) => new Date(r.created_at).toDateString() === new Date().toDateString()
-  );
+  const todayCases = useMemo(() => {
+    const todayKey = new Date().toDateString();
+    return reports.filter((r) => new Date(r.created_at).toDateString() === todayKey);
+  }, [reports]);
 
   // Define columns with priorities for mobile visibility
-  const columns: TableColumn<Report>[] = [
+  const columns: TableColumn<Report>[] = useMemo(() => [
     {
       key: 'title',
       header: 'Judul',
@@ -122,17 +124,20 @@ export function ReportsTableSection({
       ),
       width: '15%',
     },
-  ];
+  ], []);
 
   // Define row actions
-  const actions: TableAction<Report>[] = [
-    {
-      label: 'Lihat',
-      icon: <Eye size={16} />,
-      onClick: onViewReport,
-      variant: 'ghost',
-    },
-  ];
+  const actions: TableAction<Report>[] = useMemo(
+    () => [
+      {
+        label: 'Lihat',
+        icon: <Eye size={16} />,
+        onClick: onViewReport,
+        variant: 'ghost',
+      },
+    ],
+    [onViewReport]
+  );
 
   return (
     <PresentationSlide
