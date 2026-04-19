@@ -1,8 +1,6 @@
-'use client';
-
-import { DivisionAnalystDashboard } from '@/components/dashboard/DivisionAnalystDashboard';
+import { DivisionDashboardClientLoader } from '@/components/dashboard/DivisionDashboardClientLoader';
 import { DIVISIONS } from '@/lib/constants/divisions';
 
 export default function OTDashboard() {
-    return <DivisionAnalystDashboard division={DIVISIONS.OT} />;
+    return <DivisionDashboardClientLoader division={DIVISIONS.OT} />;
 }

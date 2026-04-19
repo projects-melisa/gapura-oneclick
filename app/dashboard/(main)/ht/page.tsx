@@ -6,9 +6,7 @@
  * menampilkan analitik dan statistik untuk divisi HT.
  */
 
-'use client';
-
-import { DivisionAnalystDashboard } from '@/components/dashboard/DivisionAnalystDashboard';
+import { DivisionDashboardClientLoader } from '@/components/dashboard/DivisionDashboardClientLoader';
 import { DIVISIONS } from '@/lib/constants/divisions';
 
 /**
@@ -17,5 +15,5 @@ import { DIVISIONS } from '@/lib/constants/divisions';
  * @returns {JSX.Element} Tampilan dashboard Divisi HT
  */
 export default function HTDashboard() {
-    return <DivisionAnalystDashboard division={DIVISIONS.HT} />;
+    return <DivisionDashboardClientLoader division={DIVISIONS.HT} />;
 }

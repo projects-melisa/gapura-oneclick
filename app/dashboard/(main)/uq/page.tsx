@@ -6,9 +6,7 @@
  * menampilkan analitik dan statistik untuk divisi UQ.
  */
 
-'use client';
-
-import { DivisionAnalystDashboard } from '@/components/dashboard/DivisionAnalystDashboard';
+import { DivisionDashboardClientLoader } from '@/components/dashboard/DivisionDashboardClientLoader';
 import { DIVISIONS } from '@/lib/constants/divisions';
 
 /**
@@ -17,5 +15,5 @@ import { DIVISIONS } from '@/lib/constants/divisions';
  * @returns {JSX.Element} Tampilan dashboard Divisi UQ
  */
 export default function UQDashboard() {
-    return <DivisionAnalystDashboard division={DIVISIONS.UQ} />;
+    return <DivisionDashboardClientLoader division={DIVISIONS.UQ} />;
 }

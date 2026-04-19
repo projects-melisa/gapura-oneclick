@@ -213,7 +213,7 @@ function getActivityName(document: DivisionDocument) {
     return document.meeting_title?.trim() || document.title;
 }
 
-function matchesInternalCategory(category: DivisionDocumentCategory) {
+function matchesEdaranCategory(category: DivisionDocumentCategory) {
     return category === 'SAM_HANDBOOK' || category === 'EDARAN_DIREKSI';
 }
 
@@ -273,7 +273,7 @@ export function HCDocumentManagementPage() {
     const tabCounts = useMemo(() => {
         return {
             all: documents.length,
-            SAM_HANDBOOK: documents.filter((document) => matchesInternalCategory(document.category)).length,
+            EDARAN_DIREKSI: documents.filter((document) => matchesEdaranCategory(document.category)).length,
             MATERI_SOSIALISASI: documents.filter((document) => document.category === 'MATERI_SOSIALISASI').length,
         };
     }, [documents]);
@@ -284,7 +284,7 @@ export function HCDocumentManagementPage() {
         return documents
             .filter((document) => {
                 if (activeTab === 'all') return true;
-                if (activeTab === 'SAM_HANDBOOK') return matchesInternalCategory(document.category);
+                if (activeTab === 'EDARAN_DIREKSI') return matchesEdaranCategory(document.category);
                 return document.category === activeTab;
             })
             .filter((document) => {
@@ -473,7 +473,7 @@ export function HCDocumentManagementPage() {
 
     const tabs = [
         { value: 'all' as const, label: 'Semua', count: tabCounts.all },
-        { value: 'SAM_HANDBOOK' as const, label: 'Edaran', count: tabCounts.SAM_HANDBOOK },
+        { value: 'EDARAN_DIREKSI' as const, label: 'Edaran', count: tabCounts.EDARAN_DIREKSI },
         { value: 'MATERI_SOSIALISASI' as const, label: 'Materi Sosialisasi / Dokumen Risalah Rapat', count: tabCounts.MATERI_SOSIALISASI },
     ];
 

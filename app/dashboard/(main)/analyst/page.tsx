@@ -1,6 +1,6 @@
-import { DivisionAnalystDashboard } from '@/components/dashboard/DivisionAnalystDashboard';
+import { DivisionDashboardClientLoader } from '@/components/dashboard/DivisionDashboardClientLoader';
 import { DIVISIONS } from '@/lib/constants/divisions';
 
 export default function AnalystPage() {
-    return <DivisionAnalystDashboard division={DIVISIONS.ANALYST} />;
+    return <DivisionDashboardClientLoader division={DIVISIONS.ANALYST} />;
 }
