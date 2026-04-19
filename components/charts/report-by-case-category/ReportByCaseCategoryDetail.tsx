@@ -621,7 +621,7 @@ export default function ReportByCaseCategoryDetail({
         isOpen={isDrilldownOpen}
         onClose={() => setIsDrilldownOpen(false)}
         title={drilldownTitle}
-        data={drilldownData}
+        data={drilldownData as any[]}
       />
 
       {/* Auto-Insight Block */}

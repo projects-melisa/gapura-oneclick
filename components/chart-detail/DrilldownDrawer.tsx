@@ -160,7 +160,7 @@ export function DrilldownDrawer({ isOpen, onClose, title, data }: DrilldownDrawe
     value,
     className = '',
   }: {
-    icon: React.ComponentType<{ size?: number; className?: string }>;
+    icon: React.ComponentType<{ size?: number; className?: string; strokeWidth?: number }>;
     label: string;
     value: string;
     className?: string;
