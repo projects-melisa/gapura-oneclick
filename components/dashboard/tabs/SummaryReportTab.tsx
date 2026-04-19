@@ -3,7 +3,6 @@
 import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 import type { Report } from '@/types';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { SummarySectionCard } from './summary/SummarySectionCard';
 import { useDrilldown } from '@/components/chart-detail/useDrilldown';
 
@@ -67,6 +66,20 @@ function resolveBranchLabel(report: Report) {
 function resolveAirlineLabel(report: Report) {
   return normalizeText(report.airlines || report.airline, 'Non Airline Case');
 }
+
+type DrilldownSingleContext =
+  | 'landside-category'
+  | 'airside-category'
+  | 'general-category';
+
+type DrilldownHierarchyContext =
+  | 'summary-station'
+  | 'summary-airlines'
+  | 'landside-airlines'
+  | 'airside-airlines'
+  | 'general-airlines'
+  | 'case-classification'
+  | 'root-cause';
 
 function hasMeaningfulValue(value: unknown) {
   const normalized = String(value || '').trim().toLowerCase();
@@ -335,10 +348,10 @@ function buildYearComparisonRows(
   currentYearTotals: { irregularity: number; complaint: number; compliment: number; total: number }
 ) {
   const metrics = [
-    { id: 'irregularity', label: 'Irregularity', isPositiveGood: false },
-    { id: 'complaint', label: 'Complaint', isPositiveGood: false },
-    { id: 'compliment', label: 'Compliment', isPositiveGood: true },
-    { id: 'total', label: 'Total', isPositiveGood: false },
+    { id: 'irregularity', label: 'Irregularity' },
+    { id: 'complaint', label: 'Complaint' },
+    { id: 'compliment', label: 'Compliment' },
+    { id: 'total', label: 'Total' },
   ] as const;
 
   return metrics.map((metric) => {
@@ -350,8 +363,7 @@ function buildYearComparisonRows(
     if (previous === 0) direction = 'no-baseline';
     else if (current === previous) direction = 'flat';
     else {
-      const increased = current > previous;
-      direction = increased === metric.isPositiveGood ? 'improvement' : 'decline';
+      direction = current > previous ? 'improvement' : 'decline';
     }
 
     return {
@@ -363,6 +375,66 @@ function buildYearComparisonRows(
       direction,
     };
   });
+}
+
+function matchesSingleContext(report: Report, context: DrilldownSingleContext, primaryValue: string) {
+  switch (context) {
+    case 'landside-category':
+      return normalizeText(report.terminal_area_category, '-') === primaryValue;
+    case 'airside-category':
+      return normalizeText(report.apron_area_category, '-') === primaryValue;
+    case 'general-category':
+      return normalizeText(report.general_category, '-') === primaryValue;
+    default:
+      return false;
+  }
+}
+
+function matchesHierarchyContext(
+  report: Report,
+  context: DrilldownHierarchyContext,
+  primaryValue: string,
+  secondaryValue: string
+) {
+  switch (context) {
+    case 'summary-station':
+      return (
+        normalizeText(report.stations?.code || report.branch, 'Unknown') === primaryValue &&
+        resolveCategory(report) === secondaryValue
+      );
+    case 'summary-airlines':
+      return (
+        normalizeText(report.airlines || report.airline, 'Non Airline Case') === primaryValue &&
+        resolveCategory(report) === secondaryValue
+      );
+    case 'landside-airlines':
+      return (
+        normalizeText(report.airlines || report.airline, 'Non Airline Case') === primaryValue &&
+        normalizeText(report.terminal_area_category, '-') === secondaryValue
+      );
+    case 'airside-airlines':
+      return (
+        normalizeText(report.airlines || report.airline, 'Non Airline Case') === primaryValue &&
+        normalizeText(report.apron_area_category, '-') === secondaryValue
+      );
+    case 'general-airlines':
+      return (
+        normalizeText(report.airlines || report.airline, 'Non Airline Case') === primaryValue &&
+        normalizeText(report.general_category, '-') === secondaryValue
+      );
+    case 'case-classification':
+      return (
+        normalizeText(report.airlines || report.airline, 'Non Airline Case') === primaryValue &&
+        normalizeText(report.case_classification, '-') === secondaryValue
+      );
+    case 'root-cause':
+      return (
+        normalizeText(report.airlines || report.airline, 'Non Airline Case') === primaryValue &&
+        normalizeText(report.identification_of_root, '-') === secondaryValue
+      );
+    default:
+      return false;
+  }
 }
 
 export function SummaryReportTab({ reports }: SummaryReportTabProps) {
@@ -615,13 +687,17 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
   /**
    * Handle cell click for single dimension pivot (e.g., landside, airside, general)
    */
-  const handleSingleDimensionCellClick = (monthKey: string, primaryValue: string) => {
-    // This handler will be used for different single dimension tables
-    // We need to determine which table type based on context
-    // For now, let's create a generic handler
+  const handleSingleDimensionCellClick = (
+    context: DrilldownSingleContext,
+    monthKey: string,
+    primaryValue: string
+  ) => {
     const filteredReports = currentYearReports.filter((report) => {
       const month = extractMonthColumn(report);
-      return month && month.key === monthKey;
+      const monthMatch = month && month.key === monthKey;
+      if (!monthMatch) return false;
+
+      return matchesSingleContext(report, context, primaryValue);
     });
 
     if (filteredReports.length > 0) {
@@ -635,14 +711,18 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
   /**
    * Handle cell click for hierarchical pivot (e.g., station, airlines)
    */
-  const handleHierarchicalCellClick = (monthKey: string, primaryValue: string, secondaryValue: string) => {
+  const handleHierarchicalCellClick = (
+    context: DrilldownHierarchyContext,
+    monthKey: string,
+    primaryValue: string,
+    secondaryValue: string
+  ) => {
     const filteredReports = currentYearReports.filter((report) => {
       const month = extractMonthColumn(report);
       const monthMatch = month && month.key === monthKey;
+      if (!monthMatch) return false;
 
-      // Match based on the context - this will need to be determined by which table
-      // For now, let's just filter by month and let the table-specific logic handle the rest
-      return monthMatch;
+      return matchesHierarchyContext(report, context, primaryValue, secondaryValue);
     });
 
     if (filteredReports.length > 0) {
@@ -696,7 +776,6 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             rows={categorySummary.rows}
             columnTotals={categorySummary.columnTotals}
             grandTotal={categorySummary.grandTotal}
-            monthColumns={currentYearMonthColumns}
             onCellClick={handleCategoryCellClick}
           />
           <HierarchicalMonthPivotTable
@@ -707,7 +786,9 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             rows={stationSummary.rows}
             monthTotals={stationSummary.monthTotals}
             grandTotal={stationSummary.grandTotal}
-            onCellClick={handleHierarchicalCellClick}
+            onCellClick={(monthKey, primaryValue, secondaryValue) =>
+              handleHierarchicalCellClick('summary-station', monthKey, primaryValue, secondaryValue)
+            }
           />
           <HierarchicalMonthPivotTable
             title="Summary Airlines"
@@ -717,94 +798,9 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             rows={airlineSummary.rows}
             monthTotals={airlineSummary.monthTotals}
             grandTotal={airlineSummary.grandTotal}
-            onCellClick={handleHierarchicalCellClick}
-          />
-        </div>
-      </SummarySectionCard>
-
-      <SummarySectionCard
-        title="Summary Report Landside Area Category"
-        subtitle=""
-      >
-        <div className="space-y-5">
-          <SingleDimensionMonthPivotTable
-            title="Report Landside Category Area"
-            primaryHeader="Terminal Area Category"
-            monthColumns={currentYearMonthColumns}
-            rows={landsideCategorySummary.rows}
-            monthTotals={landsideCategorySummary.monthTotals}
-            grandTotal={landsideCategorySummary.grandTotal}
-            compact
-            onCellClick={handleSingleDimensionCellClick}
-          />
-          <HierarchicalMonthPivotTable
-            title="Landside Area by Airlines Report"
-            primaryHeader="Airlines"
-            secondaryHeader="Terminal Area Category"
-            monthColumns={currentYearMonthColumns}
-            rows={landsideAirlineSummary.rows}
-            monthTotals={landsideAirlineSummary.monthTotals}
-            grandTotal={landsideAirlineSummary.grandTotal}
-            compact
-            onCellClick={handleHierarchicalCellClick}
-          />
-        </div>
-      </SummarySectionCard>
-
-      <SummarySectionCard
-        title="Summary Report Airside Area Category"
-        subtitle=""
-      >
-        <div className="space-y-5">
-          <SingleDimensionMonthPivotTable
-            title="Report Airside Category Area"
-            primaryHeader="Apron Area Category"
-            monthColumns={currentYearMonthColumns}
-            rows={airsideCategorySummary.rows}
-            monthTotals={airsideCategorySummary.monthTotals}
-            grandTotal={airsideCategorySummary.grandTotal}
-            compact
-            onCellClick={handleSingleDimensionCellClick}
-          />
-          <HierarchicalMonthPivotTable
-            title="Airside Area by Airlines Report"
-            primaryHeader="Airlines"
-            secondaryHeader="Apron Area Category"
-            monthColumns={currentYearMonthColumns}
-            rows={airsideAirlineSummary.rows}
-            monthTotals={airsideAirlineSummary.monthTotals}
-            grandTotal={airsideAirlineSummary.grandTotal}
-            compact
-            onCellClick={handleHierarchicalCellClick}
-          />
-        </div>
-      </SummarySectionCard>
-
-      <SummarySectionCard
-        title="Summary Report General Service Category"
-        subtitle=""
-      >
-        <div className="space-y-5">
-          <SingleDimensionMonthPivotTable
-            title="Report General Service"
-            primaryHeader="General Category"
-            monthColumns={currentYearMonthColumns}
-            rows={generalServiceCategorySummary.rows}
-            monthTotals={generalServiceCategorySummary.monthTotals}
-            grandTotal={generalServiceCategorySummary.grandTotal}
-            compact
-            onCellClick={handleSingleDimensionCellClick}
-          />
-          <HierarchicalMonthPivotTable
-            title="General Service by Airlines Report"
-            primaryHeader="Airlines"
-            secondaryHeader="General Category"
-            monthColumns={currentYearMonthColumns}
-            rows={generalServiceAirlineSummary.rows}
-            monthTotals={generalServiceAirlineSummary.monthTotals}
-            grandTotal={generalServiceAirlineSummary.grandTotal}
-            compact
-            onCellClick={handleHierarchicalCellClick}
+            onCellClick={(monthKey, primaryValue, secondaryValue) =>
+              handleHierarchicalCellClick('summary-airlines', monthKey, primaryValue, secondaryValue)
+            }
           />
         </div>
       </SummarySectionCard>
@@ -823,7 +819,9 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             monthTotals={caseClassificationSummary.monthTotals}
             grandTotal={caseClassificationSummary.grandTotal}
             compact
-            onCellClick={handleHierarchicalCellClick}
+            onCellClick={(monthKey, primaryValue, secondaryValue) =>
+              handleHierarchicalCellClick('case-classification', monthKey, primaryValue, secondaryValue)
+            }
           />
           <HierarchicalMonthPivotTable
             title="Report Identification of Root"
@@ -834,7 +832,108 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             monthTotals={rootCauseSummary.monthTotals}
             grandTotal={rootCauseSummary.grandTotal}
             compact
-            onCellClick={handleHierarchicalCellClick}
+            onCellClick={(monthKey, primaryValue, secondaryValue) =>
+              handleHierarchicalCellClick('root-cause', monthKey, primaryValue, secondaryValue)
+            }
+          />
+        </div>
+      </SummarySectionCard>
+
+      <SummarySectionCard
+        title="Summary Report Landside Area Category"
+        subtitle=""
+      >
+        <div className="space-y-5">
+          <SingleDimensionMonthPivotTable
+            title="Report Landside Category Area"
+            primaryHeader="Terminal Area Category"
+            monthColumns={currentYearMonthColumns}
+            rows={landsideCategorySummary.rows}
+            monthTotals={landsideCategorySummary.monthTotals}
+            grandTotal={landsideCategorySummary.grandTotal}
+            compact
+            onCellClick={(monthKey, primaryValue) =>
+              handleSingleDimensionCellClick('landside-category', monthKey, primaryValue)
+            }
+          />
+          <HierarchicalMonthPivotTable
+            title="Landside Area by Airlines Report"
+            primaryHeader="Airlines"
+            secondaryHeader="Terminal Area Category"
+            monthColumns={currentYearMonthColumns}
+            rows={landsideAirlineSummary.rows}
+            monthTotals={landsideAirlineSummary.monthTotals}
+            grandTotal={landsideAirlineSummary.grandTotal}
+            compact
+            onCellClick={(monthKey, primaryValue, secondaryValue) =>
+              handleHierarchicalCellClick('landside-airlines', monthKey, primaryValue, secondaryValue)
+            }
+          />
+        </div>
+      </SummarySectionCard>
+
+      <SummarySectionCard
+        title="Summary Report Airside Area Category"
+        subtitle=""
+      >
+        <div className="space-y-5">
+          <SingleDimensionMonthPivotTable
+            title="Report Airside Category Area"
+            primaryHeader="Apron Area Category"
+            monthColumns={currentYearMonthColumns}
+            rows={airsideCategorySummary.rows}
+            monthTotals={airsideCategorySummary.monthTotals}
+            grandTotal={airsideCategorySummary.grandTotal}
+            compact
+            onCellClick={(monthKey, primaryValue) =>
+              handleSingleDimensionCellClick('airside-category', monthKey, primaryValue)
+            }
+          />
+          <HierarchicalMonthPivotTable
+            title="Airside Area by Airlines Report"
+            primaryHeader="Airlines"
+            secondaryHeader="Apron Area Category"
+            monthColumns={currentYearMonthColumns}
+            rows={airsideAirlineSummary.rows}
+            monthTotals={airsideAirlineSummary.monthTotals}
+            grandTotal={airsideAirlineSummary.grandTotal}
+            compact
+            onCellClick={(monthKey, primaryValue, secondaryValue) =>
+              handleHierarchicalCellClick('airside-airlines', monthKey, primaryValue, secondaryValue)
+            }
+          />
+        </div>
+      </SummarySectionCard>
+
+      <SummarySectionCard
+        title="Summary Report General Service Category"
+        subtitle=""
+      >
+        <div className="space-y-5">
+          <SingleDimensionMonthPivotTable
+            title="Report General Service"
+            primaryHeader="General Category"
+            monthColumns={currentYearMonthColumns}
+            rows={generalServiceCategorySummary.rows}
+            monthTotals={generalServiceCategorySummary.monthTotals}
+            grandTotal={generalServiceCategorySummary.grandTotal}
+            compact
+            onCellClick={(monthKey, primaryValue) =>
+              handleSingleDimensionCellClick('general-category', monthKey, primaryValue)
+            }
+          />
+          <HierarchicalMonthPivotTable
+            title="General Service by Airlines Report"
+            primaryHeader="Airlines"
+            secondaryHeader="General Category"
+            monthColumns={currentYearMonthColumns}
+            rows={generalServiceAirlineSummary.rows}
+            monthTotals={generalServiceAirlineSummary.monthTotals}
+            grandTotal={generalServiceAirlineSummary.grandTotal}
+            compact
+            onCellClick={(monthKey, primaryValue, secondaryValue) =>
+              handleHierarchicalCellClick('general-airlines', monthKey, primaryValue, secondaryValue)
+            }
           />
         </div>
       </SummarySectionCard>
@@ -1084,16 +1183,22 @@ function SingleDimensionMonthPivotTable({
   compact?: boolean;
   onCellClick?: (monthKey: string, primaryValue: string) => void;
 }) {
-  const PAGE_SIZE = 10;
-  const [page, setPage] = useState(0);
   const maxValue = Math.max(1, ...rows.flatMap((row) => monthColumns.map((month) => row.values[month.key] || 0)));
-  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages - 1);
-  const pagedRows = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
-  const startIndex = rows.length === 0 ? 0 : safePage * PAGE_SIZE + 1;
-  const endIndex = Math.min(rows.length, safePage * PAGE_SIZE + pagedRows.length);
   const cellPadding = compact ? 'px-1.5 py-1' : 'px-2 py-1.5';
   const tableText = compact ? 'text-[9px] sm:text-[10px]' : 'text-[10px] sm:text-[11px]';
+
+  function getPrimaryRowSpan(rowIndex: number) {
+    const primary = rows[rowIndex]?.primary;
+    if (!primary) return 1;
+
+    let span = 1;
+    for (let nextIndex = rowIndex + 1; nextIndex < rows.length; nextIndex += 1) {
+      if (rows[nextIndex].primary !== primary) break;
+      span += 1;
+    }
+
+    return span;
+  }
 
   return (
     <TableShell title={title}>
@@ -1120,11 +1225,16 @@ function SingleDimensionMonthPivotTable({
             </tr>
           </thead>
           <tbody>
-            {pagedRows.map((row) => (
+            {rows.map((row, index) => {
+              const showPrimary = index === 0 || rows[index - 1].primary !== row.primary;
+              const primaryRowSpan = showPrimary ? getPrimaryRowSpan(index) : 0;
+              return (
               <tr key={row.id} className="hover:bg-[var(--surface-2)]/50">
-                <td className={`border-b ${BORDER} ${cellPadding} align-top font-semibold text-[var(--text-primary)] ${compact ? 'max-w-[220px]' : ''}`}>
-                  {row.primary}
-                </td>
+                {showPrimary ? (
+                  <td rowSpan={primaryRowSpan} className={`border-b ${BORDER} ${cellPadding} align-top font-semibold text-[var(--text-primary)] ${compact ? 'max-w-[220px]' : ''}`}>
+                    {row.primary}
+                  </td>
+                ) : null}
                 {monthColumns.map((month) => {
                   const value = row.values[month.key] || 0;
                   const isClickable = onCellClick && value > 0;
@@ -1142,7 +1252,7 @@ function SingleDimensionMonthPivotTable({
                 })}
                 <td className={`border-b ${BORDER} ${cellPadding} text-right font-black text-[var(--text-primary)] whitespace-nowrap`}>{row.total}</td>
               </tr>
-            ))}
+            );})}
           </tbody>
           <tfoot>
             <tr className="bg-white">
@@ -1159,30 +1269,6 @@ function SingleDimensionMonthPivotTable({
           </tfoot>
         </table>
       </div>
-      {rows.length > PAGE_SIZE && (
-        <div className={`flex items-center justify-between border-t ${BORDER} bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]`}>
-          <span>{startIndex}-{endIndex} of {rows.length}</span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setPage((current) => Math.max(0, current - 1))}
-              disabled={safePage === 0}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
-            >
-              <ChevronLeft size={12} />
-            </button>
-            <span className="min-w-[4rem] text-center">{safePage + 1}/{totalPages}</span>
-            <button
-              type="button"
-              onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
-              disabled={safePage >= totalPages - 1}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
-            >
-              <ChevronRight size={12} />
-            </button>
-          </div>
-        </div>
-      )}
     </TableShell>
   );
 }
@@ -1210,7 +1296,6 @@ function CategoryMonthPivotTable({
   rows,
   columnTotals,
   grandTotal,
-  monthColumns,
   onCellClick,
 }: {
   title: string;
@@ -1218,17 +1303,22 @@ function CategoryMonthPivotTable({
   rows: Array<{ id: string; label: string; values: Record<string, number>; total: number }>;
   columnTotals: Record<string, number>;
   grandTotal: number;
-  monthColumns: MonthColumn[];
   onCellClick?: (monthKey: string, category: string) => void;
 }) {
-  const PAGE_SIZE = 10;
-  const [page, setPage] = useState(0);
   const maxValue = Math.max(1, ...rows.flatMap((row) => categories.map((category) => row.values[category] || 0)));
-  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages - 1);
-  const pagedRows = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
-  const startIndex = rows.length === 0 ? 0 : safePage * PAGE_SIZE + 1;
-  const endIndex = Math.min(rows.length, safePage * PAGE_SIZE + pagedRows.length);
+
+  function getLabelRowSpan(rowIndex: number) {
+    const label = rows[rowIndex]?.label;
+    if (!label) return 1;
+
+    let span = 1;
+    for (let nextIndex = rowIndex + 1; nextIndex < rows.length; nextIndex += 1) {
+      if (rows[nextIndex].label !== label) break;
+      span += 1;
+    }
+
+    return span;
+  }
 
   return (
     <TableShell title={title}>
@@ -1255,9 +1345,14 @@ function CategoryMonthPivotTable({
             </tr>
           </thead>
           <tbody>
-            {pagedRows.map((row) => (
+            {rows.map((row, index) => {
+              const showLabel = index === 0 || rows[index - 1].label !== row.label;
+              const labelRowSpan = showLabel ? getLabelRowSpan(index) : 0;
+              return (
               <tr key={row.id} className="hover:bg-[var(--surface-2)]/50">
-                <td className={`border-b ${BORDER} px-2 py-1.5 font-semibold text-[var(--text-primary)] whitespace-nowrap`}>{row.label}</td>
+                {showLabel ? (
+                  <td rowSpan={labelRowSpan} className={`border-b ${BORDER} px-2 py-1.5 font-semibold text-[var(--text-primary)] whitespace-nowrap`}>{row.label}</td>
+                ) : null}
                 {categories.map((category) => {
                   const value = row.values[category] || 0;
                   const isClickable = onCellClick && value > 0;
@@ -1275,7 +1370,7 @@ function CategoryMonthPivotTable({
                 })}
                 <td className={`border-b ${BORDER} px-2 py-1.5 text-right font-black text-[var(--text-primary)]`}>{row.total}</td>
               </tr>
-            ))}
+            );})}
           </tbody>
           <tfoot>
             <tr className="bg-white">
@@ -1290,30 +1385,6 @@ function CategoryMonthPivotTable({
           </tfoot>
         </table>
       </div>
-      {rows.length > PAGE_SIZE && (
-        <div className={`flex items-center justify-between border-t ${BORDER} bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]`}>
-          <span>{startIndex}-{endIndex} of {rows.length}</span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setPage((current) => Math.max(0, current - 1))}
-              disabled={safePage === 0}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
-            >
-              <ChevronLeft size={12} />
-            </button>
-            <span className="min-w-[4rem] text-center">{safePage + 1}/{totalPages}</span>
-            <button
-              type="button"
-              onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
-              disabled={safePage >= totalPages - 1}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
-            >
-              <ChevronRight size={12} />
-            </button>
-          </div>
-        </div>
-      )}
     </TableShell>
   );
 }
@@ -1339,24 +1410,16 @@ function HierarchicalMonthPivotTable({
   compact?: boolean;
   onCellClick?: (monthKey: string, primaryValue: string, secondaryValue: string) => void;
 }) {
-  const PAGE_SIZE = 10;
-  const [page, setPage] = useState(0);
   const maxValue = Math.max(1, ...rows.flatMap((row) => monthColumns.map((month) => row.values[month.key] || 0)));
-  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages - 1);
-  const pagedRows = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
-  const startIndex = rows.length === 0 ? 0 : safePage * PAGE_SIZE + 1;
-  const endIndex = Math.min(rows.length, safePage * PAGE_SIZE + pagedRows.length);
   const cellPadding = compact ? 'px-1.5 py-1' : 'px-2 py-1.5';
   const tableText = compact ? 'text-[9px] sm:text-[10px]' : 'text-[10px] sm:text-[11px]';
 
   function getPrimaryRowSpan(rowIndex: number) {
-    const globalIndex = safePage * PAGE_SIZE + rowIndex;
-    const primary = rows[globalIndex]?.primary;
+    const primary = rows[rowIndex]?.primary;
     if (!primary) return 1;
 
     let span = 1;
-    for (let nextIndex = globalIndex + 1; nextIndex < rows.length; nextIndex += 1) {
+    for (let nextIndex = rowIndex + 1; nextIndex < rows.length; nextIndex += 1) {
       if (rows[nextIndex].primary !== primary) break;
       span += 1;
     }
@@ -1393,8 +1456,8 @@ function HierarchicalMonthPivotTable({
             </tr>
           </thead>
           <tbody>
-            {pagedRows.map((row, index) => {
-              const showPrimary = index === 0 || pagedRows[index - 1].primary !== row.primary;
+            {rows.map((row, index) => {
+              const showPrimary = index === 0 || rows[index - 1].primary !== row.primary;
               const primaryRowSpan = showPrimary ? getPrimaryRowSpan(index) : 0;
               return (
                 <tr key={row.id} className="hover:bg-[var(--surface-2)]/50">
@@ -1441,30 +1504,6 @@ function HierarchicalMonthPivotTable({
           </tfoot>
         </table>
       </div>
-      {rows.length > PAGE_SIZE && (
-        <div className={`flex items-center justify-between border-t ${BORDER} bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]`}>
-          <span>{startIndex}-{endIndex} of {rows.length}</span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setPage((current) => Math.max(0, current - 1))}
-              disabled={safePage === 0}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
-            >
-              <ChevronLeft size={12} />
-            </button>
-            <span className="min-w-[4rem] text-center">{safePage + 1}/{totalPages}</span>
-            <button
-              type="button"
-              onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
-              disabled={safePage >= totalPages - 1}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
-            >
-              <ChevronRight size={12} />
-            </button>
-          </div>
-        </div>
-      )}
     </TableShell>
   );
 }

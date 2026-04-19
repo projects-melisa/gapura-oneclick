@@ -1,22 +1,26 @@
 'use client';
 
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, MapPin, Plane, AlertTriangle, Link as LinkIcon, Activity, List, Shield, Info, ClipboardList, Tag, FileText } from 'lucide-react';
-import { useEffect } from 'react';
+import { X, MapPin, Plane, AlertTriangle, Link as LinkIcon, ClipboardList, Tag, FileText, Route, Building2, ChevronDown, ChevronUp, CalendarDays } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { Report } from '@/types';
 
 interface DrilldownDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   title: string;
-  data: any[];
+  data: DrawerRecord[];
 }
+
+type DrawerRecord = Report & Record<string, unknown>;
 
 /**
  * Mobile-First Drilldown Drawer Component
  * Renders an Avant-Garde list of specific report details with zero visual clutter.
  */
 export function DrilldownDrawer({ isOpen, onClose, title, data }: DrilldownDrawerProps) {
+  const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
+
   // Focus trapping and escape to close
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
@@ -33,6 +37,146 @@ export function DrilldownDrawer({ isOpen, onClose, title, data }: DrilldownDrawe
       window.removeEventListener('keydown', handleEscape);
     };
   }, [isOpen, onClose]);
+
+  const getText = (record: DrawerRecord, keys: string[], fallback = '-'): string => {
+    for (const key of keys) {
+      const value = record?.[key];
+      if (value === null || value === undefined) continue;
+      if (typeof value === 'object') continue;
+      const normalized = String(value).trim();
+      if (normalized) return normalized;
+    }
+    return fallback;
+  };
+
+  const getStation = (record: DrawerRecord): string => {
+    const nestedStation = record?.stations;
+    if (nestedStation && typeof nestedStation === 'object' && 'code' in nestedStation) {
+      const code = String((nestedStation as { code?: unknown }).code || '').trim();
+      if (code) return code.toUpperCase();
+    }
+
+    return getText(
+      record,
+      ['station_code', 'Branch', 'Bandara', 'branch', 'reporting_branch', 'kode_cabang'],
+      'N/A'
+    ).toUpperCase();
+  };
+
+  const formatDate = (rawDate: string): string => {
+    if (!rawDate || rawDate === '-') return '-';
+    const parsed = new Date(rawDate);
+    if (Number.isNaN(parsed.getTime())) return rawDate;
+    return parsed.toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  };
+
+  const getUrlList = (record: DrawerRecord, keys: string[]): string[] => {
+    for (const key of keys) {
+      const value = record?.[key];
+      if (Array.isArray(value)) {
+        const urls = value.map(v => String(v).trim()).filter(v => v.startsWith('http'));
+        if (urls.length > 0) return urls;
+      }
+      if (typeof value === 'string') {
+        const urls = value
+          .split(/\s*[;|\n,]\s*/)
+          .map(v => v.trim())
+          .filter(v => v.startsWith('http'));
+        if (urls.length > 0) return urls;
+      }
+    }
+    return [];
+  };
+
+  const toggleRow = (rowKey: string) => {
+    setExpandedRows(prev => ({ ...prev, [rowKey]: !prev[rowKey] }));
+  };
+
+  const getStatusTone = (value: string) => {
+    const normalized = value.toLowerCase();
+    if (normalized.includes('closed') || normalized.includes('done') || normalized.includes('resolved')) {
+      return 'bg-emerald-50 text-emerald-700 border-emerald-100';
+    }
+    if (normalized.includes('open') || normalized.includes('pending') || normalized.includes('progress')) {
+      return 'bg-amber-50 text-amber-700 border-amber-100';
+    }
+    return 'bg-slate-50 text-slate-700 border-slate-200';
+  };
+
+  const getAreaChipTone = (label: string) => {
+    const normalized = label.toLowerCase();
+    if (normalized === 'terminal') {
+      return {
+        wrap: 'bg-sky-50 border-sky-200',
+        label: 'text-sky-700',
+        value: 'text-sky-900',
+      };
+    }
+    if (normalized === 'apron') {
+      return {
+        wrap: 'bg-violet-50 border-violet-200',
+        label: 'text-violet-700',
+        value: 'text-violet-900',
+      };
+    }
+    if (normalized === 'general') {
+      return {
+        wrap: 'bg-emerald-50 border-emerald-200',
+        label: 'text-emerald-700',
+        value: 'text-emerald-900',
+      };
+    }
+    return {
+      wrap: 'bg-slate-50 border-slate-200',
+      label: 'text-slate-600',
+      value: 'text-slate-800',
+    };
+  };
+
+  const getCategoryChipTone = (value: string) => {
+    const normalized = value.toLowerCase();
+    if (normalized.includes('complaint') || normalized.includes('complain')) {
+      return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+    }
+    if (normalized.includes('accident') || normalized.includes('incident')) {
+      return 'bg-rose-50 text-rose-700 border-rose-200';
+    }
+    if (normalized.includes('delay')) {
+      return 'bg-amber-50 text-amber-700 border-amber-200';
+    }
+    if (normalized.includes('damage') || normalized.includes('baggage')) {
+      return 'bg-sky-50 text-sky-700 border-sky-200';
+    }
+    return 'bg-violet-50 text-violet-700 border-violet-200';
+  };
+
+  const FactCard = ({
+    icon: Icon,
+    label,
+    value,
+    className = '',
+  }: {
+    icon: React.ComponentType<{ size?: number; className?: string }>;
+    label: string;
+    value: string;
+    className?: string;
+  }) => (
+    <div className={`rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-[0_1px_0_rgba(15,23,42,0.02)] ${className}`}>
+      <div className="flex items-start gap-2.5">
+        <div className="mt-0.5 inline-flex h-7 w-7 items-center justify-center rounded-lg bg-slate-50 text-slate-500">
+          <Icon size={13} strokeWidth={2.4} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="text-[0.62rem] font-black uppercase tracking-[0.18em] text-slate-400">{label}</div>
+          <div className="mt-1 text-sm font-semibold leading-snug text-slate-800 break-words">{value}</div>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <AnimatePresence>
@@ -78,131 +222,287 @@ export function DrilldownDrawer({ isOpen, onClose, title, data }: DrilldownDrawe
             {/* Scrollable Content */}
             <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar bg-slate-50/50">
               {data.map((record, idx) => {
-                const isJoumpa = !!record.reportType && !!record.serviceType && !record.case_classification;
-                
-                // Exhaustive mapping logic based on user request
-                const station = String(record.stations?.code || record.Branch || record.Bandara || record.branch || record.reporting_branch || record.kode_cabang || 'N/A');
-                const airline = String(record.Airlines || record.airlines || record.airline || record.maskapai_lookup || 'Unknown Airline');
-                const classification = String(record.reportType || record.case_classification || record.accident_incident || record['Case Classification'] || 'N/A');
-                const category = String(record.category || record.main_category || record.case_category || record.irregularity_complain_category || record['Category'] || 'N/A');
-                const rootTxt = String(record.report || record.identification_of_root || record.root_caused || record.root_cause || record.breakdown_caused || record.issue_caused || record['Root Cause'] || '-');
-                // Evidence links - can be multiple separated by pipes, newlines, or commas
-                const rawEvidence = record.evidence || record.evidence_url || record['Link Evidence'];
-                const evidenceUrls: string[] = Array.isArray(record.evidence_urls) 
-                  ? record.evidence_urls 
-                  : (typeof rawEvidence === 'string' 
-                      ? rawEvidence.split(/\s*[|\n,]\s*/).map(s => s.trim()).filter(url => url.startsWith('http')) 
-                      : []);
-                const hasEvidence = evidenceUrls.length > 0;
+                const rowKey = String(record?.id || record?.original_id || idx);
+                const isExpanded = !!expandedRows[rowKey];
 
-                // Supporting Evidence - can be multiple separated by semicolons, pipes, newlines, or commas
-                const rawSupportingEvidence = record['Supporting Evidence'] || record.supporting_evidence || record.supportingEvidence;
-                const supportingUrls: string[] = Array.isArray(record.supporting_urls) 
-                  ? record.supporting_urls 
-                  : (typeof rawSupportingEvidence === 'string' 
-                      ? rawSupportingEvidence.split(/\s*[;|\n,]\s*/).map(s => s.trim()).filter(url => url.startsWith('http')) 
-                      : []);
+                const station = getStation(record);
+                const airline = getText(record, ['Airlines', 'airlines', 'airline', 'maskapai_lookup'], 'Unknown Airline');
+                const classification = getText(record, ['case_classification', 'Case Classification', 'Case_Classification'], 'N/A');
+                const category = getText(record, ['category', 'main_category', 'case_category', 'irregularity_complain_category', 'Category'], 'N/A');
+                const identificationOfRoot = getText(record, [
+                  'identification_of_root',
+                  'Identification of Root',
+                  'Identification_of_Root',
+                ], '-');
+                const rootCaused = getText(record, [
+                  'root_caused',
+                  'root_cause',
+                  'Root Cause',
+                  'Root Caused',
+                  'Root_Caused',
+                  'breakdown_caused',
+                  'issue_caused'
+                ], '-');
+                const reportText = getText(record, ['report', 'description', 'Report', 'title'], '-');
+
+                const terminalAreaCategory = getText(record, ['terminal_area_category', 'Terminal Area Category', 'Terminal_Area_Category']);
+                const apronAreaCategory = getText(record, ['apron_area_category', 'Apron Area Category', 'Apron_Area_Category']);
+                const generalAreaCategory = getText(record, ['general_category', 'General Category', 'General_Category']);
+                const areaCategoryItems = [
+                  { label: 'Terminal', value: terminalAreaCategory },
+                  { label: 'Apron', value: apronAreaCategory },
+                  { label: 'General', value: generalAreaCategory },
+                ].filter(item => item.value !== '-');
+
+                const flightNumber = getText(record, ['flight_number', 'Flight Number', 'Flight_Number', 'No Penerbangan']);
+                const route = getText(record, ['route', 'Route']);
+                const eventDate = getText(record, ['date_of_event', 'Date of Event', 'Date_of_Event', 'created_at']);
+                const eventDateLabel = formatDate(eventDate);
+                const hub = getText(record, ['hub', 'HUB', 'kode_hub']);
+                const status = getText(record, ['status', 'Status']);
+                const delayCode = getText(record, ['delay_code', 'Delay Code', 'Delay_Code']);
+                const actionTaken = getText(record, ['action_taken', 'Action Taken', 'Action_Taken'], '-');
+                const preventiveAction = getText(record, ['preventive_action', 'Preventive Action', 'Preventive_Action'], '-');
+                const finalRemarks = getText(record, [
+                  'final_remarks',
+                  'Final Remarks',
+                  'Final_Remarks',
+                  'kps_remarks',
+                  'Gapura_KPS_Remarks',
+                  'Gapura KPS Remarks',
+                  'KPS Remarks'
+                ]);
+
+                const evidenceUrls = getUrlList(record, ['evidence_urls', 'evidence', 'evidence_url', 'Link Evidence', 'Upload Irregularity Photo']);
+                const supportingUrls = getUrlList(record, ['supporting_urls', 'Supporting Evidence', 'supporting_evidence', 'supportingEvidence']);
                 const hasSupporting = supportingUrls.length > 0;
 
                 return (
                   <div 
-                    key={idx}
-                    className="p-5 rounded-[28px] bg-white border border-slate-100 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.06)] transition-all duration-300 group overflow-hidden relative"
+                    key={rowKey}
+                    className="p-5 rounded-[28px] bg-white border border-slate-200/70 shadow-[0_8px_24px_rgba(15,23,42,0.05)] hover:shadow-[0_12px_28px_rgba(15,23,42,0.08)] transition-all duration-300 group overflow-hidden relative"
                   >
-                    {/* Header: Station & Airline */}
-                    <div className="flex items-start justify-between mb-5 relative z-10">
-                      <div className="flex items-center gap-3">
-                        <div className="flex flex-col">
-                          <div className="flex items-center gap-1.5 text-[0.68rem] font-bold uppercase tracking-[0.15em] text-slate-400 mb-0.5">
-                            <MapPin size={10} strokeWidth={3} />
-                            Station
+                    {/* Header: Station, Airline & Flight */}
+                    <div className="mb-5 relative z-10">
+                      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 text-[0.68rem] font-bold uppercase tracking-[0.15em] text-slate-400 mb-0.5">
+                                <CalendarDays size={10} strokeWidth={3} />
+                                Date
+                              </div>
+                              <div className="font-black text-slate-900 text-base leading-none tracking-tight whitespace-nowrap">{eventDateLabel}</div>
+                            </div>
+
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 text-[0.68rem] font-bold uppercase tracking-[0.15em] text-slate-400 mb-0.5">
+                                <MapPin size={10} strokeWidth={3} />
+                                Station
+                              </div>
+                              <div className="font-black text-slate-900 text-lg leading-none tracking-tight whitespace-nowrap">{station}</div>
+                            </div>
+
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 text-[0.68rem] font-bold uppercase tracking-[0.15em] text-slate-400 mb-0.5">
+                                <Plane size={10} strokeWidth={3} />
+                                Airlines
+                              </div>
+                              <div className="font-black text-slate-900 text-base leading-tight tracking-tight break-words">{airline}</div>
+                            </div>
+
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 text-[0.68rem] font-bold uppercase tracking-[0.15em] text-slate-400 mb-0.5">
+                                <Building2 size={10} strokeWidth={3} />
+                                Hub
+                              </div>
+                              <div className="font-black text-slate-900 text-base leading-none tracking-tight whitespace-nowrap">{hub}</div>
+                            </div>
+
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 text-[0.68rem] font-bold uppercase tracking-[0.15em] text-slate-400 mb-0.5">
+                                <Route size={10} strokeWidth={3} />
+                                Route
+                              </div>
+                              <div className="font-black text-slate-900 text-base leading-tight tracking-tight break-words">{route}</div>
+                            </div>
+
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 text-[0.68rem] font-bold uppercase tracking-[0.15em] text-slate-400 mb-0.5">
+                                <Plane size={10} strokeWidth={3} />
+                                Flight
+                              </div>
+                              <div className="font-black text-slate-900 text-base leading-none tracking-tight whitespace-nowrap">{flightNumber}</div>
+                            </div>
                           </div>
-                          <div className="font-black text-slate-900 text-lg leading-none tracking-tight">{station.toUpperCase()}</div>
                         </div>
-                        <div className="h-8 w-px bg-slate-100 mx-1" />
-                        <div className="flex flex-col">
-                          <div className="flex items-center gap-1.5 text-[0.68rem] font-bold uppercase tracking-[0.15em] text-slate-400 mb-0.5">
-                            <Plane size={10} strokeWidth={3} />
-                            Airlines
-                          </div>
-                          <div className="font-black text-slate-900 text-base leading-none tracking-tight truncate max-w-[150px]">{airline}</div>
+
+                        <div className="ml-auto flex flex-wrap items-center gap-2 justify-start shrink-0 sm:justify-end">
+                          {evidenceUrls.map((url, uIdx) => (
+                            <a 
+                              key={uIdx}
+                              href={url} 
+                              target="_blank" 
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#6b8e3d]/20 bg-[#6b8e3d]/10 text-[#6b8e3d] hover:bg-[#6b8e3d] hover:text-white transition-all duration-300 shadow-sm group/btn"
+                              title={`View Evidence ${uIdx + 1}`}
+                            >
+                              <LinkIcon size={14} strokeWidth={3} className="group-hover/btn:scale-110 transition-transform" />
+                              <span className="text-[0.65rem] font-black uppercase tracking-wider">
+                                {evidenceUrls.length > 1 ? `Evidence ${uIdx + 1}` : 'Evidence'}
+                              </span>
+                            </a>
+                          ))}
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 max-w-[200px] justify-end">
-                        {evidenceUrls.map((url, uIdx) => (
-                          <a 
-                            key={uIdx}
-                            href={url} 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#6b8e3d]/10 text-[#6b8e3d] hover:bg-[#6b8e3d] hover:text-white transition-all duration-300 shadow-sm group/btn"
-                            title={`View Evidence ${uIdx + 1}`}
-                          >
-                            <LinkIcon size={14} strokeWidth={3} className="group-hover/btn:scale-110 transition-transform" />
-                            <span className="text-[0.65rem] font-black uppercase tracking-wider">
-                              {evidenceUrls.length > 1 ? `Evidence ${uIdx + 1}` : 'Evidence'}
-                            </span>
-                          </a>
-                        ))}
+                      <div className="mt-4 flex w-full max-w-[760px] flex-col gap-2.5">
+                          <div className="grid w-full grid-cols-2 gap-2.5">
+                            <div className={`inline-flex min-w-0 items-center justify-center rounded-full border px-4 py-3 text-center text-[0.9rem] font-black tracking-tight shadow-[0_1px_0_rgba(15,23,42,0.03)] ${getCategoryChipTone(category)}`}>
+                              {category}
+                            </div>
+
+                            <div className={`inline-flex min-w-0 items-center justify-center rounded-full border px-4 py-3 text-center text-[0.9rem] font-black uppercase tracking-wide ${getStatusTone(status)}`}>
+                              {status}
+                            </div>
+                          </div>
+
+                          {areaCategoryItems.length > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                              {areaCategoryItems.map((item) => {
+                                const tone = getAreaChipTone(item.label);
+                                return (
+                                  <div
+                                    key={item.label}
+                                    className={`inline-flex w-full min-w-0 items-center gap-2 rounded-full border px-5 py-3 shadow-[0_1px_0_rgba(15,23,42,0.03)] ${tone.wrap}`}
+                                  >
+                                    <span className={`shrink-0 text-[0.85rem] font-black uppercase tracking-[0.16em] ${tone.label}`}>{item.label}</span>
+                                    <span className={`min-w-0 text-[0.9rem] font-bold leading-tight ${tone.value}`}>{item.value}</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                       </div>
                     </div>
 
                     {/* Content Grid */}
                     <div className="grid grid-cols-1 gap-4 relative z-10">
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="p-3 rounded-2xl bg-slate-50/80 border border-slate-100/50">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="p-3 rounded-xl bg-slate-50/70 border border-slate-200 h-full">
                           <div className="flex items-center gap-1.5 text-[0.62rem] font-black uppercase tracking-[0.2em] text-slate-400 mb-1.5">
                             <ClipboardList size={10} strokeWidth={3} />
-                            Classification
+                            Case Classification
                           </div>
                           <div className="text-xs font-bold text-slate-700 line-clamp-2">{classification}</div>
                         </div>
-                        <div className="p-3 rounded-2xl bg-slate-50/80 border border-slate-100/50">
+
+                        <div className="p-3 rounded-xl bg-slate-50/70 border border-slate-200 h-full">
                           <div className="flex items-center gap-1.5 text-[0.62rem] font-black uppercase tracking-[0.2em] text-slate-400 mb-1.5">
-                            <Tag size={10} strokeWidth={3} />
-                            Category
+                            <AlertTriangle size={10} strokeWidth={3} />
+                            Identification of Root
                           </div>
-                          <div className="text-xs font-bold text-slate-700 line-clamp-2">{category}</div>
+                          <div className="text-xs font-bold text-slate-700 leading-relaxed">
+                            {identificationOfRoot}
+                          </div>
                         </div>
                       </div>
 
-                      <div className="p-4 rounded-2xl bg-orange-50/30 border border-orange-100/50">
-                        <div className="flex items-center gap-1.5 text-[0.62rem] font-black uppercase tracking-[0.2em] text-orange-400/80 mb-2">
-                          <AlertTriangle size={10} strokeWidth={3} />
-                          Root Cause / Detail
-                        </div>
-                        <div className="text-xs font-medium text-slate-700 leading-relaxed italic">
-                          "{rootTxt}"
-                        </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <button
+                          type="button"
+                          onClick={() => toggleRow(rowKey)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition-colors text-[0.7rem] font-bold uppercase tracking-wider"
+                        >
+                          {isExpanded ? <ChevronUp size={13} strokeWidth={2.5} /> : <ChevronDown size={13} strokeWidth={2.5} />}
+                          {isExpanded ? 'Hide details' : 'See details'}
+                        </button>
+                        <span className="text-[0.65rem] font-semibold text-slate-400">Detail</span>
                       </div>
 
-                      {/* Supporting Evidence */}
-                      {hasSupporting && (
-                        <div className="p-4 rounded-2xl bg-violet-50/30 border border-violet-100/50">
-                          <div className="flex items-center gap-1.5 text-[0.62rem] font-black uppercase tracking-[0.2em] text-violet-400/80 mb-2">
-                            <FileText size={10} strokeWidth={3} />
-                            Supporting Evidence
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            {supportingUrls.map((url, sIdx) => (
-                              <a 
-                                key={sIdx}
-                                href={url} 
-                                target="_blank" 
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-50 text-violet-600 hover:bg-violet-100 transition-all duration-200 shadow-sm"
-                                title={`View Supporting Evidence ${sIdx + 1}`}
-                              >
-                                <LinkIcon size={12} strokeWidth={2.5} />
-                                <span className="text-[0.65rem] font-bold">
-                                  {supportingUrls.length > 1 ? `Doc ${sIdx + 1}` : 'Document'}
-                                </span>
-                              </a>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                      <AnimatePresence initial={false}>
+                        {isExpanded && (
+                          <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.22 }}
+                            className="overflow-hidden"
+                          >
+                            <div className="mt-3 p-4 rounded-xl bg-white border border-slate-200/80 space-y-3">
+                              <div>
+                                <div className="text-[0.62rem] font-black uppercase tracking-[0.2em] text-slate-400 mb-2">Operational Context</div>
+                                <div className="grid grid-cols-1 gap-3">
+                                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3.5 shadow-[0_1px_0_rgba(15,23,42,0.02)]">
+                                    <div className="flex items-start gap-2.5">
+                                      <div className="mt-0.5 inline-flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                                        <Tag size={13} strokeWidth={2.4} />
+                                      </div>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="text-[0.62rem] font-black uppercase tracking-[0.18em] text-emerald-600">Delay Code</div>
+                                        <div className="mt-1 text-sm font-semibold leading-snug text-emerald-900 break-words">{delayCode}</div>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
+                                <div className="text-[0.62rem] font-black uppercase tracking-[0.2em] text-emerald-600 mb-1.5">Final Remarks</div>
+                                <div className="text-sm leading-relaxed text-emerald-950">{finalRemarks}</div>
+                              </div>
+
+                              <div className="h-px w-full bg-slate-200/80" aria-hidden="true" />
+
+                              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                                <div className="text-[0.62rem] font-black uppercase tracking-[0.2em] text-slate-400 mb-1.5">Report</div>
+                                <div className="text-sm leading-relaxed text-slate-700">{reportText}</div>
+                              </div>
+
+                              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                                <div className="text-[0.62rem] font-black uppercase tracking-[0.2em] text-slate-400 mb-1.5">Root Caused</div>
+                                <div className="text-sm leading-relaxed text-slate-700">{rootCaused}</div>
+                              </div>
+
+                              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                                <div className="text-[0.62rem] font-black uppercase tracking-[0.2em] text-slate-400 mb-1.5">Action Taken</div>
+                                <div className="text-sm leading-relaxed text-slate-700">{actionTaken}</div>
+                              </div>
+
+                              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                                <div className="text-[0.62rem] font-black uppercase tracking-[0.2em] text-slate-400 mb-1.5">Preventive Action</div>
+                                <div className="text-sm leading-relaxed text-slate-700">{preventiveAction}</div>
+                              </div>
+
+                              {hasSupporting && (
+                                <div className="p-3 rounded-xl bg-violet-50/40 border border-violet-100/50">
+                                  <div className="flex items-center gap-1.5 text-[0.62rem] font-black uppercase tracking-[0.2em] text-violet-500 mb-2">
+                                    <FileText size={10} strokeWidth={3} />
+                                    Supporting Evidence
+                                  </div>
+                                  <div className="flex flex-wrap gap-2">
+                                    {supportingUrls.map((url, sIdx) => (
+                                      <a
+                                        key={sIdx}
+                                        href={url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-50 text-violet-600 hover:bg-violet-100 transition-all duration-200 shadow-sm"
+                                      >
+                                        <LinkIcon size={12} strokeWidth={2.5} />
+                                        <span className="text-[0.65rem] font-bold">
+                                          {supportingUrls.length > 1 ? `Doc ${sIdx + 1}` : 'Document'}
+                                        </span>
+                                      </a>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+
                     </div>
 
                     {/* Background Decorative Element */}

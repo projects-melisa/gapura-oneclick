@@ -838,7 +838,7 @@ export default function AnalystCharts({
         summary: 'Summary Report',
         sqi: 'Service Quality Improvement',
         joumpa: 'Joumpa Service',
-        delay: 'Delay Code Report Breakdown',
+        delay: 'Delay Code Report',
         gse: 'GSE Performance',
         cgo_cargo: 'CGO Cargo Report',
     };

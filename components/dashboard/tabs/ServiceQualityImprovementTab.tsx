@@ -7,20 +7,13 @@ import {
   PieChart, Pie, Cell,
 } from 'recharts';
 import {
-  AlertCircle,
-  Activity,
-  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  Clock,
   Copy,
   ExternalLink,
-  FileStack,
-  Plane,
   QrCode,
-  Shapes,
 } from 'lucide-react';
 import { SummarySectionCard } from './summary/SummarySectionCard';
 import {
@@ -29,7 +22,6 @@ import {
   CustomTooltip,
   WrappedYAxisTick,
   ResponsiveContainer,
-  KpiCard,
   renderPieLabel,
   PIE_LABEL_LINE_PROPS,
 } from './shared/chart-ui';
@@ -246,26 +238,50 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
 
   // 1. KPIs
   const kpis = useMemo(() => {
-    const branches = new Set(reports.map(r => r.stations?.code || r.branch).filter(Boolean));
-    const airlines = new Set(reports.map(r => r.airlines || r.airline).filter(Boolean));
-    const complaints = reports.filter(r => r.category === 'Complaint').length;
-    const compliments = reports.filter(r => r.category === 'Compliment').length;
-    const open = reports.filter(r => r.status === 'OPEN').length;
-    const closed = reports.filter(r => r.status === 'CLOSED').length;
-    const onProgress = reports.filter(r => r.status === 'ON PROGRESS').length;
-    const resolutionRate = reports.length > 0 ? (closed / reports.length) * 100 : 0;
-    return { total: reports.length, branches: branches.size, airlines: airlines.size, complaints, compliments, open, closed, onProgress, resolutionRate };
-  }, [reports]);
+    const sourceReports = reportByStaffSourceReports;
+    const branches = new Set(
+      sourceReports
+        .map((report) => normalizeText(report.stations?.code || report.branch || report.reporting_branch))
+        .filter(Boolean)
+    );
+    const airlines = new Set(
+      sourceReports
+        .map((report) => normalizeText(report.airlines || report.airline))
+        .filter(Boolean)
+    );
+    const complaints = sourceReports.filter((report) => normalizeLower(report.category || report.main_category) === 'complaint').length;
+    const compliments = sourceReports.filter((report) => normalizeLower(report.category || report.main_category) === 'compliment').length;
+    const open = sourceReports.filter((report) => normalizeLower(report.status) === 'open').length;
+    const closed = sourceReports.filter((report) => normalizeLower(report.status) === 'closed').length;
+    const accidentIncident = sourceReports.filter(
+      (report) => normalizeLower(report.accident_incident) === 'accident / incident'
+    ).length;
+    const resolutionRate = sourceReports.length > 0 ? (closed / sourceReports.length) * 100 : 0;
+
+    return {
+      total: sourceReports.length,
+      branches: branches.size,
+      airlines: airlines.size,
+      complaints,
+      compliments,
+      open,
+      closed,
+      accidentIncident,
+      resolutionRate,
+    };
+  }, [reportByStaffSourceReports]);
 
   const reportByStaffDateData = useMemo(() => {
     return buildDistinctCountRows(
       reportByStaffSourceReports,
       (report) => monthBucketKey(report.date_of_event),
       { sortBy: 'dimension', formatDimension: formatMonthAxisLabel }
-    ).map((row) => ({
-      ...row,
-      val: row.value,
-    }));
+    )
+      .sort((a, b) => b.rawName.localeCompare(a.rawName))
+      .map((row) => ({
+        ...row,
+        val: row.value,
+      }));
   }, [reportByStaffSourceReports]);
 
   const reportByStaffRemarksData = useMemo(() => {
@@ -415,27 +431,43 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
 
       {/* ══════ KPI Strip ══════ */}
       <SummarySectionCard title="Overview" subtitle="">
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
-          <KpiCard label="Total Reports" value={kpis.total} icon={FileStack} accent="oklch(0.55 0.14 240)" />
-          <KpiCard label="Branches" value={kpis.branches} icon={Shapes} accent="oklch(0.65 0.18 160)" />
-          <KpiCard label="Airlines" value={kpis.airlines} icon={Plane} accent="oklch(0.6 0.14 240)" />
-          <KpiCard label="Complaints" value={kpis.complaints} icon={AlertCircle} accent="oklch(0.6 0.18 25)" />
-          <KpiCard label="Compliments" value={kpis.compliments} icon={CheckCircle2} accent="oklch(0.68 0.16 205)" />
-          <KpiCard label="Open" value={kpis.open} icon={AlertCircle} accent="oklch(0.6 0.18 25)" />
-          <KpiCard label="On Progress" value={kpis.onProgress} icon={Clock} accent="oklch(0.72 0.16 80)" />
-          <KpiCard label="Closed" value={kpis.closed} icon={CheckCircle2} accent="oklch(0.55 0.18 145)" />
-          <KpiCard
-            label="Resolution Rate"
-            value={`${kpis.resolutionRate.toFixed(1)}%`}
-            icon={Activity}
-            accent="oklch(0.5 0.18 160)"
-            progress={kpis.resolutionRate}
-          />
-        </div>
+        {(() => {
+          const overviewItems = [
+            { label: 'Reports', value: kpis.total },
+            { label: 'Branches', value: kpis.branches },
+            { label: 'Airlines', value: kpis.airlines },
+            { label: 'Complaints', value: kpis.complaints },
+            { label: 'Compliment', value: kpis.compliments },
+            { label: 'Accident / Incident', value: kpis.accidentIncident },
+            { label: 'Open', value: kpis.open },
+            { label: 'Closed', value: kpis.closed },
+          ];
+
+          return (
+            <div
+              className="grid overflow-hidden rounded-[28px] border border-[oklch(0_0_0_/_0.06)] bg-white/80 shadow-[0_18px_50px_oklch(0.35_0.03_240_/_0.08)]"
+              style={{ gridTemplateColumns: `repeat(${overviewItems.length}, minmax(0, 1fr))` }}
+            >
+              {overviewItems.map((item, index) => (
+                <div
+                  key={item.label}
+                  className={`flex min-w-0 flex-col justify-center px-4 py-4 ${index < overviewItems.length - 1 ? 'border-r border-[oklch(0_0_0_/_0.06)]' : ''}`}
+                >
+                  <span className="text-[8px] font-black uppercase leading-tight tracking-[0.08em] text-[var(--text-muted)]">
+                    {item.label}
+                  </span>
+                  <span className="mt-2 text-[clamp(1.4rem,1.8vw,2.1rem)] font-black leading-none tracking-[-0.03em] text-[var(--text-primary)]">
+                    {item.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
       </SummarySectionCard>
 
       {/* ══════ Report by Staff Joumpa ══════ */}
-      <SummarySectionCard title="Report by Staff Joumpa" subtitle="Live Google Sheets metrics from GOOGLE_SHEET_ID.">
+      <SummarySectionCard title="Report by Staff Joumpa">
         {liveSheetError && (
           <div className="mb-4 rounded-2xl border border-[oklch(0.82_0.12_25_/_0.6)] bg-[oklch(0.97_0.03_25_/_0.7)] px-4 py-3 text-xs font-semibold text-[oklch(0.42_0.13_25)]">
             {liveSheetError}. Menampilkan fallback dari dataset dashboard saat ini.
