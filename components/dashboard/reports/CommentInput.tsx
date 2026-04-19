@@ -5,8 +5,6 @@ import {
     Send,
     X,
     Loader2,
-    Link,
-    Plus,
     AlertCircle
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -15,7 +13,6 @@ interface CommentInputProps {
     reportId: string;
     onSuccess?: () => void;
     placeholder?: string;
-    compact?: boolean;
 }
 
 export function CommentInput({
