@@ -44,12 +44,7 @@ type YearComparisonRow = {
   direction: 'improvement' | 'decline' | 'flat' | 'no-baseline';
 };
 
-const CATEGORY_ORDER = [
-  'Accident / Incident',
-  'Complaint',
-  'Compliment',
-  'Irregularity',
-];
+const CATEGORY_ORDER: string[] = [];
 
 const PIVOT_HEADER = 'bg-[oklch(0.76_0.13_145_/_0.9)] text-[oklch(0.24_0.05_145)]';
 const BORDER = 'border-[oklch(0.84_0.03_145_/_0.85)]';
@@ -70,16 +65,16 @@ function resolveAirlineLabel(report: Report) {
 type DrilldownSingleContext =
   | 'landside-category'
   | 'airside-category'
-  | 'general-category';
+  | 'general-category'
+  | 'case-classification'
+  | 'root-cause';
 
 type DrilldownHierarchyContext =
   | 'summary-station'
   | 'summary-airlines'
   | 'landside-airlines'
   | 'airside-airlines'
-  | 'general-airlines'
-  | 'case-classification'
-  | 'root-cause';
+  | 'general-airlines';
 
 function hasMeaningfulValue(value: unknown) {
   const normalized = String(value || '').trim().toLowerCase();
@@ -92,18 +87,7 @@ function hasMeaningfulValue(value: unknown) {
 }
 
 function resolveCategory(report: Report) {
-  const accident = normalizeText(report.accident_incident, '');
-  const accidentLower = accident.toLowerCase();
-  if (accidentLower.includes('accident') || accidentLower.includes('incident')) {
-    return 'Accident / Incident';
-  }
-
-  const category = normalizeText(report.category || report.main_category, '');
-  const lower = category.toLowerCase();
-  if (lower.includes('compliment')) return 'Compliment';
-  if (lower.includes('complaint') || lower.includes('complain')) return 'Complaint';
-  if (lower.includes('irregular')) return 'Irregularity';
-  return category || 'Uncategorized';
+  return normalizeText(report.category || report.main_category || report.accident_incident, 'Uncategorized');
 }
 
 function extractMonthColumn(report: Report): MonthColumn | null {
@@ -385,6 +369,10 @@ function matchesSingleContext(report: Report, context: DrilldownSingleContext, p
       return normalizeText(report.apron_area_category, '-') === primaryValue;
     case 'general-category':
       return normalizeText(report.general_category, '-') === primaryValue;
+    case 'case-classification':
+      return normalizeText(report.case_classification, '-') === primaryValue;
+    case 'root-cause':
+      return normalizeText(report.identification_of_root, '-') === primaryValue;
     default:
       return false;
   }
@@ -421,16 +409,6 @@ function matchesHierarchyContext(
       return (
         normalizeText(report.airlines || report.airline, 'Non Airline Case') === primaryValue &&
         normalizeText(report.general_category, '-') === secondaryValue
-      );
-    case 'case-classification':
-      return (
-        normalizeText(report.airlines || report.airline, 'Non Airline Case') === primaryValue &&
-        normalizeText(report.case_classification, '-') === secondaryValue
-      );
-    case 'root-cause':
-      return (
-        normalizeText(report.airlines || report.airline, 'Non Airline Case') === primaryValue &&
-        normalizeText(report.identification_of_root, '-') === secondaryValue
       );
     default:
       return false;
@@ -534,21 +512,30 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
   );
 
   const caseClassificationReports = useMemo(
-    () => currentYearReports.filter((report) => hasMeaningfulValue(report.case_classification)),
+    () =>
+      currentYearReports.filter(
+        (report) =>
+          hasMeaningfulValue(report.case_classification) &&
+          resolveCategory(report) !== 'Compliment'
+      ),
     [currentYearReports]
   );
 
   const rootCauseReports = useMemo(
-    () => currentYearReports.filter((report) => hasMeaningfulValue(report.identification_of_root)),
+    () =>
+      currentYearReports.filter(
+        (report) =>
+          hasMeaningfulValue(report.identification_of_root) &&
+          resolveCategory(report) !== 'Compliment'
+      ),
     [currentYearReports]
   );
 
   const caseClassificationSummary = useMemo(
     () =>
-      buildHierarchicalRows(
+      buildSingleDimensionRows(
         caseClassificationReports,
         currentYearMonthColumns,
-        (report) => normalizeText(report.airlines || report.airline, 'Non Airline Case'),
         (report) => normalizeText(report.case_classification)
       ),
     [caseClassificationReports, currentYearMonthColumns]
@@ -556,10 +543,9 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
 
   const rootCauseSummary = useMemo(
     () =>
-      buildHierarchicalRows(
+      buildSingleDimensionRows(
         rootCauseReports,
         currentYearMonthColumns,
-        (report) => normalizeText(report.airlines || report.airline, 'Non Airline Case'),
         (report) => normalizeText(report.identification_of_root)
       ),
     [rootCauseReports, currentYearMonthColumns]
@@ -810,30 +796,28 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
         subtitle=""
       >
         <div className="space-y-5">
-          <HierarchicalMonthPivotTable
+          <SingleDimensionMonthPivotTable
             title="Report Case Classification"
-            primaryHeader="Airlines"
-            secondaryHeader="Case Classification"
+            primaryHeader="Case Classification"
             monthColumns={currentYearMonthColumns}
             rows={caseClassificationSummary.rows}
             monthTotals={caseClassificationSummary.monthTotals}
             grandTotal={caseClassificationSummary.grandTotal}
             compact
-            onCellClick={(monthKey, primaryValue, secondaryValue) =>
-              handleHierarchicalCellClick('case-classification', monthKey, primaryValue, secondaryValue)
+            onCellClick={(monthKey, primaryValue) =>
+              handleSingleDimensionCellClick('case-classification', monthKey, primaryValue)
             }
           />
-          <HierarchicalMonthPivotTable
+          <SingleDimensionMonthPivotTable
             title="Report Identification of Root"
-            primaryHeader="Airlines"
-            secondaryHeader="Identification of Root"
+            primaryHeader="Identification of Root"
             monthColumns={currentYearMonthColumns}
             rows={rootCauseSummary.rows}
             monthTotals={rootCauseSummary.monthTotals}
             grandTotal={rootCauseSummary.grandTotal}
             compact
-            onCellClick={(monthKey, primaryValue, secondaryValue) =>
-              handleHierarchicalCellClick('root-cause', monthKey, primaryValue, secondaryValue)
+            onCellClick={(monthKey, primaryValue) =>
+              handleSingleDimensionCellClick('root-cause', monthKey, primaryValue)
             }
           />
         </div>
