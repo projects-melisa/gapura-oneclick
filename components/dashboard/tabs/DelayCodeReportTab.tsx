@@ -2,25 +2,20 @@
 
 import { Fragment, useMemo, useState } from 'react';
 import {
-  BarChart, Bar, Cell, CartesianGrid, XAxis, YAxis, Tooltip,
+  Cell, Tooltip,
   PieChart, Pie,
 } from 'recharts';
 import {
   AlertTriangle,
   CheckCircle2,
-  Clock,
   FileStack,
   BarChart3,
   ChevronDown,
   ChevronUp,
-  ChevronLeft,
-  ChevronRight,
 } from 'lucide-react';
 import type { Report } from '@/types';
 import { SummarySectionCard } from './summary/SummarySectionCard';
 import {
-  CustomTooltip,
-  WrappedYAxisTick,
   ResponsiveContainer,
   CategoryBarList,
   heatColor,
@@ -38,8 +33,6 @@ interface DelayCodeReportTabProps {
 }
 
 // ── Local Sub-Components ─────────────────────────────────────────────────────
-
-const DETAIL_PAGE_SIZE = 10;
 
 function DetailBlock({ label, value }: { label: string; value: string }) {
   return (
@@ -59,13 +52,7 @@ function getEvidenceLinks(report: Report) {
 }
 
 function DelayDetailReportTable({ data }: { data: Report[] }) {
-  const [page, setPage] = useState(0);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
-  const totalPages = Math.max(1, Math.ceil(data.length / DETAIL_PAGE_SIZE));
-  const safePage = Math.min(page, totalPages - 1);
-  const pageItems = data.slice(safePage * DETAIL_PAGE_SIZE, safePage * DETAIL_PAGE_SIZE + DETAIL_PAGE_SIZE);
-  const startIdx = data.length === 0 ? 0 : safePage * DETAIL_PAGE_SIZE + 1;
-  const endIdx = Math.min(data.length, safePage * DETAIL_PAGE_SIZE + pageItems.length);
 
   const toggleRow = (id: string) => {
     setExpandedIds((current) => ({ ...current, [id]: !current[id] }));
@@ -77,7 +64,7 @@ function DelayDetailReportTable({ data }: { data: Report[] }) {
 
   return (
     <div className="overflow-hidden rounded-xl border border-[oklch(0.86_0.03_150_/_0.9)] bg-white/70">
-      <div className="overflow-auto">
+      <div className="max-h-[480px] overflow-y-auto">
         <table className="min-w-full border-separate border-spacing-0 text-[11px]">
           <thead className="sticky top-0 z-20 bg-white">
             <tr>
@@ -87,10 +74,10 @@ function DelayDetailReportTable({ data }: { data: Report[] }) {
             </tr>
           </thead>
           <tbody>
-            {pageItems.map((r, idx) => {
+            {data.map((r, idx) => {
               const rowId = String(r.id || idx);
               const isExpanded = Boolean(expandedIds[rowId]);
-              const isLastRow = idx === pageItems.length - 1 && !isExpanded;
+              const isLastRow = idx === data.length - 1 && !isExpanded;
               const borderColor = !isLastRow ? 'border-b border-[oklch(0.9_0.01_90_/_0.5)]' : '';
               const date = r.date_of_event
                 ? new Date(r.date_of_event).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -143,13 +130,8 @@ function DelayDetailReportTable({ data }: { data: Report[] }) {
           </tbody>
         </table>
       </div>
-      <div className="flex items-center justify-between border-t border-[oklch(0.88_0.02_145_/_0.75)] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
-        <span>{startIdx}-{endIdx} of {data.length}</span>
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => setPage((c) => Math.max(0, c - 1))} disabled={safePage === 0} className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"><ChevronLeft size={12} /></button>
-          <span className="min-w-[4rem] text-center">{safePage + 1}/{totalPages}</span>
-          <button type="button" onClick={() => setPage((c) => Math.min(totalPages - 1, c + 1))} disabled={safePage >= totalPages - 1} className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"><ChevronRight size={12} /></button>
-        </div>
+      <div className="border-t border-[oklch(0.88_0.02_145_/_0.75)] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+        {data.length} records
       </div>
     </div>
   );

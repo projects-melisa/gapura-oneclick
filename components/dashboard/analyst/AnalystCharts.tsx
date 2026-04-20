@@ -59,6 +59,11 @@ const CgoCargoReportTab = dynamic(
     { ssr: false, loading: () => tabLoadingFallback }
 );
 
+const DelayCodeReportTab = dynamic(
+    () => import('@/components/dashboard/tabs/DelayCodeReportTab').then((mod) => mod.DelayCodeReportTab),
+    { ssr: false, loading: () => tabLoadingFallback }
+);
+
 // Complexity: Time O(n) per render | Space O(k) where k = chart data points (pre-computed by parent)
 
 interface CaseCategoryItem {
@@ -215,6 +220,7 @@ export interface AnalystChartsProps {
         airlines: string[];
         categories: string[];
     };
+    readonly showDelayCodeTab?: boolean;
 }
 
 interface CustomTooltipProps {
@@ -831,17 +837,21 @@ export default function AnalystCharts({
     globalFilters,
     setGlobalFilters,
     availableOptions,
+    showDelayCodeTab = false,
 }: AnalystChartsProps) {
-    const TABS = ['summary', 'sqi', 'joumpa', 'gse', 'cgo_cargo'] as const;
-    type AnalystTab = typeof TABS[number];
-    const TAB_LABELS: Record<AnalystTab, string> = {
+    const BASE_TABS = ['summary', 'sqi', 'joumpa', 'gse', 'cgo_cargo'] as const;
+    const TABS = (showDelayCodeTab
+        ? [...BASE_TABS, 'delay'] as const
+        : BASE_TABS) as readonly string[];
+    const TAB_LABELS: Record<string, string> = {
         summary: 'Summary Report',
         sqi: 'Service Quality Improvement',
         joumpa: 'Joumpa Service',
         gse: 'GSE Performance',
         cgo_cargo: 'CGO Cargo Report',
+        delay: 'Delay Code Report',
     };
-    const [activeTab, setActiveTab] = useState<AnalystTab>('summary');
+    const [activeTab, setActiveTab] = useState<string>('summary');
     const [timeframe, setTimeframe] = useState<'3m' | '6m' | '12m' | 'all' | 'custom'>('all');
 
     const [customFrom, setCustomFrom] = useState('');
@@ -1439,9 +1449,9 @@ export default function AnalystCharts({
                     reports={filteredReportsForCalc as Report[]}
                 />
             )}
-            {activeTab === 'delay' && <div className="p-12 text-center text-[var(--text-muted)] border border-dashed rounded-2xl border-[oklch(1_0_0_/_0.2)] bg-[oklch(1_0_0_/_0.1)]">Delay Code Report Breakdown - Blank Canvas</div>}
             {activeTab === 'gse' && <GsePerformanceTab reports={filteredReportsForCalc as Report[]} />}
             {activeTab === 'cgo_cargo' && <CgoCargoReportTab reports={filteredReportsForCalc as Report[]} />}
+            {activeTab === 'delay' && <DelayCodeReportTab reports={filteredReportsForCalc as Report[]} />}
         </div>
     );
 }
