@@ -7,6 +7,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  LabelList,
   Legend,
   Pie,
   PieChart,
@@ -663,7 +664,7 @@ export function GsePerformanceTab({ reports }: GsePerformanceTabProps) {
               <BarChart
                 data={monthlyRows}
                 layout="vertical"
-                margin={{ top: 4, right: 20, left: 12, bottom: 4 }}
+                margin={{ top: 4, right: 40, left: 12, bottom: 4 }}
               >
                 <CartesianGrid
                   strokeDasharray="3 3"
@@ -697,6 +698,7 @@ export function GsePerformanceTab({ reports }: GsePerformanceTabProps) {
                   fill="oklch(0.65 0.18 160)"
                   radius={[0, 6, 6, 0]}
                   maxBarSize={32}
+                  className="cursor-pointer hover:opacity-80 transition-opacity"
                   onClick={(value: unknown) => {
                     const row = value as MonthMetricRow | undefined;
                     if (!row?.monthKey) return;
@@ -705,7 +707,9 @@ export function GsePerformanceTab({ reports }: GsePerformanceTabProps) {
                     );
                     openDrilldown(filtered, `Monthly Report: ${row.displayLabel}`);
                   }}
-                />
+                >
+                  <LabelList dataKey="total" position="right" style={{ fill: 'var(--text-primary)', fontSize: 11, fontWeight: 700 }} />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>

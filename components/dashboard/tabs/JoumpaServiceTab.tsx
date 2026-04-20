@@ -32,6 +32,7 @@ import {
 import { useExternalLinks } from '@/lib/hooks/useExternalLinks';
 import { getLinkUrl } from '@/lib/external-links';
 import { useDrilldown } from '@/components/chart-detail/useDrilldown';
+import { useVoiceDrilldown } from '@/components/chart-detail/useVoiceDrilldown';
 
 interface JoumpaServiceTabProps {
   allReports: Report[];
@@ -54,6 +55,7 @@ interface JoumpaRecord {
   reportType: string;
   satisfactionRating: string;
   averageRating: string;
+  [key: string]: unknown;
 }
 
 interface MetricRow {
@@ -408,6 +410,7 @@ function ErrorPanel({ message }: { message: string }) {
 
 export function JoumpaServiceTab({ allReports, reports }: JoumpaServiceTabProps) {
   const { openDrilldown, DrilldownRenderer } = useDrilldown();
+  const { openDrilldown: openVoiceDrilldown, DrilldownRenderer: VoiceDrilldownRenderer } = useVoiceDrilldown();
   const externalLinks = useExternalLinks();
   const joumpaLookerUrl = getLinkUrl(externalLinks, 'joumpa-dashboard');
   const joumpaLookerQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${encodeURIComponent(joumpaLookerUrl)}`;
@@ -864,8 +867,20 @@ export function JoumpaServiceTab({ allReports, reports }: JoumpaServiceTabProps)
                               return (
                                 <td
                                   key={`${row.id}-${column}`}
-                                  className="py-1.5 px-2 text-center font-medium"
+                                  className={`py-1.5 px-2 text-center font-medium ${value > 0 ? 'cursor-pointer hover:scale-105 hover:shadow-md transition-all' : ''}`}
                                   style={{ backgroundColor: color.bg, color: color.fg }}
+                                  onClick={() => {
+                                    if (value === 0) return;
+                                    const filtered = operationalReports.filter(r => {
+                                      const branch = normalizeText(r.stations?.code || r.branch, '-').toUpperCase();
+                                      const airline = normalizeText(r.airlines || r.airline, '-');
+                                      const remarks = normalizeText(r.remarks_case, '-');
+                                      return branch === row.primary && airline === (row.secondary || '-') && remarks === column;
+                                    });
+                                    if (filtered.length > 0) {
+                                      openDrilldown(filtered, `${row.primary} — ${row.secondary || '-'} — ${column}`);
+                                    }
+                                  }}
                                 >
                                   {value || '-'}
                                 </td>
@@ -945,6 +960,10 @@ export function JoumpaServiceTab({ allReports, reports }: JoumpaServiceTabProps)
             <CategoryBarList
               data={complimentRoots.map((d) => ({ name: d.label, value: d.value }))}
               color="oklch(0.8 0.15 80)"
+              onClick={(item) => {
+                const filtered = complimentReports.filter(r => normalizeText(r.identification_of_root, 'Unknown') === item.name);
+                openDrilldown(filtered, `Landside Area: ${item.name}`);
+              }}
             />
           </ChartCard>
         </div>
@@ -1010,7 +1029,7 @@ export function JoumpaServiceTab({ allReports, reports }: JoumpaServiceTabProps)
                                 if (!parsed) return false;
                                 return monthLabel(parsed) + ' ' + parsed.getFullYear() === data.month;
                               });
-                              openDrilldown(filtered, `Voice Total Report per Month: ${data.label}`);
+                              openVoiceDrilldown(filtered, `Voice Total Report per Month: ${data.label}`);
                             }}
                           >
                             <LabelList dataKey="value" position="right" style={{ fill: 'var(--text-primary)', fontSize: 11, fontWeight: 700 }} />
@@ -1044,7 +1063,7 @@ export function JoumpaServiceTab({ allReports, reports }: JoumpaServiceTabProps)
                             onClick={(data: any) => {
                               if (!data || !data.label) return;
                               const filtered = voiceRecords.filter(r => normalizeText(r.reportType, 'Unknown') === data.label);
-                              openDrilldown(filtered, `Voice Report Types: ${data.label}`);
+                              openVoiceDrilldown(filtered, `Voice Report Types: ${data.label}`);
                             }}
                           >
                             <LabelList dataKey="value" position="right" style={{ fill: 'var(--text-primary)', fontSize: 11, fontWeight: 700 }} />
@@ -1102,8 +1121,22 @@ export function JoumpaServiceTab({ allReports, reports }: JoumpaServiceTabProps)
                                   return (
                                     <td
                                       key={`${row.id}-${column}`}
-                                      className="py-1.5 px-2 text-center font-medium"
+                                      className={`py-1.5 px-2 text-center font-medium ${value > 0 ? 'cursor-pointer hover:scale-105 hover:shadow-md transition-all' : ''}`}
                                       style={{ backgroundColor: color.bg, color: color.fg }}
+                                      onClick={() => {
+                                        if (value === 0) return;
+                                        const filtered = filteredVoiceRecords.filter(r => {
+                                          const sType = normalizeText(r.serviceType, '-');
+                                          const branch = normalizeText(r.branch, '-').toUpperCase();
+                                          const airline = normalizeText(r.airlines, '-');
+                                          const cat = normalizeText(r.category, '-');
+                                          const rowKey = `${branch} / ${airline}`;
+                                          return sType === row.serviceType && rowKey === (row.branch && row.airline ? `${row.branch} / ${row.airline}` : row.branch) && cat === column;
+                                        });
+                                        if (filtered.length > 0) {
+                                          openVoiceDrilldown(filtered, `${row.serviceType} — ${row.branch} / ${row.airline} — ${column}`);
+                                        }
+                                      }}
                                     >
                                       {value || '-'}
                                     </td>
@@ -1143,7 +1176,7 @@ export function JoumpaServiceTab({ allReports, reports }: JoumpaServiceTabProps)
                   color="oklch(0.65 0.18 160)"
                   onClick={(item) => {
                     const filtered = voiceRecords.filter(r => normalizeText(r.serviceType, 'Unknown') === item.name);
-                    openDrilldown(filtered, `Service Type: ${item.name}`);
+                    openVoiceDrilldown(filtered, `Service Type: ${item.name}`);
                   }}
                 />
               </ChartCard>
@@ -1172,7 +1205,7 @@ export function JoumpaServiceTab({ allReports, reports }: JoumpaServiceTabProps)
                               const name = data.name || data.payload?.name;
                               if (!name) return;
                               const filtered = voiceRecords.filter(r => normalizeText(r.category, 'Unknown') === name);
-                              openDrilldown(filtered, `Category: ${name}`);
+                              openVoiceDrilldown(filtered, `Category: ${name}`);
                             }}
                           >
                             {voiceCategoryDistribution.map((e) => <Cell key={e.name} fill={e.fill} />)}
@@ -1232,6 +1265,18 @@ export function JoumpaServiceTab({ allReports, reports }: JoumpaServiceTabProps)
                                 fill={[CHART_COLORS.emerald, CHART_COLORS.teal, CHART_COLORS.amber, CHART_COLORS.orange, CHART_COLORS.rose][index % 5]}
                                 radius={index === voiceServiceTypeCategory.categories.length - 1 ? [0, 4, 4, 0] : [0, 0, 0, 0]}
                                 maxBarSize={28}
+                                className="cursor-pointer hover:opacity-80 transition-opacity"
+                                onClick={(data: any) => {
+                                  if (!data || !data.serviceType) return;
+                                  const filtered = filteredVoiceRecords.filter(r => {
+                                    const sType = normalizeText(r.serviceType, '-');
+                                    const cat = normalizeText(r.category, '-');
+                                    return sType === data.serviceType && cat === category;
+                                  });
+                                  if (filtered.length > 0) {
+                                    openVoiceDrilldown(filtered, `${data.serviceType} — ${category}`);
+                                  }
+                                }}
                               >
                                 <LabelList content={renderStackedBarLabel(category)} />
                               </Bar>
@@ -1360,6 +1405,7 @@ export function JoumpaServiceTab({ allReports, reports }: JoumpaServiceTabProps)
         </div>
       ) : null}
       {DrilldownRenderer()}
+      {VoiceDrilldownRenderer()}
     </div>
   );
 }

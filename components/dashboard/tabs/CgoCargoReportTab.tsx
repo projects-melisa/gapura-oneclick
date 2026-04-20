@@ -219,10 +219,12 @@ function StatusHeatmapTable({
   title,
   firstColumnLabel,
   rows,
+  onCellClick,
 }: {
   title: string;
   firstColumnLabel: string;
   rows: Array<{ label: string } & StatusCountItem>;
+  onCellClick?: (label: string, statusKey: 'closed' | 'open' | 'onProgress') => void;
 }) {
   const maxClosed = Math.max(...rows.map((row) => row.closed), 1);
   const maxOpen = Math.max(...rows.map((row) => row.open), 1);
@@ -263,9 +265,9 @@ function StatusHeatmapTable({
                 return (
                   <tr key={row.label} className="border-b border-gray-100 hover:bg-gray-50">
                     <td className="py-1.5 px-2 font-medium text-gray-800 whitespace-nowrap">{row.label}</td>
-                    <td className="py-1.5 px-2 text-center font-medium" style={{ backgroundColor: closedColor.bg, color: closedColor.fg }}>{formatStatusValue(row.closed)}</td>
-                    <td className="py-1.5 px-2 text-center font-medium" style={{ backgroundColor: openColor.bg, color: openColor.fg }}>{formatStatusValue(row.open)}</td>
-                    <td className="py-1.5 px-2 text-center font-medium" style={{ backgroundColor: onProgressColor.bg, color: onProgressColor.fg }}>{formatStatusValue(row.onProgress)}</td>
+                    <td className={`py-1.5 px-2 text-center font-medium ${row.closed > 0 && onCellClick ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: closedColor.bg, color: closedColor.fg }} onClick={() => row.closed > 0 && onCellClick?.(row.label, 'closed')}>{formatStatusValue(row.closed)}</td>
+                    <td className={`py-1.5 px-2 text-center font-medium ${row.open > 0 && onCellClick ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: openColor.bg, color: openColor.fg }} onClick={() => row.open > 0 && onCellClick?.(row.label, 'open')}>{formatStatusValue(row.open)}</td>
+                    <td className={`py-1.5 px-2 text-center font-medium ${row.onProgress > 0 && onCellClick ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: onProgressColor.bg, color: onProgressColor.fg }} onClick={() => row.onProgress > 0 && onCellClick?.(row.label, 'onProgress')}>{formatStatusValue(row.onProgress)}</td>
                     <td className="py-1.5 px-2 text-center font-bold" style={{ backgroundColor: totalColor.bg, color: totalColor.fg }}>{row.total}</td>
                   </tr>
                 );
@@ -289,7 +291,7 @@ function StatusHeatmapTable({
   );
 }
 
-function DetailedStatusTable({ rows }: { rows: Array<{ branch: string; airline: string } & StatusCountItem> }) {
+function DetailedStatusTable({ rows, onCellClick }: { rows: Array<{ branch: string; airline: string } & StatusCountItem>; onCellClick?: (branch: string, airline: string, statusKey: 'closed' | 'open' | 'onProgress') => void }) {
   const maxClosed = Math.max(...rows.map((row) => row.closed), 1);
   const maxOpen = Math.max(...rows.map((row) => row.open), 1);
   const maxOnProgress = Math.max(...rows.map((row) => row.onProgress), 1);
@@ -333,9 +335,9 @@ function DetailedStatusTable({ rows }: { rows: Array<{ branch: string; airline: 
                   <tr key={`${row.branch}-${row.airline}`} className="border-b border-gray-100 hover:bg-gray-50">
                     <td className="py-1.5 px-2 font-medium text-gray-800 whitespace-nowrap">{showBranch ? row.branch : ''}</td>
                     <td className="py-1.5 px-2 text-gray-800 whitespace-nowrap">{row.airline}</td>
-                    <td className="py-1.5 px-2 text-center font-medium" style={{ backgroundColor: closedColor.bg, color: closedColor.fg }}>{formatStatusValue(row.closed)}</td>
-                    <td className="py-1.5 px-2 text-center font-medium" style={{ backgroundColor: openColor.bg, color: openColor.fg }}>{formatStatusValue(row.open)}</td>
-                    <td className="py-1.5 px-2 text-center font-medium" style={{ backgroundColor: onProgressColor.bg, color: onProgressColor.fg }}>{formatStatusValue(row.onProgress)}</td>
+                    <td className={`py-1.5 px-2 text-center font-medium ${row.closed > 0 && onCellClick ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: closedColor.bg, color: closedColor.fg }} onClick={() => row.closed > 0 && onCellClick?.(row.branch, row.airline, 'closed')}>{formatStatusValue(row.closed)}</td>
+                    <td className={`py-1.5 px-2 text-center font-medium ${row.open > 0 && onCellClick ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: openColor.bg, color: openColor.fg }} onClick={() => row.open > 0 && onCellClick?.(row.branch, row.airline, 'open')}>{formatStatusValue(row.open)}</td>
+                    <td className={`py-1.5 px-2 text-center font-medium ${row.onProgress > 0 && onCellClick ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: onProgressColor.bg, color: onProgressColor.fg }} onClick={() => row.onProgress > 0 && onCellClick?.(row.branch, row.airline, 'onProgress')}>{formatStatusValue(row.onProgress)}</td>
                     <td className="py-1.5 px-2 text-center font-bold" style={{ backgroundColor: totalColor.bg, color: totalColor.fg }}>{row.total}</td>
                   </tr>
                 );
@@ -716,8 +718,20 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
 
         {/* Status Summary — Branch & Airline */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-          <StatusHeatmapTable title="Report Status by Branch" firstColumnLabel="Branch" rows={cgoStatusByBranch} />
-          <StatusHeatmapTable title="Report Status by Airlines" firstColumnLabel="Airlines" rows={cgoStatusByAirline} />
+          <StatusHeatmapTable title="Report Status by Branch" firstColumnLabel="Branch" rows={cgoStatusByBranch} onCellClick={(label, statusKey) => {
+            const filtered = cgoReports.filter(r => {
+              const branch = String(r.stations?.code || r.branch || r.station_code || 'Unknown').trim() || 'Unknown';
+              return branch === label && normalizeStatusKey(r.status) === statusKey;
+            });
+            openDrilldown(filtered, `Branch ${label} — ${statusKey}`);
+          }} />
+          <StatusHeatmapTable title="Report Status by Airlines" firstColumnLabel="Airlines" rows={cgoStatusByAirline} onCellClick={(label, statusKey) => {
+            const filtered = cgoReports.filter(r => {
+              const airline = String(r.airlines || r.airline || 'Unknown').trim() || 'Unknown';
+              return airline === label && normalizeStatusKey(r.status) === statusKey;
+            });
+            openDrilldown(filtered, `Airline ${label} — ${statusKey}`);
+          }} />
         </div>
 
         {/* Detailed Status — Collapsible */}
@@ -728,7 +742,14 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
               Detailed Status by Branch &amp; Airline
             </summary>
             <div className="mt-3">
-              <DetailedStatusTable rows={cgoDetailedStatusRows} />
+              <DetailedStatusTable rows={cgoDetailedStatusRows} onCellClick={(branch, airline, statusKey) => {
+                const filtered = cgoReports.filter(r => {
+                  const b = String(r.stations?.code || r.branch || r.station_code || 'Unknown').trim() || 'Unknown';
+                  const a = String(r.airlines || r.airline || 'Unknown').trim() || 'Unknown';
+                  return b === branch && a === airline && normalizeStatusKey(r.status) === statusKey;
+                });
+                openDrilldown(filtered, `${branch} / ${airline} — ${statusKey}`);
+              }} />
             </div>
           </details>
         )}
@@ -998,9 +1019,9 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
                           return (
                             <tr key={row.branch} className="border-b border-gray-100 hover:bg-gray-50">
                               <td className="py-1.5 px-2 font-medium text-gray-800">{row.branch}</td>
-                              <td className="py-1.5 px-2 text-center font-medium" style={{ backgroundColor: cC.bg, color: cC.fg }}>{row.complaint || '-'}</td>
-                              <td className="py-1.5 px-2 text-center font-medium" style={{ backgroundColor: iC.bg, color: iC.fg }}>{row.irregularity || '-'}</td>
-                              <td className="py-1.5 px-2 text-center font-medium" style={{ backgroundColor: coC.bg, color: coC.fg }}>{row.compliment || '-'}</td>
+                              <td className={`py-1.5 px-2 text-center font-medium ${row.complaint > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: cC.bg, color: cC.fg }} onClick={() => { if (row.complaint > 0) { const f = cgoReports.filter(r => (r.stations?.code || r.branch || r.station_code || 'Unknown') === row.branch && (r.category || r.main_category || '').toLowerCase() === 'complaint'); openDrilldown(f, `${row.branch} — Complaint`); } }}>{row.complaint || '-'}</td>
+                              <td className={`py-1.5 px-2 text-center font-medium ${row.irregularity > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: iC.bg, color: iC.fg }} onClick={() => { if (row.irregularity > 0) { const f = cgoReports.filter(r => (r.stations?.code || r.branch || r.station_code || 'Unknown') === row.branch && (r.category || r.main_category || '').toLowerCase() === 'irregularity'); openDrilldown(f, `${row.branch} — Irregularity`); } }}>{row.irregularity || '-'}</td>
+                              <td className={`py-1.5 px-2 text-center font-medium ${row.compliment > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: coC.bg, color: coC.fg }} onClick={() => { if (row.compliment > 0) { const f = cgoReports.filter(r => (r.stations?.code || r.branch || r.station_code || 'Unknown') === row.branch && (r.category || r.main_category || '').toLowerCase() === 'compliment'); openDrilldown(f, `${row.branch} — Compliment`); } }}>{row.compliment || '-'}</td>
                               <td className="py-1.5 px-2 text-center font-bold" style={{ backgroundColor: tC.bg, color: tC.fg }}>{row.total}</td>
                             </tr>
                           );
@@ -1055,9 +1076,9 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
                           return (
                             <tr key={row.airline} className="border-b border-gray-100 hover:bg-gray-50">
                               <td className="py-1.5 px-2 font-medium text-gray-800 whitespace-nowrap">{row.airline}</td>
-                              <td className="py-1.5 px-2 text-center font-medium" style={{ backgroundColor: cC.bg, color: cC.fg }}>{row.complaint || '-'}</td>
-                              <td className="py-1.5 px-2 text-center font-medium" style={{ backgroundColor: iC.bg, color: iC.fg }}>{row.irregularity || '-'}</td>
-                              <td className="py-1.5 px-2 text-center font-medium" style={{ backgroundColor: coC.bg, color: coC.fg }}>{row.compliment || '-'}</td>
+                              <td className={`py-1.5 px-2 text-center font-medium ${row.complaint > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: cC.bg, color: cC.fg }} onClick={() => { if (row.complaint > 0) { const f = cgoReports.filter(r => ((r.airlines || (r as any).airline || 'Unknown') as string).trim() === row.airline && (r.category || r.main_category || '').toLowerCase() === 'complaint'); openDrilldown(f, `${row.airline} — Complaint`); } }}>{row.complaint || '-'}</td>
+                              <td className={`py-1.5 px-2 text-center font-medium ${row.irregularity > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: iC.bg, color: iC.fg }} onClick={() => { if (row.irregularity > 0) { const f = cgoReports.filter(r => ((r.airlines || (r as any).airline || 'Unknown') as string).trim() === row.airline && (r.category || r.main_category || '').toLowerCase() === 'irregularity'); openDrilldown(f, `${row.airline} — Irregularity`); } }}>{row.irregularity || '-'}</td>
+                              <td className={`py-1.5 px-2 text-center font-medium ${row.compliment > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: coC.bg, color: coC.fg }} onClick={() => { if (row.compliment > 0) { const f = cgoReports.filter(r => ((r.airlines || (r as any).airline || 'Unknown') as string).trim() === row.airline && (r.category || r.main_category || '').toLowerCase() === 'compliment'); openDrilldown(f, `${row.airline} — Compliment`); } }}>{row.compliment || '-'}</td>
                               <td className="py-1.5 px-2 text-center font-bold" style={{ backgroundColor: tC.bg, color: tC.fg }}>{row.total}</td>
                             </tr>
                           );
@@ -1192,9 +1213,9 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
                             <tr key={`${branchRow.branch}-${airline.name}`} className={`border-b border-gray-100 hover:bg-gray-50${aIdx === 0 ? ' border-t border-t-gray-300' : ''}`}>
                               <td className="py-1.5 px-1.5 font-bold text-gray-800 border-r border-gray-100 whitespace-nowrap">{aIdx === 0 ? branchRow.branch : ''}</td>
                               <td className="py-1.5 px-1.5 text-gray-700 whitespace-nowrap">{airline.name}</td>
-                              <td className="py-1.5 px-1.5 text-center font-medium" style={{ backgroundColor: tC.bg, color: tC.fg }}>{airline.terminal || '-'}</td>
-                              <td className="py-1.5 px-1.5 text-center font-medium" style={{ backgroundColor: aC.bg, color: aC.fg }}>{airline.apron || '-'}</td>
-                              <td className="py-1.5 px-1.5 text-center font-medium" style={{ backgroundColor: gC.bg, color: gC.fg }}>{airline.general || '-'}</td>
+                              <td className={`py-1.5 px-1.5 text-center font-medium ${airline.terminal > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: tC.bg, color: tC.fg }} onClick={() => { if (airline.terminal > 0) { const f = cgoReports.filter(r => { const b = String(r.stations?.code || r.branch || r.station_code || 'Unknown').trim() || 'Unknown'; const a = String(r.airlines || r.airline || 'Unknown').trim() || 'Unknown'; return b === branchRow.branch && a === airline.name && (r.terminal_area_category ? String(r.terminal_area_category).trim() !== '' : (r.area || '').toString().trim().toLowerCase().includes('terminal')); }); openDrilldown(f, `${branchRow.branch} / ${airline.name} — Terminal Area`); } }}>{airline.terminal || '-'}</td>
+                              <td className={`py-1.5 px-1.5 text-center font-medium ${airline.apron > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: aC.bg, color: aC.fg }} onClick={() => { if (airline.apron > 0) { const f = cgoReports.filter(r => { const b = String(r.stations?.code || r.branch || r.station_code || 'Unknown').trim() || 'Unknown'; const a = String(r.airlines || r.airline || 'Unknown').trim() || 'Unknown'; return b === branchRow.branch && a === airline.name && (r.apron_area_category ? String(r.apron_area_category).trim() !== '' : (r.area || '').toString().trim().toLowerCase().includes('apron')); }); openDrilldown(f, `${branchRow.branch} / ${airline.name} — Apron Area`); } }}>{airline.apron || '-'}</td>
+                              <td className={`py-1.5 px-1.5 text-center font-medium ${airline.general > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: gC.bg, color: gC.fg }} onClick={() => { if (airline.general > 0) { const f = cgoReports.filter(r => { const b = String(r.stations?.code || r.branch || r.station_code || 'Unknown').trim() || 'Unknown'; const a = String(r.airlines || r.airline || 'Unknown').trim() || 'Unknown'; return b === branchRow.branch && a === airline.name && (r.general_category ? String(r.general_category).trim() !== '' : (r.area || '').toString().trim().toLowerCase().includes('general')); }); openDrilldown(f, `${branchRow.branch} / ${airline.name} — General`); } }}>{airline.general || '-'}</td>
                               <td className="py-1.5 px-1.5 text-center font-bold" style={{ backgroundColor: totC.bg, color: totC.fg }}>{airline.total}</td>
                             </tr>
                           );
@@ -1239,7 +1260,16 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
                   {cgoRootCauseRows.map((row, index) => {
                     const totalColor = heatColor(row.total, Math.max(...cgoRootCauseRows.map((item) => item.total), 1));
                     return (
-                      <tr key={`${row.branch}-${row.airlines}-${row.category}-${index}`} className="border-b border-gray-100 hover:bg-gray-50">
+                      <tr key={`${row.branch}-${row.airlines}-${row.category}-${index}`} className="border-b border-gray-100 hover:bg-gray-50 cursor-pointer" onClick={() => {
+                        const filtered = cgoReports.filter(r => {
+                          const b = String(r.stations?.code || r.branch || '-').trim() || '-';
+                          const a = String(r.airlines || r.airline || '-').trim() || '-';
+                          const cat = String(r.terminal_area_category || r.apron_area_category || r.general_category || r.remarks_case || r.case_classification || '-').trim() || '-';
+                          const root = String(r.root_caused || r.identification_of_root || r.root_cause || '-').trim() || '-';
+                          return b === row.branch && a === row.airlines && cat === row.category && root === row.root;
+                        });
+                        openDrilldown(filtered, `${row.branch} / ${row.airlines} — ${row.category}`);
+                      }}>
                         <td className="py-1.5 px-2 text-gray-800 whitespace-nowrap">{row.branch}</td>
                         <td className="py-1.5 px-2 text-gray-800 whitespace-nowrap">{row.airlines}</td>
                         <td className="py-1.5 px-2 text-gray-700 max-w-[220px]"><p className="line-clamp-2">{row.category}</p></td>
