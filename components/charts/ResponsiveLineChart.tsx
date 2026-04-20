@@ -35,6 +35,8 @@ interface ResponsiveLineChartProps {
   showArea?: boolean;
   /** Gunakan kurva (monotone) atau garis lurus (linear) */
   curved?: boolean;
+  /** Callback ketika point di klik */
+  onPointClick?: (payload: any) => void;
 }
 
 /**
@@ -73,6 +75,7 @@ export function ResponsiveLineChart({
   showLegend = true,
   showArea = false,
   curved = true,
+  onPointClick,
 }: ResponsiveLineChartProps) {
   const colors = generateChartColors(dataKeys.length);
   const ChartComponent = showArea ? AreaChart : LineChart;
@@ -106,6 +109,7 @@ export function ResponsiveLineChart({
                   fill={colors[index]}
                   fillOpacity={0.2}
                   strokeWidth={2}
+                  onClick={onPointClick ? ((data: any, _idx: number, event: any) => { if (event) event.stopPropagation(); onPointClick(data); }) as any : undefined}
                 />
               );
             }
@@ -117,7 +121,8 @@ export function ResponsiveLineChart({
                 stroke={colors[index]}
                 strokeWidth={2}
                 dot={{ r: 3 }}
-                activeDot={{ r: 5 }}
+                activeDot={{ r: 5, cursor: onPointClick ? 'pointer' : 'default' }}
+                onClick={onPointClick ? ((data: any, _idx: number, event: any) => { if (event) event.stopPropagation(); onPointClick(data); }) as any : undefined}
               />
             );
           })}

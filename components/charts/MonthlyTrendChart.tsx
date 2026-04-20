@@ -62,6 +62,8 @@ interface MonthlyTrendChartProps {
   readonly metrics?: readonly ComparisonMetric[];
   /** Tinggi chart */
   readonly height?: string;
+  /** Callback ketika bar di klik */
+  readonly onBarClick?: (payload: any) => void;
 }
 
 /** Warna default untuk chart */
@@ -155,6 +157,7 @@ export function MonthlyTrendChart({
   colors = DEFAULT_COLORS,
   metrics = [],
   height = 'h-[280px]',
+  onBarClick,
 }: MonthlyTrendChartProps) {
   const hasData = data.length > 0;
 
@@ -290,6 +293,8 @@ export function MonthlyTrendChart({
                 fill={colors[i % colors.length] as string}
                 radius={[4, 4, 0, 0]}
                 maxBarSize={40}
+                cursor={onBarClick ? 'pointer' : 'default'}
+                onClick={onBarClick ? ((data: any, _index: number, event: any) => { if (event) event.stopPropagation(); onBarClick(data); }) as any : undefined}
               />
             ))}
           </BarChart>

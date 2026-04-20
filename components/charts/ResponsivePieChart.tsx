@@ -71,6 +71,8 @@ interface ResponsivePieChartProps {
   percentageLabels?: boolean;
   /** Tampilkan label data */
   showDataLabels?: boolean;
+  /** Callback ketika slice di klik */
+  onSliceClick?: (payload: any) => void;
 }
 
 /**
@@ -98,6 +100,7 @@ export function ResponsivePieChart({
   innerRadius: customInnerRadius,
   percentageLabels = false,
   showDataLabels = true,
+  onSliceClick,
 }: ResponsivePieChartProps) {
   const displayData = useMemo(() => {
     if (!donut) return data;
@@ -128,6 +131,8 @@ export function ResponsivePieChart({
             paddingAngle={2}
             dataKey="value"
             labelLine={false}
+            cursor={onSliceClick ? 'pointer' : 'default'}
+            onClick={onSliceClick ? ((data: any, _index: number, event: any) => { if (event) event.stopPropagation(); onSliceClick(data); }) as any : undefined}
             label={donut && showDataLabels ? ({ cx, cy, midAngle, outerRadius, value }: PieLabelPayload) => {
               const RADIAN = Math.PI / 180;
               const radius = Number(outerRadius || 0) + 12;

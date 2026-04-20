@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { QueryResult } from '@/types/builder';
 import { ArrowRight, ChevronDown, ChevronUp, LayoutGrid, List } from 'lucide-react';
 import { ViewMode, Normalization } from '@/components/chart-detail/GlobalControlBar';
+import { useDrilldown } from '@/components/chart-detail/useDrilldown';
 
 interface BranchAreaGridProps {
   data: QueryResult;
@@ -42,6 +43,7 @@ const AREA_COLORS_HEX: Record<string, string> = {
 
 export function BranchAreaGrid({ data, config, viewMode = 'values', normalization = 'none' }: BranchAreaGridProps) {
   const [hoveredBranch, setHoveredBranch] = useState<string | null>(null);
+  const { openDrilldown, DrilldownRenderer } = useDrilldown();
 
   // 1. Process Data
   const processedData = useMemo(() => {
@@ -156,10 +158,25 @@ export function BranchAreaGrid({ data, config, viewMode = 'values', normalizatio
               ))}
             </div>
 
-            {/* Detailed Rows */}
-            <div className="space-y-2">
-              {item.areas.map((areaStat) => (
-                <div key={areaStat.area} className="flex justify-between items-center text-sm">
+             {/* Detailed Rows */}
+             <div className="space-y-2">
+               {item.areas.map((areaStat) => (
+                 <div 
+                   key={areaStat.area} 
+                   className="flex justify-between items-center text-sm cursor-pointer hover:bg-emerald-50/50 rounded px-1 py-0.5 -mx-1 transition-colors"
+                   onClick={(e) => {
+                     e.stopPropagation();
+                     const branchField = config.yAxis[0] || 'Branch';
+                     const areaField = config.xAxis || 'Area';
+                     const filtered = data.rows.filter((row: any) => 
+                       String(row[branchField] || '').trim() === item.branch && 
+                       String(row[areaField] || '').trim() === areaStat.area
+                     );
+                     if (filtered.length > 0) {
+                       openDrilldown(filtered, `${item.branch} - ${areaStat.area}`);
+                     }
+                   }}
+                 >
                   <div className="flex items-center space-x-2">
                      <div className={`w-2 h-2 rounded-full ${AREA_COLORS[areaStat.area] || 'bg-gray-400'}`} />
                      <span className="text-gray-600 truncate max-w-[100px]" title={areaStat.area}>{areaStat.area}</span>
@@ -176,6 +193,7 @@ export function BranchAreaGrid({ data, config, viewMode = 'values', normalizatio
           </motion.div>
         ))}
       </div>
+      <DrilldownRenderer />
     </div>
   );
 }

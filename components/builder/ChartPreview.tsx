@@ -20,6 +20,7 @@ import type { ChartVisualization, QueryResult, DashboardTile } from '@/types/bui
 import { CustomPivotTable } from './CustomPivotTable';
 import { BranchAreaGrid } from '@/components/chart-detail/BranchAreaGrid';
 import { ChartClickHandler } from '@/components/chart-detail/ChartClickHandler';
+import { useDrilldown } from '@/components/chart-detail/useDrilldown';
 import { ExecutivePivotView } from '@/components/builder/ExecutivePivotView';
 import { ViewMode, Normalization } from '@/components/chart-detail/GlobalControlBar';
 
@@ -272,6 +273,7 @@ export function ChartPreview({ visualization, result, compact = false, tile, das
   const { colorField, showLabels, colors } = visualization;
   let { chartType } = visualization;
   const isMobile = useIsMobile();
+  const { openDrilldown, DrilldownRenderer } = useDrilldown();
   
   // Normalize chartType - default to 'bar' if not provided or invalid
   const validChartTypes = ['bar', 'horizontal_bar', 'line', 'area', 'pie', 'donut', 'heatmap', 'table', 'pivot', 'kpi', 'branch_area_grid'];
@@ -358,11 +360,17 @@ export function ChartPreview({ visualization, result, compact = false, tile, das
   }
 
   const wrap = (children: React.ReactNode) => {
-    if (!tile) return children;
-    return (
+    const content = tile ? (
       <ChartClickHandler tile={tile} result={result} dashboardId={dashboardId}>
         {children}
       </ChartClickHandler>
+    ) : children;
+
+    return (
+      <>
+        {content}
+        <DrilldownRenderer />
+      </>
     );
   };
 
@@ -560,6 +568,7 @@ export function ChartPreview({ visualization, result, compact = false, tile, das
     const rowHeaderWidth = compact ? 'w-20' : 'w-28';
     
     return (
+      <>
       <div className="w-full h-full overflow-auto p-1 custom-scrollbar bg-white">
         <div className="grid gap-px bg-slate-200 p-px rounded-lg overflow-hidden min-w-full shadow-sm" 
              style={{ gridTemplateColumns: `auto repeat(${displayColLabels.length}, ${cellWidth})` }}>
@@ -596,7 +605,16 @@ export function ChartPreview({ visualization, result, compact = false, tile, das
                 return (
                   <div 
                     key={cl} 
-                    className={`group relative ${cellHeight} flex items-center justify-center ${compact ? 'text-[8px]' : 'text-[10px]'} bg-white transition-all hover:z-30 hover:scale-[1.1] hover:shadow-xl cursor-default border-r border-b border-slate-100 last:border-r-0`}
+                    className={`group relative ${cellHeight} flex items-center justify-center ${compact ? 'text-[8px]' : 'text-[10px]'} bg-white transition-all hover:z-30 hover:scale-[1.1] hover:shadow-xl ${!isNaN(val) && val > 0 ? 'cursor-pointer' : 'cursor-default'} border-r border-b border-slate-100 last:border-r-0`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!isNaN(val) && val > 0) {
+                        const filtered = rawData.filter(r => String(r[rowKey]) === rl && String(r[colKey]) === cl);
+                        if (filtered.length > 0) {
+                          openDrilldown(filtered, `${rowKey}: ${rl} × ${colKey}: ${cl}`);
+                        }
+                      }
+                    }}
                   >
                     <div 
                       className="absolute inset-0 transition-all duration-300"
@@ -642,6 +660,8 @@ export function ChartPreview({ visualization, result, compact = false, tile, das
           ))}
         </div>
       </div>
+      <DrilldownRenderer />
+      </>
     );
   }
 
@@ -655,7 +675,7 @@ export function ChartPreview({ visualization, result, compact = false, tile, das
           </thead>
           <tbody>
             {rawData.slice(0, 50).map((row, i) => (
-              <tr key={i} className="hover:bg-gray-50 border-b transition-colors">
+              <tr key={i} className="hover:bg-gray-50 border-b transition-colors cursor-pointer" onClick={(e) => { e.stopPropagation(); openDrilldown([row], `Record #${i + 1}`); }}>
                 {result.columns.map(c => {
                    const val = row[c];
                    const valStr = String(val ?? '-');
@@ -883,6 +903,17 @@ export function ChartPreview({ visualization, result, compact = false, tile, das
               dataKey="value"
               nameKey="name"
               labelLine={false}
+              cursor="pointer"
+              onClick={((entry: any, _index: number, event: any) => {
+                if (event) event.stopPropagation();
+                const originalRow = entry?.payload;
+                if (originalRow) {
+                  const filtered = rawData.filter(row => {
+                    return stringCols.every(c => String(row[c] ?? '').trim() === String(originalRow[c] ?? '').trim());
+                  });
+                  openDrilldown(filtered.length > 0 ? filtered : [originalRow], entry.name || 'Detail');
+                }
+              }) as any}
               label={(showLabels || isDonut) ? (props: any) => {
                 const { cx, cy, midAngle, innerRadius, outerRadius, percent, value, name } = props;
                 const RADIAN = Math.PI / 180;
@@ -977,7 +1008,10 @@ export function ChartPreview({ visualization, result, compact = false, tile, das
     const kpiColor = getSemanticColor(label, 0, [GAPURA_GREEN_DARK]);
 
     return wrap(
-      <div className="flex flex-col items-center justify-center h-full min-h-[120px] p-4">
+      <div 
+        className="flex flex-col items-center justify-center h-full min-h-[120px] p-4 cursor-pointer"
+        onClick={(e) => { e.stopPropagation(); if (rawData.length > 0) openDrilldown(rawData, visualization.title || 'KPI Detail'); }}
+      >
         <div className="text-xs font-bold uppercase tracking-wider text-center mb-1" style={{ color: kpiColor }}>
           {label}
         </div>
@@ -1140,6 +1174,15 @@ export function ChartPreview({ visualization, result, compact = false, tile, das
                 fill={getSemanticColor(key, i, palette)} 
                 radius={horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]} 
                 animationDuration={1000}
+                cursor="pointer"
+                onClick={((entry: any, _index: number, event: any) => {
+                  if (event) event.stopPropagation();
+                  const xVal = String(entry?.payload?.[activeXKey] ?? '');
+                  const filtered = rawData.filter(r => String(r[activeXKey]) === xVal);
+                  if (filtered.length > 0) {
+                    openDrilldown(filtered, `${activeXKey}: ${xVal}`);
+                  }
+                }) as any}
                 label={showLabels ? { 
                   position: horizontal ? 'right' : 'top', 
                   fontSize: fontSize, 
@@ -1286,7 +1329,16 @@ export function ChartPreview({ visualization, result, compact = false, tile, das
                 stroke={getSemanticColor(key, i, palette)} 
                 strokeWidth={2} 
                 dot={compact ? {r: 2} : {r: 3}} 
+                activeDot={{ r: 5, cursor: 'pointer' }}
                 animationDuration={1000}
+                onClick={((entry: any, _index: number, event: any) => {
+                  if (event) event.stopPropagation();
+                  const xVal = String(entry?.payload?.[activeXKey] ?? '');
+                  const filtered = rawData.filter(r => String(r[activeXKey]) === xVal);
+                  if (filtered.length > 0) {
+                    openDrilldown(filtered, `${activeXKey}: ${xVal}`);
+                  }
+                }) as any}
               />
             ))}
           </LineChart>
@@ -1350,6 +1402,14 @@ export function ChartPreview({ visualization, result, compact = false, tile, das
                 fill={getSemanticColor(key, i, palette)} 
                 fillOpacity={0.2} 
                 animationDuration={1000}
+                onClick={((entry: any, _index: number, event: any) => {
+                  if (event) event.stopPropagation();
+                  const xVal = String(entry?.payload?.[activeXKey] ?? '');
+                  const filtered = rawData.filter(r => String(r[activeXKey]) === xVal);
+                  if (filtered.length > 0) {
+                    openDrilldown(filtered, `${activeXKey}: ${xVal}`);
+                  }
+                }) as any}
               />
             ))}
           </AreaChart>

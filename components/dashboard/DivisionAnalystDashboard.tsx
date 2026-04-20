@@ -747,8 +747,8 @@ export function DivisionAnalystDashboard({
             variant={isOpDivision ? 'op-executive' : 'default'}
             title={isOpDivision ? 'Pusat Analytics' : undefined}
             subtitle={isOpDivision ? 'Ringkasan operasional dan akses cepat Divisi Operasi' : undefined}
-            activeView={isOpDivision ? view : undefined}
-            onViewChange={isOpDivision ? setView : undefined}
+            activeView={undefined}
+            onViewChange={undefined}
           />
           {!isOpDivision && (
             <div className="mt-2 sm:mt-3 flex flex-wrap gap-1.5 sm:gap-2">
