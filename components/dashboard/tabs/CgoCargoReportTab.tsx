@@ -25,6 +25,8 @@ import {
   StatusBadge,
   KpiCard,
   CHART_PALETTE,
+  renderPieLabel,
+  PIE_LABEL_LINE_PROPS,
 } from './shared/chart-ui';
 import { useDrilldown } from '@/components/chart-detail/useDrilldown';
 
@@ -223,9 +225,9 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
       counts[cat] = (counts[cat] || 0) + 1;
     });
     const colorMap: Record<string, string> = {
-      Complaint: '#4fc3f7',
-      Irregularity: '#81c784',
-      Compliment: '#dce775',
+      Complaint: '#2563eb',
+      Irregularity: '#f59e0b',
+      Compliment: '#10b981',
     };
     return Object.entries(counts)
       .map(([name, value]) => ({ name, value, color: colorMap[name] || '#94a3b8' }))
@@ -268,8 +270,8 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
       counts[key].count++;
     });
     return Object.entries(counts)
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .slice(-12)
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .slice(0, 12)
       .map(([k, v]) => ({
         key: k,
         month: v.date.toLocaleString('en-US', { month: 'short', year: '2-digit' }),
@@ -323,10 +325,10 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
       if (v) map[v] = (map[v] || 0) + 1;
     });
     const colorMap: Record<string, string> = {
-      'Cargo Problems': '#4fc3f7',
-      'Operation': '#81c784',
-      'Baggage Handling': '#ffb74d',
-      'GSE': '#dce775',
+      'Cargo Problems': '#2563eb',
+      'Operation': '#f59e0b',
+      'Baggage Handling': '#ef4444',
+      'GSE': '#8b5cf6',
     };
     return Object.entries(map)
       .map(([name, value]) => ({ name, value, color: colorMap[name] || '#94a3b8' }))
@@ -474,7 +476,7 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
             <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-1 opacity-70">Report Category</h3>
             <p className="text-[10px] font-medium text-[var(--text-muted)] mb-6">Dimensi: Case Category &middot; Metric: Total</p>
             <div className="flex-1 flex items-center justify-center min-h-[200px]">
-              <ResponsiveContainer width="100%" height={220}>
+              <ResponsiveContainer width="100%" height={240}>
                 <PieChart>
                   <Pie
                     data={cgoCaseCategoryData}
@@ -483,8 +485,11 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
                     innerRadius={55}
                     outerRadius={85}
                     paddingAngle={3}
+                    strokeWidth={0}
                     dataKey="value"
                     nameKey="name"
+                    label={renderPieLabel}
+                    labelLine={PIE_LABEL_LINE_PROPS}
                     className="cursor-pointer"
                     onClick={(data: any) => {
                       if (!data || !data.name) return;
@@ -495,20 +500,28 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
                     {cgoCaseCategoryData.map((entry, idx) => (
                       <Cell key={`pie-${idx}`} fill={entry.color} />
                     ))}
-                    <LabelList dataKey="value" position="outside" style={{ fill: 'var(--text-primary)', fontSize: 12, fontWeight: 700 }} />
                   </Pie>
                   <Tooltip />
                 </PieChart>
               </ResponsiveContainer>
             </div>
-            <div className="flex flex-wrap gap-4 mt-2 justify-center">
-              {cgoCaseCategoryData.map((item) => (
-                <div key={item.name} className="flex items-center gap-1.5">
-                  <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-                  <span className="text-[10px] font-bold text-[var(--text-secondary)]">{item.name}</span>
-                  <span className="text-[10px] text-[var(--text-muted)]">({item.value})</span>
-                </div>
-              ))}
+            <div className="grid gap-2 sm:grid-cols-3 mt-2">
+              {cgoCaseCategoryData.map((item) => {
+                const total = cgoCaseCategoryData.reduce((s, d) => s + d.value, 0);
+                const pct = total > 0 ? Math.round((item.value / total) * 100) : 0;
+                return (
+                  <div key={item.name} className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.75)] bg-white/80 px-3 py-2.5">
+                    <div className="flex items-center gap-2 overflow-hidden">
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
+                      <span className="text-[10px] font-bold text-[var(--text-secondary)] truncate">{item.name}</span>
+                    </div>
+                    <div className="mt-1 flex items-baseline gap-1.5">
+                      <span className="text-sm font-black text-[var(--text-primary)]">{item.value}</span>
+                      <span className="text-[9px] font-bold text-[var(--text-muted)]">({pct}%)</span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -754,8 +767,11 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
                       innerRadius={40}
                       outerRadius={65}
                       paddingAngle={3}
+                      strokeWidth={0}
                       dataKey="value"
                       nameKey="name"
+                      label={renderPieLabel}
+                      labelLine={PIE_LABEL_LINE_PROPS}
                       className="cursor-pointer"
                       onClick={(data: any) => {
                         if (!data || !data.name) return;
@@ -775,14 +791,23 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
                 </ResponsiveContainer>
               </div>
             )}
-            <div className="flex flex-wrap gap-3 mt-2 justify-center">
-              {cgoSupportingEvidenceData.map((item) => (
-                <div key={item.name} className="flex items-center gap-1.5">
-                  <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-                  <span className="text-[10px] font-bold text-[var(--text-secondary)]">{item.name}</span>
-                  <span className="text-[10px] text-[var(--text-muted)]">({item.value})</span>
-                </div>
-              ))}
+            <div className="grid gap-2 sm:grid-cols-2 mt-2">
+              {cgoSupportingEvidenceData.map((item) => {
+                const total = cgoSupportingEvidenceData.reduce((s, d) => s + d.value, 0);
+                const pct = total > 0 ? Math.round((item.value / total) * 100) : 0;
+                return (
+                  <div key={item.name} className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.75)] bg-white/80 px-3 py-2.5">
+                    <div className="flex items-center gap-2 overflow-hidden">
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
+                      <span className="text-[10px] font-bold text-[var(--text-secondary)] truncate">{item.name}</span>
+                    </div>
+                    <div className="mt-1 flex items-baseline gap-1.5">
+                      <span className="text-sm font-black text-[var(--text-primary)]">{item.value}</span>
+                      <span className="text-[9px] font-bold text-[var(--text-muted)]">({pct}%)</span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -868,27 +893,33 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {cgoRootCauseRows.map((row, index) => {
-                    const totalColor = heatColor(row.total, Math.max(...cgoRootCauseRows.map((item) => item.total), 1));
-                    return (
-                      <tr key={`${row.branch}-${row.airlines}-${row.category}-${index}`} className="border-b border-gray-100 hover:bg-gray-50 cursor-pointer" onClick={() => {
-                        const filtered = cgoReports.filter(r => {
-                          const b = String(r.stations?.code || r.branch || '-').trim() || '-';
-                          const a = String(r.airlines || r.airline || '-').trim() || '-';
-                          const cat = String(r.terminal_area_category || r.apron_area_category || r.general_category || r.remarks_case || r.case_classification || '-').trim() || '-';
-                          const root = String(r.root_caused || r.identification_of_root || r.root_cause || '-').trim() || '-';
-                          return b === row.branch && a === row.airlines && cat === row.category && root === row.root;
-                        });
-                        openDrilldown(filtered, `${row.branch} / ${row.airlines} — ${row.category}`);
-                      }}>
-                        <td className="py-1.5 px-2 text-gray-800 whitespace-nowrap">{row.branch}</td>
-                        <td className="py-1.5 px-2 text-gray-800 whitespace-nowrap">{row.airlines}</td>
-                        <td className="py-1.5 px-2 text-gray-700 max-w-[220px]"><p className="line-clamp-2">{row.category}</p></td>
-                        <td className="py-1.5 px-2 text-gray-700 max-w-[240px]"><p className="line-clamp-2">{row.root}</p></td>
-                        <td className="py-1.5 px-2 text-center font-bold" style={{ backgroundColor: totalColor.bg, color: totalColor.fg }}>{row.total}</td>
-                      </tr>
-                    );
-                  })}
+                  {(() => {
+                    const maxTotal = Math.max(...cgoRootCauseRows.map((item) => item.total), 1);
+                    let prevBranch = '';
+                    return cgoRootCauseRows.map((row, index) => {
+                      const totalColor = heatColor(row.total, maxTotal);
+                      const showBranch = row.branch !== prevBranch;
+                      prevBranch = row.branch;
+                      return (
+                        <tr key={`${row.branch}-${row.airlines}-${row.category}-${index}`} className={`border-b border-gray-100 hover:bg-gray-50 cursor-pointer${showBranch && index > 0 ? ' border-t-2 border-t-gray-300' : ''}`} onClick={() => {
+                          const filtered = cgoReports.filter(r => {
+                            const b = String(r.stations?.code || r.branch || '-').trim() || '-';
+                            const a = String(r.airlines || r.airline || '-').trim() || '-';
+                            const cat = String(r.terminal_area_category || r.apron_area_category || r.general_category || r.remarks_case || r.case_classification || '-').trim() || '-';
+                            const root = String(r.root_caused || r.identification_of_root || r.root_cause || '-').trim() || '-';
+                            return b === row.branch && a === row.airlines && cat === row.category && root === row.root;
+                          });
+                          openDrilldown(filtered, `${row.branch} / ${row.airlines} — ${row.category}`);
+                        }}>
+                          <td className="py-1.5 px-2 text-gray-800 whitespace-nowrap font-bold">{showBranch ? row.branch : ''}</td>
+                          <td className="py-1.5 px-2 text-gray-800 whitespace-nowrap">{row.airlines}</td>
+                          <td className="py-1.5 px-2 text-gray-700 max-w-[220px]"><p className="line-clamp-2">{row.category}</p></td>
+                          <td className="py-1.5 px-2 text-gray-700 max-w-[240px]"><p className="line-clamp-2">{row.root}</p></td>
+                          <td className="py-1.5 px-2 text-center font-bold" style={{ backgroundColor: totalColor.bg, color: totalColor.fg }}>{row.total}</td>
+                        </tr>
+                      );
+                    });
+                  })()}
                 </tbody>
               </table>
             </div>
