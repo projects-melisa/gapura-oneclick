@@ -2,8 +2,16 @@
 
 import { Fragment, useMemo, useState } from 'react';
 import {
-  Cell, Tooltip,
+  Cell,
+  Tooltip,
   PieChart, Pie,
+  
+  Bar,
+  CartesianGrid,
+  XAxis,
+  YAxis,
+  Line,
+  LineChart,
 } from 'recharts';
 import {
   AlertTriangle,
@@ -23,6 +31,7 @@ import {
   KpiCard,
   renderPieLabel,
   PIE_LABEL_LINE_PROPS,
+  CustomTooltip,
 } from './shared/chart-ui';
 import { useDrilldown } from '@/components/chart-detail/useDrilldown';
 
@@ -30,6 +39,88 @@ import { useDrilldown } from '@/components/chart-detail/useDrilldown';
 
 interface DelayCodeReportTabProps {
   reports: Report[];
+}
+
+const MISSING_VALUES = new Set(['', '-', '#n/a', 'n/a', 'null', 'undefined', 'nil']);
+
+function normalizeValue(value: unknown): string {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const normalized = normalizeValue(item);
+      if (normalized) return normalized;
+    }
+    return '';
+  }
+
+  const normalized = String(value ?? '').trim();
+  if (!normalized) return '';
+  if (MISSING_VALUES.has(normalized.toLowerCase())) return '';
+  return normalized;
+}
+
+function readMappedValue(report: Report, keys: string[], fallback = '-'): string {
+  for (const key of keys) {
+    const mapped = normalizeValue((report as Record<string, unknown>)[key]);
+    if (mapped) return mapped;
+  }
+  return fallback;
+}
+
+function resolveDelayCode(report: Report): string {
+  return readMappedValue(report, ['delay_code', 'Delay Code', 'Delay_Code', 'kode_delay']);
+}
+
+function resolveDelayDuration(report: Report): string {
+  return readMappedValue(report, ['delay_duration', 'Delay Duration', 'Delay_Duration']);
+}
+
+function resolveBranch(report: Report): string {
+  return readMappedValue(report, ['branch', 'reporting_branch', 'station_code'], report.stations?.code || 'Unknown');
+}
+
+function resolveAirline(report: Report): string {
+  return readMappedValue(report, ['airlines', 'airline', 'Airlines'], 'Unknown');
+}
+
+function resolveCategory(report: Report): string {
+  return readMappedValue(
+    report,
+    ['category', 'main_category', 'irregularity_complain_category', 'accident_incident'],
+    'Uncategorized'
+  );
+}
+
+function resolveCaseClassification(report: Report): string {
+  return readMappedValue(report, ['case_classification', 'Case Classification', 'Case_Classification']);
+}
+
+function resolveIdentification(report: Report): string {
+  return readMappedValue(report, ['identification_of_root', 'Identification of Root', 'Identification_of_Root']);
+}
+
+function resolveIssueCause(report: Report): string {
+  return readMappedValue(report, ['issue_caused', 'Issue Caused', 'Issue_Caused']);
+}
+
+function resolveBreakdownCause(report: Report): string {
+  return readMappedValue(report, ['breakdown_caused', 'Breakdown Caused', 'Breakdown_Caused']);
+}
+
+function resolveEventDate(report: Report): Date | null {
+  const source = report.date_of_event || report.created_at;
+  if (!source) return null;
+  const parsed = new Date(source);
+  if (!Number.isNaN(parsed.getTime())) return parsed;
+  return null;
+}
+
+function parseDurationMinutes(value: string): number | null {
+  const normalized = normalizeValue(value);
+  if (!normalized) return null;
+  const numeric = normalized.match(/\d+(?:\.\d+)?/);
+  if (!numeric) return null;
+  const parsed = Number(numeric[0]);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 // ── Local Sub-Components ─────────────────────────────────────────────────────
@@ -79,18 +170,22 @@ function DelayDetailReportTable({ data }: { data: Report[] }) {
               const isExpanded = Boolean(expandedIds[rowId]);
               const isLastRow = idx === data.length - 1 && !isExpanded;
               const borderColor = !isLastRow ? 'border-b border-[oklch(0.9_0.01_90_/_0.5)]' : '';
-              const date = r.date_of_event
-                ? new Date(r.date_of_event).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+              const eventDate = resolveEventDate(r);
+              const date = eventDate
+                ? eventDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
                 : '-';
-              const branch = r.stations?.code || r.branch || '-';
+              const branch = resolveBranch(r);
+              const delayCode = resolveDelayCode(r);
+              const category = resolveCategory(r);
+              const airline = resolveAirline(r);
               return (
                 <Fragment key={rowId}>
                   <tr className="hover:bg-[var(--surface-2)]/60">
                     <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{date}</td>
-                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{r.category || r.main_category || '-'}</td>
+                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{category}</td>
                     <td className={`px-2 py-2 align-top font-semibold text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{branch}</td>
-                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{r.airlines || '-'}</td>
-                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap font-bold ${borderColor}`}>{(r as any).delay_code || '-'}</td>
+                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{airline}</td>
+                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap font-bold ${borderColor}`}>{delayCode}</td>
                     <td className={`px-2 py-2 align-top whitespace-nowrap ${borderColor}`}><StatusBadge status={r.severity || '-'} /></td>
                     <td className={`px-2 py-2 align-top whitespace-nowrap ${borderColor}`}><StatusBadge status={r.status} /></td>
                     <td className={`px-2 py-2 text-right align-top ${borderColor}`}>
@@ -104,10 +199,12 @@ function DelayDetailReportTable({ data }: { data: Report[] }) {
                     <tr className="bg-[var(--surface-0)]/80">
                       <td colSpan={8} className="border-b border-[oklch(0.9_0.01_90_/_0.5)] px-4 py-4">
                         <div className="grid gap-4 lg:grid-cols-2">
-                          <DetailBlock label="Report" value={(r as any).report || (r as any).description || '-'} />
-                          <DetailBlock label="Root Caused" value={(r as any).root_caused || (r as any).identification_of_root || '-'} />
-                          <DetailBlock label="Action Taken" value={(r as any).action_taken || '-'} />
-                          <DetailBlock label="Delay Code / Duration" value={`${(r as any).delay_code || '-'} / ${(r as any).delay_duration || '-'}`} />
+                          <DetailBlock label="Report" value={readMappedValue(r, ['report', 'description'])} />
+                          <DetailBlock label="Root Caused" value={readMappedValue(r, ['root_caused'], resolveIdentification(r))} />
+                          <DetailBlock label="Action Taken" value={readMappedValue(r, ['action_taken'])} />
+                          <DetailBlock label="Delay Code / Duration" value={`${delayCode} / ${resolveDelayDuration(r)}`} />
+                          <DetailBlock label="Case Classification" value={resolveCaseClassification(r)} />
+                          <DetailBlock label="Issue / Breakdown Caused" value={`${resolveIssueCause(r)} / ${resolveBreakdownCause(r)}`} />
                           <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
                             <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">Evidence Links</p>
                             <div className="space-y-2">
@@ -171,10 +268,126 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
 
   const delayCodeReports = useMemo(() =>
     reports.filter(r => {
-      const dc = String((r as any).delay_code || '').trim();
-      return dc !== '' && dc !== '#N/A' && dc !== '-';
+      return resolveDelayCode(r) !== '-';
     }),
   [reports]);
+
+  const delayCodeDistribution = useMemo(() => {
+    const bucket: Record<string, number> = {};
+    delayCodeReports.forEach((report) => {
+      const code = resolveDelayCode(report);
+      if (code === '-') return;
+      bucket[code] = (bucket[code] || 0) + 1;
+    });
+
+    const sorted = Object.entries(bucket)
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value);
+
+    const visible = sorted.slice(0, 8);
+    const remaining = sorted.slice(8).reduce((sum, item) => sum + item.value, 0);
+    if (remaining > 0) {
+      visible.push({ name: 'OTHERS', value: remaining });
+    }
+    return visible;
+  }, [delayCodeReports]);
+
+  const topDelayCodes = useMemo(() => {
+    return [...delayCodeDistribution]
+      .filter((item) => item.name !== 'OTHERS')
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 10);
+  }, [delayCodeDistribution]);
+
+  const delayByBranch = useMemo(() => {
+    const map: Record<string, number> = {};
+    delayCodeReports.forEach((report) => {
+      const branch = resolveBranch(report);
+      map[branch] = (map[branch] || 0) + 1;
+    });
+
+    return Object.entries(map)
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 20);
+  }, [delayCodeReports]);
+
+  const delayByAirline = useMemo(() => {
+    const map: Record<string, number> = {};
+    delayCodeReports.forEach((report) => {
+      const airline = resolveAirline(report);
+      map[airline] = (map[airline] || 0) + 1;
+    });
+
+    return Object.entries(map)
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 20);
+  }, [delayCodeReports]);
+
+  const delayMonthlyTrend = useMemo(() => {
+    const map = new Map<string, { label: string; total: number; durationTotal: number; durationCount: number }>();
+
+    delayCodeReports.forEach((report) => {
+      const date = resolveEventDate(report);
+      if (!date) return;
+      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+      const monthLabel = date.toLocaleString('en-US', { month: 'short', year: '2-digit' }).toUpperCase();
+
+      if (!map.has(monthKey)) {
+        map.set(monthKey, { label: monthLabel, total: 0, durationTotal: 0, durationCount: 0 });
+      }
+
+      const row = map.get(monthKey)!;
+      row.total += 1;
+
+      const duration = parseDurationMinutes(resolveDelayDuration(report));
+      if (duration !== null) {
+        row.durationTotal += duration;
+        row.durationCount += 1;
+      }
+    });
+
+    return Array.from(map.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([key, value]) => ({
+        key,
+        month: value.label,
+        total: value.total,
+        avgDuration: value.durationCount > 0 ? Number((value.durationTotal / value.durationCount).toFixed(1)) : 0,
+      }));
+  }, [delayCodeReports]);
+
+  const delayByCategoryPivot = useMemo(() => {
+    const categorySet = new Set<string>();
+    const matrix = new Map<string, Record<string, number>>();
+
+    delayCodeReports.forEach((report) => {
+      const code = resolveDelayCode(report);
+      const category = resolveCategory(report);
+      categorySet.add(category);
+
+      if (!matrix.has(code)) matrix.set(code, {});
+      const row = matrix.get(code)!;
+      row[category] = (row[category] || 0) + 1;
+    });
+
+    const categories = Array.from(categorySet).sort((a, b) => a.localeCompare(b));
+    const rows = Array.from(matrix.entries())
+      .map(([code, values]) => {
+        const total = Object.values(values).reduce((sum, value) => sum + value, 0);
+        return { code, values, total };
+      })
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 12);
+
+    const maxByCategory: Record<string, number> = {};
+    categories.forEach((category) => {
+      maxByCategory[category] = Math.max(1, ...rows.map((row) => row.values[category] || 0));
+    });
+
+    return { categories, rows, maxByCategory };
+  }, [delayCodeReports]);
 
   const severityReports = useMemo(() =>
     reports.filter(r => {
@@ -213,7 +426,7 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
   const severityByAirline = useMemo(() => {
     const map: Record<string, number> = {};
     severityReports.forEach(r => {
-      const airline = String(r.airlines || (r as any).airline || 'Unknown').trim() || 'Unknown';
+      const airline = resolveAirline(r);
       map[airline] = (map[airline] || 0) + 1;
     });
     return Object.entries(map).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
@@ -234,11 +447,29 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
 
   const sortedSeverityReports = useMemo(() =>
     [...severityReports].sort((a, b) => {
-      const dA = a.date_of_event ? new Date(a.date_of_event).getTime() : 0;
-      const dB = b.date_of_event ? new Date(b.date_of_event).getTime() : 0;
+      const dA = resolveEventDate(a)?.getTime() || 0;
+      const dB = resolveEventDate(b)?.getTime() || 0;
       return dB - dA;
     }),
   [severityReports]);
+
+  const archiveReports = useMemo(() => {
+    const merged = [...delayCodeReports, ...sortedSeverityReports];
+    const deduped = new Map<string, Report>();
+
+    merged.forEach((report, index) => {
+      const key = String(report.id || `row-${index}`);
+      if (!deduped.has(key)) {
+        deduped.set(key, report);
+      }
+    });
+
+    return Array.from(deduped.values()).sort((a, b) => {
+      const dA = resolveEventDate(a)?.getTime() || 0;
+      const dB = resolveEventDate(b)?.getTime() || 0;
+      return dB - dA;
+    });
+  }, [delayCodeReports, sortedSeverityReports]);
 
   if (reports.length === 0) {
     return (
@@ -258,7 +489,7 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
       <SummarySectionCard
         badge="Delay Code Report"
         title="Executive Summary"
-        subtitle="Ringkasan coverage field Delay Code dan Severity Level — framework charts akan terisi otomatis saat data tersedia."
+        subtitle="Ringkasan coverage field Delay Code dan Severity Level berdasarkan data live Google Sheets."
       >
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-6">
           <KpiCard label="Total Reports" value={reports.length} icon={FileStack} accent="oklch(0.55 0.14 240)" />
@@ -274,7 +505,7 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
               <div className="text-sm font-black uppercase tracking-[0.18em] text-[oklch(0.48_0.12_72)]">Delay Code Field Status</div>
               <p className="text-sm leading-6 text-[var(--text-primary)]">
                 Kolom <span className="font-black">Delay Code</span> tersedia di Google Sheets header tetapi saat ini <span className="font-black">{delayCodeReports.length} / {reports.length}</span> terisi.
-                Charts di Section 2 menampilkan kerangka kosong yang akan terisi otomatis saat data Delay Code dimasukkan ke Google Sheets.
+                Section 2 menampilkan mapping aktual per subsection (distribution, branch, airlines, trend, dan pivot category).
               </p>
               <p className="text-sm leading-6 text-[var(--text-secondary)]">
                 Section 3 (Severity Level) sudah menampilkan data live dari <span className="font-bold">{severityReports.length}</span> reports yang memiliki Severity Level.
@@ -290,25 +521,174 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
       <SummarySectionCard
         badge="Delay Code Report"
         title="Delay Code Analysis"
-        subtitle="Charts di bawah ini akan terisi secara otomatis saat kolom Delay Code di Google Sheets mulai diisi. Saat ini menampilkan kerangka kosong."
+        subtitle="Breakdown live Delay Code lintas subsection: distribution, branch/airline, tren bulanan, dan pivot category."
       >
-        {/* Row 1: Donut + Top Codes */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-          <EmptyChartPlaceholder title="Delay Code Distribution" dimension="Delay Code" metric="Count" />
-          <EmptyChartPlaceholder title="Top Delay Codes" dimension="Delay Code" metric="Count" />
-        </div>
+        {delayCodeReports.length === 0 ? (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 mb-3 sm:mb-4">
+            <EmptyChartPlaceholder title="Delay Code Distribution" dimension="Delay Code" metric="Count" />
+            <EmptyTablePlaceholder title="Delay Code × Report Category" rows="Delay Code" cols="Report Category" />
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 mb-3 sm:mb-4">
+              <div className="card-glass p-3 sm:p-5 transition-all duration-300 hover:shadow-2xl">
+                <h3 className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.18em] text-[var(--text-muted)] mb-1">Delay Code Distribution</h3>
+                <p className="text-[9px] sm:text-[10px] font-medium text-[var(--text-muted)] mb-2.5 sm:mb-3">Dimensi: Delay Code · Metric: Total</p>
+                <div className="h-[190px] sm:h-[220px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={delayCodeDistribution}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={45}
+                        outerRadius={78}
+                        dataKey="value"
+                        nameKey="name"
+                        paddingAngle={3}
+                        label={renderPieLabel}
+                        labelLine={PIE_LABEL_LINE_PROPS}
+                        onClick={(datum) => {
+                          if (!datum?.name) return;
+                          const filtered = delayCodeReports.filter((report) => resolveDelayCode(report) === datum.name);
+                          openDrilldown(filtered, `Delay Code: ${datum.name}`);
+                        }}
+                      >
+                        {delayCodeDistribution.map((_, index) => (
+                          <Cell key={`delay-code-pie-${index}`} fill={index % 2 === 0 ? 'oklch(0.63 0.18 152)' : 'oklch(0.58 0.15 235)'} />
+                        ))}
+                      </Pie>
+                      <Tooltip content={<CustomTooltip />} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
 
-        {/* Row 2: By Branch + By Airlines */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-          <EmptyChartPlaceholder title="Delay Code by Branch" dimension="Branch" metric="Count" />
-          <EmptyChartPlaceholder title="Delay Code by Airlines" dimension="Airlines" metric="Count" />
-        </div>
+              <div className="card-glass p-3 sm:p-5 transition-all duration-300 hover:shadow-2xl">
+                <h3 className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.18em] text-[var(--text-muted)] mb-1">Top Delay Codes</h3>
+                <p className="text-[9px] sm:text-[10px] font-medium text-[var(--text-muted)] mb-2.5 sm:mb-3">Dimensi: Delay Code · Top 10</p>
+                <CategoryBarList
+                  data={topDelayCodes}
+                  color="oklch(0.64 0.18 152)"
+                  onClick={(item) => {
+                    const filtered = delayCodeReports.filter((report) => resolveDelayCode(report) === item.name);
+                    openDrilldown(filtered, `Top Delay Code: ${item.name}`);
+                  }}
+                />
+              </div>
+            </div>
 
-        {/* Row 3: Monthly Trend + Pivot Table */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-          <EmptyChartPlaceholder title="Monthly Delay Trend" dimension="Month" metric="Count" />
-          <EmptyTablePlaceholder title="Delay Code × Report Category" rows="Delay Code" cols="Complaint / Irregularity / Compliment" />
-        </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 mb-3 sm:mb-4">
+              <div className="card-glass p-3 sm:p-5 transition-all duration-300 hover:shadow-2xl">
+                <h3 className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.18em] text-[var(--text-muted)] mb-1">Delay Code by Branch</h3>
+                <p className="text-[9px] sm:text-[10px] font-medium text-[var(--text-muted)] mb-2.5 sm:mb-3">Dimensi: Branch · Metric: Total Delay Reports</p>
+                <CategoryBarList
+                  data={delayByBranch}
+                  color="oklch(0.61 0.13 236)"
+                  onClick={(item) => {
+                    const filtered = delayCodeReports.filter((report) => resolveBranch(report) === item.name);
+                    openDrilldown(filtered, `Delay by Branch: ${item.name}`);
+                  }}
+                />
+              </div>
+
+              <div className="card-glass p-3 sm:p-5 transition-all duration-300 hover:shadow-2xl">
+                <h3 className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.18em] text-[var(--text-muted)] mb-1">Delay Code by Airlines</h3>
+                <p className="text-[9px] sm:text-[10px] font-medium text-[var(--text-muted)] mb-2.5 sm:mb-3">Dimensi: Airlines · Metric: Total Delay Reports</p>
+                <CategoryBarList
+                  data={delayByAirline}
+                  color="oklch(0.73 0.14 82)"
+                  onClick={(item) => {
+                    const filtered = delayCodeReports.filter((report) => resolveAirline(report) === item.name);
+                    openDrilldown(filtered, `Delay by Airlines: ${item.name}`);
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 sm:gap-4 mb-3 sm:mb-4">
+              <div className="card-glass p-3 sm:p-5 transition-all duration-300 hover:shadow-2xl">
+                <h3 className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.18em] text-[var(--text-muted)] mb-1">Monthly Delay Trend</h3>
+                <p className="text-[9px] sm:text-[10px] font-medium text-[var(--text-muted)] mb-2.5 sm:mb-3">Bar: Delay Reports · Line: Avg Delay Duration (minutes)</p>
+                <div className="h-[220px] sm:h-[260px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={delayMonthlyTrend} margin={{ top: 12, right: 12, bottom: 8, left: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0.01 145 / 0.7)" />
+                      <XAxis dataKey="month" tick={{ fontSize: 10, fontWeight: 700 }} />
+                      <YAxis yAxisId="left" tick={{ fontSize: 10 }} allowDecimals={false} />
+                      <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 10 }} allowDecimals={false} />
+                      <Tooltip content={<CustomTooltip />} />
+                      <Bar
+                        yAxisId="left"
+                        dataKey="total"
+                        name="Delay Reports"
+                        radius={[4, 4, 0, 0]}
+                        fill="oklch(0.62 0.16 155)"
+                      />
+                      <Line
+                        yAxisId="right"
+                        type="monotone"
+                        dataKey="avgDuration"
+                        name="Avg Duration (min)"
+                        stroke="oklch(0.59 0.15 236)"
+                        strokeWidth={2}
+                        dot={{ r: 2.5 }}
+                        activeDot={{ r: 4 }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="card-glass p-3 sm:p-5 transition-all duration-300 hover:shadow-2xl overflow-hidden">
+                <h3 className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.18em] text-[var(--text-muted)] mb-1">Delay Code × Report Category</h3>
+                <p className="text-[9px] sm:text-[10px] font-medium text-[var(--text-muted)] mb-2.5 sm:mb-3">Rows: Delay Code · Columns: Report Category</p>
+                <div className="max-h-[250px] sm:max-h-[300px] overflow-auto rounded-xl border border-[oklch(0.9_0.02_145_/_0.7)]">
+                  <table className="min-w-full text-[9px] sm:text-[10px]">
+                    <thead className="sticky top-0 z-10 bg-[oklch(0.985_0.01_145)]">
+                      <tr>
+                        <th className="px-1.5 sm:px-2 py-1.5 sm:py-2 text-left font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Delay Code</th>
+                        {delayByCategoryPivot.categories.map((category) => (
+                          <th key={category} className="px-1.5 sm:px-2 py-1.5 sm:py-2 text-center font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap">{category}</th>
+                        ))}
+                        <th className="px-1.5 sm:px-2 py-1.5 sm:py-2 text-right font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {delayByCategoryPivot.rows.map((row) => (
+                        <tr key={row.code} className="border-t border-[oklch(0.9_0.01_145_/_0.5)] hover:bg-[var(--surface-2)]/45">
+                          <td className="px-1.5 sm:px-2 py-1 sm:py-1.5 font-bold text-[var(--text-primary)] whitespace-nowrap">{row.code}</td>
+                          {delayByCategoryPivot.categories.map((category) => {
+                            const value = row.values[category] || 0;
+                            const tone = heatColor(value, delayByCategoryPivot.maxByCategory[category]);
+                            const isClickable = value > 0;
+                            return (
+                              <td
+                                key={`${row.code}-${category}`}
+                                className={`px-1.5 sm:px-2 py-1 sm:py-1.5 text-center font-semibold ${isClickable ? 'cursor-pointer transition-transform hover:scale-[1.04]' : ''}`}
+                                style={{ backgroundColor: tone.bg, color: tone.fg }}
+                                onClick={() => {
+                                  if (!isClickable) return;
+                                  const filtered = delayCodeReports.filter(
+                                    (report) => resolveDelayCode(report) === row.code && resolveCategory(report) === category
+                                  );
+                                  openDrilldown(filtered, `${row.code} — ${category}`);
+                                }}
+                              >
+                                {value > 0 ? value : '-'}
+                              </td>
+                            );
+                          })}
+                          <td className="px-1.5 sm:px-2 py-1 sm:py-1.5 text-right font-black text-[var(--text-primary)]">{row.total}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
       </SummarySectionCard>
 
       {/* ═══════════════════════════════════════════════════════════════════════
@@ -344,7 +724,7 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
                         label={renderPieLabel}
                         labelLine={PIE_LABEL_LINE_PROPS}
                         className="cursor-pointer"
-                        onClick={(data: any) => {
+                        onClick={(data) => {
                           if (!data || !data.name) return;
                           const filtered = severityReports.filter(r => String(r.severity || '').trim() === data.name);
                           openDrilldown(filtered, `Severity: ${data.name}`);
@@ -407,7 +787,7 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
                 data={severityByAirline}
                 color="oklch(0.55 0.14 240)"
                 onClick={(item) => {
-                  const filtered = severityReports.filter(r => String(r.airlines || (r as any).airline || 'Unknown').trim() === item.name);
+                  const filtered = severityReports.filter(r => resolveAirline(r) === item.name);
                   openDrilldown(filtered, `Severity by Airline: ${item.name}`);
                 }}
               />
@@ -431,7 +811,6 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
               const maxTotal = Math.max(...severityByCategory.map(r => r.total), 1);
               const sevMaxes: Record<string, number> = {};
               sevColumns.forEach(sev => { sevMaxes[sev] = Math.max(...severityByCategory.map(r => (r[sev] as number) || 0), 1); });
-              const sevColorMap: Record<string, string> = { 'TOP RISK': '#dc2626', 'HIGH RISK': '#ea580c', 'HIGH': '#f59e0b', 'MEDIUM': '#2563eb', 'LOW': '#10b981' };
 
               return (
                 <div className="overflow-x-auto">
@@ -484,12 +863,12 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
       <SummarySectionCard
         badge="Delay Code Report"
         title="Detail Archive"
-        subtitle="Arsip lengkap reports yang memiliki Delay Code atau Severity Level."
+        subtitle="Arsip lengkap reports yang memiliki Delay Code dan/atau Severity Level (deduplicated)."
       >
         <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl">
           <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-1 opacity-70">Delay Code & Severity Records</h3>
-          <p className="text-[10px] font-medium text-[var(--text-muted)] mb-6">Menampilkan {Math.min(sortedSeverityReports.length, reports.length)} records (sorted by newest)</p>
-          <DelayDetailReportTable data={sortedSeverityReports} />
+          <p className="text-[10px] font-medium text-[var(--text-muted)] mb-6">Menampilkan {Math.min(archiveReports.length, reports.length)} records (sorted by newest)</p>
+          <DelayDetailReportTable data={archiveReports} />
         </div>
       </SummarySectionCard>
       {DrilldownRenderer()}
