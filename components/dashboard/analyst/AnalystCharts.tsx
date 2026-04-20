@@ -832,13 +832,12 @@ export default function AnalystCharts({
     setGlobalFilters,
     availableOptions,
 }: AnalystChartsProps) {
-    const TABS = ['summary', 'sqi', 'joumpa', 'delay', 'gse', 'cgo_cargo'] as const;
+    const TABS = ['summary', 'sqi', 'joumpa', 'gse', 'cgo_cargo'] as const;
     type AnalystTab = typeof TABS[number];
     const TAB_LABELS: Record<AnalystTab, string> = {
         summary: 'Summary Report',
         sqi: 'Service Quality Improvement',
         joumpa: 'Joumpa Service',
-        delay: 'Delay Code Report',
         gse: 'GSE Performance',
         cgo_cargo: 'CGO Cargo Report',
     };
