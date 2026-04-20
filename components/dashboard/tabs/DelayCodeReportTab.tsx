@@ -106,6 +106,26 @@ function resolveBreakdownCause(report: Report): string {
   return readMappedValue(report, ['breakdown_caused', 'Breakdown Caused', 'Breakdown_Caused']);
 }
 
+function normalizeSeverityLevel(value: string): string {
+  const normalized = normalizeValue(value).toUpperCase();
+  if (!normalized) return '-';
+  if (normalized.includes('TOP RISK') || normalized === 'CRITICAL' || normalized === 'URGENT') return 'TOP RISK';
+  if (normalized.includes('HIGH RISK')) return 'HIGH RISK';
+  if (normalized === 'HIGH') return 'HIGH';
+  if (normalized === 'MEDIUM') return 'MEDIUM';
+  if (normalized === 'LOW') return 'LOW';
+  return normalized;
+}
+
+function resolveSeverityLevel(report: Report): string {
+  const raw = readMappedValue(
+    report,
+    ['severity_level', 'Severity Level', 'Severity_Level', 'severity', 'Severity'],
+    '-'
+  );
+  return normalizeSeverityLevel(raw);
+}
+
 function resolveEventDate(report: Report): Date | null {
   const source = report.date_of_event || report.created_at;
   if (!source) return null;
@@ -131,6 +151,26 @@ function DetailBlock({ label, value }: { label: string; value: string }) {
       <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">{label}</p>
       <p className="text-sm leading-7 text-[var(--text-primary)]">{value}</p>
     </div>
+  );
+}
+
+function SeverityBadge({ severity }: { severity: string }) {
+  const normalized = normalizeSeverityLevel(severity);
+  const styleMap: Record<string, string> = {
+    'TOP RISK': 'bg-[oklch(0.93_0.07_20_/_0.95)] text-[oklch(0.49_0.19_20)] border-[oklch(0.83_0.1_20_/_0.9)]',
+    'HIGH RISK': 'bg-[oklch(0.95_0.08_55_/_0.95)] text-[oklch(0.48_0.17_55)] border-[oklch(0.86_0.1_55_/_0.9)]',
+    'HIGH': 'bg-[oklch(0.96_0.08_75_/_0.95)] text-[oklch(0.47_0.15_75)] border-[oklch(0.88_0.09_75_/_0.9)]',
+    'MEDIUM': 'bg-[oklch(0.95_0.06_245_/_0.95)] text-[oklch(0.44_0.15_245)] border-[oklch(0.86_0.08_245_/_0.9)]',
+    'LOW': 'bg-[oklch(0.95_0.05_150_/_0.95)] text-[oklch(0.4_0.12_150)] border-[oklch(0.85_0.07_150_/_0.9)]',
+    '-': 'bg-[oklch(0.96_0.01_250_/_0.95)] text-[oklch(0.48_0.02_250)] border-[oklch(0.88_0.02_250_/_0.9)]',
+  };
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] whitespace-nowrap ${styleMap[normalized] || styleMap['-']}`}
+    >
+      {normalized}
+    </span>
   );
 }
 
@@ -178,6 +218,7 @@ function DelayDetailReportTable({ data }: { data: Report[] }) {
               const delayCode = resolveDelayCode(r);
               const category = resolveCategory(r);
               const airline = resolveAirline(r);
+              const severityLevel = resolveSeverityLevel(r);
               return (
                 <Fragment key={rowId}>
                   <tr className="hover:bg-[var(--surface-2)]/60">
@@ -186,7 +227,7 @@ function DelayDetailReportTable({ data }: { data: Report[] }) {
                     <td className={`px-2 py-2 align-top font-semibold text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{branch}</td>
                     <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{airline}</td>
                     <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap font-bold ${borderColor}`}>{delayCode}</td>
-                    <td className={`px-2 py-2 align-top whitespace-nowrap ${borderColor}`}><StatusBadge status={r.severity || '-'} /></td>
+                    <td className={`px-2 py-2 align-top whitespace-nowrap ${borderColor}`}><SeverityBadge severity={severityLevel} /></td>
                     <td className={`px-2 py-2 align-top whitespace-nowrap ${borderColor}`}><StatusBadge status={r.status} /></td>
                     <td className={`px-2 py-2 text-right align-top ${borderColor}`}>
                       <button type="button" onClick={() => toggleRow(rowId)} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] transition-all ${isExpanded ? 'border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)]' : 'border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] text-white'}`}>
@@ -214,7 +255,7 @@ function DelayDetailReportTable({ data }: { data: Report[] }) {
                           <div className="flex items-center justify-between rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 px-4 py-3">
                             <div>
                               <p className="text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">Status / Severity</p>
-                              <p className="text-lg font-black text-[var(--text-primary)]"><StatusBadge status={r.status} /> / <StatusBadge status={r.severity || '-'} /></p>
+                              <p className="text-lg font-black text-[var(--text-primary)]"><StatusBadge status={r.status} /> / <SeverityBadge severity={severityLevel} /></p>
                             </div>
                           </div>
                         </div>
@@ -391,7 +432,7 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
 
   const severityReports = useMemo(() =>
     reports.filter(r => {
-      const sev = String(r.severity || '').trim();
+      const sev = resolveSeverityLevel(r);
       return sev !== '' && sev !== '#N/A' && sev !== '-';
     }),
   [reports]);
@@ -399,7 +440,7 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
   const severityDistribution = useMemo(() => {
     const counts: Record<string, number> = {};
     severityReports.forEach(r => {
-      const sev = String(r.severity || '').trim();
+      const sev = resolveSeverityLevel(r);
       if (sev) counts[sev] = (counts[sev] || 0) + 1;
     });
     const colorMap: Record<string, string> = {
@@ -436,7 +477,7 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
     const map: Record<string, Record<string, number>> = {};
     severityReports.forEach(r => {
       const cat = String(r.category || r.main_category || 'Unknown').trim();
-      const sev = String(r.severity || 'Unknown').trim();
+      const sev = resolveSeverityLevel(r);
       if (!map[cat]) map[cat] = {};
       map[cat][sev] = (map[cat][sev] || 0) + 1;
     });
@@ -700,16 +741,16 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
         subtitle="Data live dari Severity Level yang sudah terisi di Google Sheets."
       >
         {/* Severity Distribution Donut + By Branch */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
-          <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl flex flex-col">
-            <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-1 opacity-70">Severity Distribution</h3>
-            <p className="text-[10px] font-medium text-[var(--text-muted)] mb-4">Dimensi: Severity Level &middot; Metric: Total</p>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4 mb-3 sm:mb-4">
+          <div className="card-glass p-3 sm:p-6 group transition-all duration-500 hover:shadow-2xl flex flex-col">
+            <h3 className="text-[9px] sm:text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-1 opacity-70">Severity Distribution</h3>
+            <p className="text-[9px] sm:text-[10px] font-medium text-[var(--text-muted)] mb-3 sm:mb-4">Dimensi: Severity Level &middot; Metric: Total</p>
             {severityDistribution.length === 0 ? (
               <div className="flex-1 flex items-center justify-center min-h-[180px] text-sm text-gray-400">No severity data</div>
             ) : (
               <>
-                <div className="flex-1 flex items-center justify-center min-h-[200px]">
-                  <ResponsiveContainer width="100%" height={220}>
+                <div className="flex-1 flex items-center justify-center min-h-[170px] sm:min-h-[200px]">
+                  <ResponsiveContainer width="100%" height={200}>
                     <PieChart>
                       <Pie
                         data={severityDistribution}
@@ -726,7 +767,7 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
                         className="cursor-pointer"
                         onClick={(data) => {
                           if (!data || !data.name) return;
-                          const filtered = severityReports.filter(r => String(r.severity || '').trim() === data.name);
+                          const filtered = severityReports.filter(r => resolveSeverityLevel(r) === data.name);
                           openDrilldown(filtered, `Severity: ${data.name}`);
                         }}
                       >
@@ -738,18 +779,18 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2 mt-2">
+                <div className="grid gap-1.5 sm:gap-2 sm:grid-cols-2 mt-2">
                   {severityDistribution.map((item) => {
                     const total = severityDistribution.reduce((s, d) => s + d.value, 0);
                     const pct = total > 0 ? Math.round((item.value / total) * 100) : 0;
                     return (
-                      <div key={item.name} className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.75)] bg-white/80 px-3 py-2.5">
-                        <div className="flex items-center gap-2">
+                      <div key={item.name} className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.75)] bg-white/80 px-2.5 sm:px-3 py-2 sm:py-2.5">
+                        <div className="flex items-center gap-1.5 sm:gap-2">
                           <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
-                          <span className="text-[10px] font-bold text-[var(--text-secondary)] truncate">{item.name}</span>
+                          <span className="text-[9px] sm:text-[10px] font-bold text-[var(--text-secondary)] truncate">{item.name}</span>
                         </div>
-                        <div className="mt-1 flex items-baseline gap-1.5">
-                          <span className="text-sm font-black text-[var(--text-primary)]">{item.value}</span>
+                        <div className="mt-1 flex items-baseline gap-1">
+                          <span className="text-[13px] sm:text-sm font-black text-[var(--text-primary)]">{item.value}</span>
                           <span className="text-[9px] font-bold text-[var(--text-muted)]">({pct}%)</span>
                         </div>
                       </div>
@@ -761,10 +802,10 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
           </div>
 
           {/* Severity by Branch */}
-          <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl">
-            <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-6 opacity-70">Severity by Branch</h3>
+          <div className="card-glass p-3 sm:p-6 group transition-all duration-500 hover:shadow-2xl">
+            <h3 className="text-[9px] sm:text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-3 sm:mb-6 opacity-70">Severity by Branch</h3>
             {severityByBranch.length === 0 ? (
-              <div className="flex items-center justify-center h-[200px] text-sm text-gray-400">No data</div>
+              <div className="flex items-center justify-center h-[170px] sm:h-[200px] text-sm text-gray-400">No data</div>
             ) : (
               <CategoryBarList
                 data={severityByBranch}
@@ -778,10 +819,10 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
           </div>
 
           {/* Severity by Airlines */}
-          <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl">
-            <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-6 opacity-70">Severity by Airlines</h3>
+          <div className="card-glass p-3 sm:p-6 group transition-all duration-500 hover:shadow-2xl">
+            <h3 className="text-[9px] sm:text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-3 sm:mb-6 opacity-70">Severity by Airlines</h3>
             {severityByAirline.length === 0 ? (
-              <div className="flex items-center justify-center h-[200px] text-sm text-gray-400">No data</div>
+              <div className="flex items-center justify-center h-[170px] sm:h-[200px] text-sm text-gray-400">No data</div>
             ) : (
               <CategoryBarList
                 data={severityByAirline}
@@ -796,9 +837,9 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
         </div>
 
         {/* Severity by Report Category */}
-        <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl overflow-hidden">
-          <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-1 opacity-70">Severity by Report Category</h3>
-          <p className="text-[10px] font-medium text-[var(--text-muted)] mb-6">Rows: Report Category &middot; Columns: Severity Level</p>
+        <div className="card-glass p-3 sm:p-6 group transition-all duration-500 hover:shadow-2xl overflow-hidden">
+          <h3 className="text-[9px] sm:text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-1 opacity-70">Severity by Report Category</h3>
+          <p className="text-[9px] sm:text-[10px] font-medium text-[var(--text-muted)] mb-3 sm:mb-6">Rows: Report Category &middot; Columns: Severity Level</p>
           {severityByCategory.length === 0 ? (
             <div className="flex items-center justify-center h-[140px] text-sm text-gray-400">No data</div>
           ) : (
@@ -814,15 +855,15 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
 
               return (
                 <div className="overflow-x-auto">
-                  <div className="max-h-[260px] overflow-y-auto">
-                    <table className="w-full text-xs min-w-[400px]">
+                  <div className="max-h-[220px] sm:max-h-[260px] overflow-y-auto">
+                    <table className="w-full text-[9px] sm:text-xs min-w-[360px] sm:min-w-[400px]">
                       <thead className="sticky top-0 z-10">
                         <tr className="bg-slate-100 text-black border-b border-gray-300">
-                          <th className="text-left py-2 px-3 font-black uppercase tracking-widest text-[9px]">Category</th>
+                          <th className="text-left py-1.5 sm:py-2 px-2 sm:px-3 font-black uppercase tracking-widest text-[9px]">Category</th>
                           {sevColumns.map(sev => (
-                            <th key={sev} className="text-center py-2 px-2 font-black uppercase tracking-widest text-[9px]">{sev}</th>
+                            <th key={sev} className="text-center py-1.5 sm:py-2 px-1.5 sm:px-2 font-black uppercase tracking-widest text-[9px]">{sev}</th>
                           ))}
-                          <th className="text-center py-2 px-2 font-black uppercase tracking-widest text-[9px]">Total</th>
+                          <th className="text-center py-1.5 sm:py-2 px-1.5 sm:px-2 font-black uppercase tracking-widest text-[9px]">Total</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -830,20 +871,20 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
                           const tC = heatColor(row.total, maxTotal);
                           return (
                             <tr key={row.category} className="border-b border-gray-100 hover:bg-gray-50">
-                              <td className="py-1.5 px-2 font-medium text-gray-800">{row.category}</td>
+                              <td className="py-1 sm:py-1.5 px-1.5 sm:px-2 font-medium text-gray-800">{row.category}</td>
                               {sevColumns.map(sev => {
                                 const val = (row[sev] as number) || 0;
                                 const c = heatColor(val, sevMaxes[sev]);
                                 return (
-                                  <td key={sev} className={`py-1.5 px-2 text-center font-medium ${val > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: c.bg, color: c.fg }} onClick={() => {
+                                  <td key={sev} className={`py-1 sm:py-1.5 px-1.5 sm:px-2 text-center font-medium ${val > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: c.bg, color: c.fg }} onClick={() => {
                                     if (val > 0) {
-                                      const filtered = severityReports.filter(r => String(r.category || r.main_category || '').trim() === row.category && String(r.severity || '').trim() === sev);
+                                      const filtered = severityReports.filter(r => String(r.category || r.main_category || '').trim() === row.category && resolveSeverityLevel(r) === sev);
                                       openDrilldown(filtered, `${row.category} — ${sev}`);
                                     }
                                   }}>{val || '-'}</td>
                                 );
                               })}
-                              <td className="py-1.5 px-2 text-center font-bold" style={{ backgroundColor: tC.bg, color: tC.fg }}>{row.total}</td>
+                              <td className="py-1 sm:py-1.5 px-1.5 sm:px-2 text-center font-bold" style={{ backgroundColor: tC.bg, color: tC.fg }}>{row.total}</td>
                             </tr>
                           );
                         })}
@@ -865,9 +906,9 @@ export function DelayCodeReportTab({ reports }: DelayCodeReportTabProps) {
         title="Detail Archive"
         subtitle="Arsip lengkap reports yang memiliki Delay Code dan/atau Severity Level (deduplicated)."
       >
-        <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl">
-          <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-1 opacity-70">Delay Code & Severity Records</h3>
-          <p className="text-[10px] font-medium text-[var(--text-muted)] mb-6">Menampilkan {Math.min(archiveReports.length, reports.length)} records (sorted by newest)</p>
+        <div className="card-glass p-3 sm:p-6 group transition-all duration-500 hover:shadow-2xl">
+          <h3 className="text-[9px] sm:text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-1 opacity-70">Delay Code & Severity Records</h3>
+          <p className="text-[9px] sm:text-[10px] font-medium text-[var(--text-muted)] mb-3 sm:mb-6">Menampilkan {Math.min(archiveReports.length, reports.length)} records (sorted by newest)</p>
           <DelayDetailReportTable data={archiveReports} />
         </div>
       </SummarySectionCard>

@@ -8,7 +8,7 @@ import {
   ChevronRight, 
   FileText
 } from 'lucide-react';
-import { STATUS_CONFIG, SEVERITY_CONFIG, ReportStatus } from '@/lib/constants/report-status';
+import { STATUS_CONFIG, ReportStatus, getSeverityConfig, normalizeSeverityLevel } from '@/lib/constants/report-status';
 import { Report } from '@/types';
 import { cn } from '@/lib/utils';
 
@@ -43,6 +43,14 @@ const item = {
   }
 };
 
+function resolveSeverityLevel(report: Report): string {
+  const raw = (report as Record<string, unknown>)['severity_level']
+    || (report as Record<string, unknown>)['Severity Level']
+    || (report as Record<string, unknown>)['Severity_Level']
+    || report.severity;
+  return normalizeSeverityLevel(raw);
+}
+
 export const ReportsList = memo(function ReportsList({ reports, onReportClick, loading, disableAnimation = false }: ReportsListProps) {
   if (loading) {
     return (
@@ -74,7 +82,7 @@ export const ReportsList = memo(function ReportsList({ reports, onReportClick, l
     return (
       <div className="space-y-4">
         {reports.map((report) => {
-          const severity = SEVERITY_CONFIG[report.severity as keyof typeof SEVERITY_CONFIG] || SEVERITY_CONFIG.LOW;
+          const severity = getSeverityConfig(resolveSeverityLevel(report));
           const status = STATUS_CONFIG[report.status as ReportStatus] || STATUS_CONFIG.OPEN;
           const SevIcon = severity.icon;
           const StatIcon = status.icon;
@@ -174,7 +182,7 @@ export const ReportsList = memo(function ReportsList({ reports, onReportClick, l
       className="space-y-4"
     >
       {reports.map((report) => {
-        const severity = SEVERITY_CONFIG[report.severity as keyof typeof SEVERITY_CONFIG] || SEVERITY_CONFIG.LOW;
+        const severity = getSeverityConfig(resolveSeverityLevel(report));
         const status = STATUS_CONFIG[report.status as ReportStatus] || STATUS_CONFIG.OPEN;
         const SevIcon = severity.icon;
         const StatIcon = status.icon;

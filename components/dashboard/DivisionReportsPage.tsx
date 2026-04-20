@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import {
-  FileText, Search, Filter, ChevronDown,
+  Search, Filter, ChevronDown,
   AlertTriangle, RefreshCw, LucideIcon
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { STATUS_CONFIG, SEVERITY_CONFIG, ReportStatus } from '@/lib/constants/report-status';
+import { normalizeSeverityLevel, isHighSeverityLevel } from '@/lib/constants/report-status';
 import { Report } from '@/types';
 import { ReportDetailModal } from '@/components/dashboard/ReportDetailModal';
 import { useReportsData } from '@/hooks/use-reports-cache';
@@ -22,6 +22,25 @@ interface DivisionConfig {
   userRole: string;
   basePath: string;
   apiEndpoint?: string;
+}
+
+function resolveSeverityLevel(report: Report): string {
+  const raw = (report as Record<string, unknown>)['severity_level']
+    || (report as Record<string, unknown>)['Severity Level']
+    || (report as Record<string, unknown>)['Severity_Level']
+    || report.severity;
+  return normalizeSeverityLevel(raw);
+}
+
+function matchesSeverityFilter(report: Report, filter: string): boolean {
+  if (filter === 'all') return true;
+  const severity = resolveSeverityLevel(report);
+
+  if (filter === 'high') return isHighSeverityLevel(severity);
+  if (filter === 'medium') return severity === 'MEDIUM';
+  if (filter === 'low') return severity === 'LOW';
+
+  return severity === filter;
 }
 
 // Complexity: Time O(n) | Space O(n)
@@ -46,7 +65,7 @@ export function DivisionReportsPage({ config }: { config: DivisionConfig }) {
     
     return allReports.filter(report => {
       if (filter !== 'all' && report.status !== filter) return false;
-      if (severityFilter !== 'all' && report.severity !== severityFilter) return false;
+      if (!matchesSeverityFilter(report, severityFilter)) return false;
 
       if (!lowerSearch) return true;
 

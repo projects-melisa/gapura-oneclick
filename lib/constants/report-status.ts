@@ -16,7 +16,6 @@ import {
     AlertCircle,
     Shield,
     CheckCircle2,
-    Eye,
     Clock,
     LucideIcon
 } from 'lucide-react';
@@ -153,8 +152,35 @@ export const SEVERITY_CONFIG = {
     'MEDIUM': { label: 'MEDIUM', color: 'oklch(0.70 0.14 75)', bg: 'oklch(0.70 0.14 75 / 0.12)', icon: AlertCircle },
     'LOW': { label: 'LOW', color: 'oklch(0.55 0.14 160)', bg: 'oklch(0.55 0.14 160 / 0.12)', icon: Shield },
     // Aliases for backward compatibility
+    'HIGH RISK': { label: 'HIGH RISK', color: 'oklch(0.58 0.2 35)', bg: 'oklch(0.58 0.2 35 / 0.12)', icon: AlertTriangle },
     'TOP RISK': { label: 'CRITICAL', color: 'oklch(0.55 0.22 25)', bg: 'oklch(0.55 0.22 25 / 0.12)', icon: AlertTriangle },
 };
+
+export type SeverityLevel = keyof typeof SEVERITY_CONFIG;
+
+export function normalizeSeverityLevel(value: unknown): string {
+    const raw = String(value ?? '').trim().toUpperCase();
+    if (!raw || raw === '-' || raw === '#N/A' || raw === 'N/A' || raw === 'NULL' || raw === 'UNDEFINED') return '';
+
+    if (raw === 'CRITICAL' || raw === 'URGENT' || raw === 'TOP RISK') return 'TOP RISK';
+    if (raw === 'HIGH RISK') return 'HIGH RISK';
+    if (raw === 'HIGH') return 'HIGH';
+    if (raw === 'MEDIUM') return 'MEDIUM';
+    if (raw === 'LOW') return 'LOW';
+
+    return raw;
+}
+
+export function isHighSeverityLevel(value: unknown): boolean {
+    const normalized = normalizeSeverityLevel(value);
+    return normalized === 'TOP RISK' || normalized === 'HIGH RISK' || normalized === 'HIGH' || normalized === 'CRITICAL';
+}
+
+export function getSeverityConfig(level: unknown) {
+    const normalized = normalizeSeverityLevel(level);
+    if (!normalized) return SEVERITY_CONFIG.LOW;
+    return SEVERITY_CONFIG[normalized as SeverityLevel] || SEVERITY_CONFIG.LOW;
+}
 
 /**
  * Calculate SLA deadline from creation time and priority
@@ -220,7 +246,7 @@ export function getSlaStatus(slaDeadline: Date | string | null): {
  * @param status - String status dalam format apa saja
  * @returns Status kanonik (OPEN, ON PROGRESS, atau CLOSED)
  */
-export function normalizeStatus(status: any): ReportStatus {
+export function normalizeStatus(status: unknown): ReportStatus {
     if (!status) return 'OPEN';
     
     // Convert to upper case and replace spaces/underscores

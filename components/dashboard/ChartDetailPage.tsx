@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import type { ElementType } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, FileText, CheckCircle2, Clock, AlertTriangle, Loader2 } from 'lucide-react';
 import { type Report } from '@/types';
-import { STATUS_CONFIG, type ReportStatus } from '@/lib/constants/report-status';
+import { STATUS_CONFIG, type ReportStatus, normalizeSeverityLevel, isHighSeverityLevel } from '@/lib/constants/report-status';
 import { cn } from '@/lib/utils';
 import { ReportDetailModal } from '@/components/dashboard/ReportDetailModal';
 
@@ -16,6 +17,14 @@ interface ChartDetailPageProps {
     loading: boolean;
     userRole?: string;
     breakdownChart?: React.ReactNode;
+}
+
+function resolveSeverityLevel(report: Report): string {
+    const raw = (report as Record<string, unknown>)['severity_level']
+        || (report as Record<string, unknown>)['Severity Level']
+        || (report as Record<string, unknown>)['Severity_Level']
+        || report.severity;
+    return normalizeSeverityLevel(raw);
 }
 
 export function ChartDetailPage({
@@ -32,7 +41,7 @@ export function ChartDetailPage({
     const totalCount = reports.length;
     const resolvedCount = reports.filter(r => r.status === 'CLOSED').length;
     const pendingCount = reports.filter(r => r.status === 'OPEN').length;
-    const highCount = reports.filter(r => r.severity === 'CRITICAL' || r.severity === 'HIGH' || r.severity === 'TOP RISK').length;
+    const highCount = reports.filter(r => isHighSeverityLevel(resolveSeverityLevel(r))).length;
 
     if (loading) {
         return (
@@ -128,18 +137,24 @@ export function ChartDetailPage({
                                             </span>
                                         </td>
                                         <td className="p-4">
+                                            {(() => {
+                                                const severityLevel = resolveSeverityLevel(r);
+                                                const isHigh = isHighSeverityLevel(severityLevel);
+                                                return (
                                             <span
                                                 className={cn(
                                                     'px-2 py-1 rounded-full text-[10px] font-bold uppercase',
-                                                    r.severity === 'CRITICAL' || r.severity === 'HIGH' || r.severity === 'TOP RISK'
+                                                    isHigh
                                                         ? 'bg-red-100 text-red-700'
-                                                        : r.severity === 'MEDIUM'
+                                                        : severityLevel === 'MEDIUM'
                                                         ? 'bg-amber-100 text-amber-700'
                                                         : 'bg-green-100 text-green-700'
                                                 )}
                                             >
-                                                {r.severity}
+                                                {severityLevel || '-'}
                                             </span>
+                                                );
+                                            })()}
                                         </td>
                                         <td className="p-4 text-sm text-[var(--text-secondary)]">
                                             {r.stations?.code || '-'}
@@ -171,7 +186,7 @@ function SummaryCard({
     value,
     color,
 }: {
-    icon: any;
+    icon: ElementType;
     label: string;
     value: number;
     color: 'blue' | 'green' | 'amber' | 'red';
