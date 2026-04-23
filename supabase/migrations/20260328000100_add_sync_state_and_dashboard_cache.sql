@@ -43,29 +43,29 @@ BEGIN
   VALUES (p_source, 'idle')
   ON CONFLICT (source) DO NOTHING;
 
-  UPDATE public.sync_state
+  UPDATE public.sync_state AS s
   SET
     status = 'syncing',
     locked_until = now() + make_interval(secs => GREATEST(p_lock_seconds, 30)),
     updated_at = now()
-  WHERE source = p_source
-    AND (locked_until IS NULL OR locked_until < now() OR status <> 'syncing');
+  WHERE s.source = p_source
+    AND (s.locked_until IS NULL OR s.locked_until < now() OR s.status <> 'syncing');
 
   v_acquired := FOUND;
 
   RETURN QUERY
   SELECT
     v_acquired AS acquired,
-    sync_state.source,
-    sync_state.last_sync_at,
-    sync_state.sync_version,
-    sync_state.status,
-    sync_state.locked_until,
-    sync_state.last_error,
-    sync_state.row_count,
-    sync_state.updated_at
-  FROM public.sync_state
-  WHERE sync_state.source = p_source;
+    ss.source,
+    ss.last_sync_at,
+    ss.sync_version,
+    ss.status,
+    ss.locked_until,
+    ss.last_error,
+    ss.row_count,
+    ss.updated_at
+  FROM public.sync_state AS ss
+  WHERE ss.source = p_source;
 END;
 $$;
 

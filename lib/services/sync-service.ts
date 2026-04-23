@@ -1,4 +1,4 @@
-import 'server-only';
+// import 'server-only';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { reportsService } from '@/lib/services/reports-service';
 import { notifyNewRecordEmail } from '@/lib/notifications';
@@ -207,7 +207,12 @@ export class SyncService {
       };
     } catch (error) {
       const duration = Date.now() - startTime;
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      const errorMessage = error instanceof Error 
+        ? error.message 
+        : (typeof error === 'object' && error !== null && 'message' in error)
+          ? String((error as any).message)
+          : String(error || 'Unknown error');
+      
       if (lockAcquired) {
         try {
           await completeSyncState({
@@ -221,7 +226,11 @@ export class SyncService {
           console.error('[SyncService] Failed to persist sync failure state:', stateError);
         }
       }
-      console.error(`[SyncService] Sync failed (trigger: ${triggerSource}):`, errorMessage);
+
+      console.error(`[SyncService] Sync failed (trigger: ${triggerSource}):`, error);
+      if (error instanceof Error && error.stack) {
+        console.error(`[SyncService] Stack trace:`, error.stack);
+      }
 
       return {
         success: false,
