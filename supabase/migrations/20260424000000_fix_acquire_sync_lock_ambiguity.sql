@@ -1,7 +1,10 @@
 -- Fix: PG42702 ambiguous column "source" in acquire_sync_lock.
 -- RETURNS TABLE column "source" shadows sync_state.source inside function body.
 -- Resolution: alias return column to "sync_source" and update callers.
--- Caller (lib/sync-state.ts) references result.source → updated to result.sync_source.
+-- Caller (lib/sync-state.ts) maps sync_source back to source after destructure.
+--
+-- Must DROP first: PG forbids CREATE OR REPLACE when return type changes (42P13).
+DROP FUNCTION IF EXISTS public.acquire_sync_lock(text, integer);
 
 CREATE OR REPLACE FUNCTION public.acquire_sync_lock(
   p_source text,
