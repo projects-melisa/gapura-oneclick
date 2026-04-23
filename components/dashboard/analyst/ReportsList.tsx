@@ -1,6 +1,6 @@
 'use client';
 
-import { memo } from 'react';
+import { memo, useRef, useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { 
   MapPin, 
@@ -10,17 +10,6 @@ import {
 } from 'lucide-react';
 import { STATUS_CONFIG, ReportStatus, getSeverityConfig, normalizeSeverityLevel } from '@/lib/constants/report-status';
 import { Report } from '@/types';
-  const firstNewRef = useRef<HTMLDivElement | null>(null);
-  const [prevCount, setPrevCount] = useState(reports.length);
-
-  useEffect(() => {
-    if (reports.length > prevCount && firstNewRef.current) {
-      firstNewRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-    setPrevCount(reports.length);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reports.length]);
-
 import { cn } from '@/lib/utils';
 
 interface ReportsListProps {
@@ -63,6 +52,17 @@ function resolveSeverityLevel(report: Report): string {
 }
 
 export const ReportsList = memo(function ReportsList({ reports, onReportClick, loading, disableAnimation = false }: ReportsListProps) {
+  const firstNewRef = useRef<HTMLDivElement | null>(null);
+  const [prevCount, setPrevCount] = useState(reports.length);
+
+  useEffect(() => {
+    if (reports.length > prevCount && firstNewRef.current) {
+      firstNewRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    setPrevCount(reports.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reports.length]);
+
   if (loading) {
     return (
       <div className="flex flex-col gap-4 py-12">
@@ -92,7 +92,7 @@ export const ReportsList = memo(function ReportsList({ reports, onReportClick, l
   if (disableAnimation) {
     return (
       <div className="space-y-4">
-        {reports.map((report) => {
+        {reports.map((report, index) => {
           const severity = getSeverityConfig(resolveSeverityLevel(report));
           const status = STATUS_CONFIG[report.status as ReportStatus] || STATUS_CONFIG.OPEN;
           const SevIcon = severity.icon;
@@ -100,6 +100,7 @@ export const ReportsList = memo(function ReportsList({ reports, onReportClick, l
           return (
             <div
               key={report.id}
+              ref={index === 0 ? firstNewRef : undefined}
               onClick={() => onReportClick(report)}
               className={cn(
                  "group relative flex items-center gap-6 p-5 rounded-3xl cursor-pointer transition-all duration-300",
@@ -192,7 +193,7 @@ export const ReportsList = memo(function ReportsList({ reports, onReportClick, l
       animate="show"
       className="space-y-4"
     >
-      {reports.map((report) => {
+      {reports.map((report, index) => {
         const severity = getSeverityConfig(resolveSeverityLevel(report));
         const status = STATUS_CONFIG[report.status as ReportStatus] || STATUS_CONFIG.OPEN;
         const SevIcon = severity.icon;
@@ -201,6 +202,7 @@ export const ReportsList = memo(function ReportsList({ reports, onReportClick, l
         return (
           <motion.div
             key={report.id}
+            ref={index === 0 ? firstNewRef : undefined}
             variants={item}
             onClick={() => onReportClick(report)}
             className={cn(

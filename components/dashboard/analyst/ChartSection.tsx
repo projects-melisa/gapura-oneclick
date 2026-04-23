@@ -304,16 +304,22 @@ export function ChartSection({
       .sort((a, b) => b.total - a.total)
       .slice(0, 10);
     result.caseReportByAreaData = Object.entries(branchAreaMap)
-      .map(([branch, airlineData]: [string, any]) => {
+      .map(([branch, airlineData]: [string, Record<string, any>]) => {
         const airlines = Object.entries(airlineData)
-          .map(([name, c]) => ({ name, terminal: c.terminal, apron: c.apron, general: c.general, total: c.terminal + c.apron + c.general }))
+          .map(([name, c]: [string, any]) => ({
+            name,
+            terminal: c.terminal,
+            apron: c.apron,
+            general: c.general,
+            total: c.terminal + c.apron + c.general
+          }))
           .sort((a, b) => b.total - a.total);
         return {
           branch, airlines,
-          totalTerminal: Object.values(airlineData).reduce((s, v) => s + v.terminal, 0),
-          totalApron: Object.values(airlineData).reduce((s, v) => s + v.apron, 0),
-          totalGeneral: Object.values(airlineData).reduce((s, v) => s + v.general, 0),
-          grandTotal: Object.values(airlineData).reduce((s, v) => s + v.terminal + v.apron + v.general, 0),
+          totalTerminal: Object.values(airlineData).reduce((s: number, v: any) => s + v.terminal, 0),
+          totalApron: Object.values(airlineData).reduce((s: number, v: any) => s + v.apron, 0),
+          totalGeneral: Object.values(airlineData).reduce((s: number, v: any) => s + v.general, 0),
+          grandTotal: Object.values(airlineData).reduce((s: number, v: any) => s + v.terminal + v.apron + v.general, 0),
         };
       })
       .sort((a, b) => b.grandTotal - a.grandTotal);
