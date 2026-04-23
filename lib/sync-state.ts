@@ -35,10 +35,13 @@ export interface SyncStateRecord {
   updated_at: string;
 }
 
-/** Row hasil RPC untuk lock sinkronisasi */
-interface SyncLockRpcRow extends SyncStateRecord {
-  /** Apakah lock berhasil diperoleh */
+/** Row hasil RPC untuk lock sinkronisasi.
+ * sync_source replaces source to avoid PG42702 column-reference ambiguity
+ * inside acquire_sync_lock (RETURNS TABLE col vs table col of same name).
+ */
+interface SyncLockRpcRow extends Omit<SyncStateRecord, 'source'> {
   acquired: boolean;
+  sync_source: string;
 }
 
 /**
@@ -139,7 +142,8 @@ export async function acquireSyncLock(
     return { acquired: false, state };
   }
 
-  const { acquired, ...state } = row;
+  const { acquired, sync_source, ...rest } = row;
+  const state: SyncStateRecord = { ...rest, source: sync_source };
   return { acquired: Boolean(acquired), state };
 }
 
