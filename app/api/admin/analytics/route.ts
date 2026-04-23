@@ -48,7 +48,7 @@ export async function GET(request: Request) {
         const division = searchParams.get('division');
 
         // 1. Fetch all reports from Google Sheets Cache
-        const allReports = await reportsService.getReports({ source: 'sheets' });
+        const allReports = await reportsService.getReports({ source: 'sync' });
 
         // 2. Filter by Date Range
         let filteredReports = allReports;

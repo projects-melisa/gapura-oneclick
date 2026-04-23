@@ -5,7 +5,7 @@
  * File ini berisi API route untuk login pengguna dan pembuatan session autentikasi
  */
 
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin';
 import { verifyPassword, signSession, registerSession } from '@/lib/auth-utils';
@@ -13,6 +13,7 @@ import { serializeAuthBundle } from '@/lib/auth-bundle';
 import { logSecurityEvent } from '@/lib/security/event-service';
 import { enforceBotProtection } from '@/lib/security/botid';
 import { getClientIp } from '@/lib/security/utils';
+import { SyncService } from '@/lib/services/sync-service';
 import { checkDbRateLimit, getClientIpFromRequest } from '@/lib/security/rate-limit';
 
 /**
@@ -189,6 +190,14 @@ export async function POST(request: Request) {
             payload: { email, success: true },
             ip_address: getClientIp(request),
             actor_id: user.id
+        });
+
+        after(async () => {
+            try {
+                await SyncService.syncReportsFromSheets('login');
+            } catch (syncErr) {
+                console.warn('[AUTH_API] Post-login background sync failed (non-blocking):', syncErr);
+            }
         });
 
         return NextResponse.json({ success: true, role: finalRole, email: user.email, phone: user.phone || null });

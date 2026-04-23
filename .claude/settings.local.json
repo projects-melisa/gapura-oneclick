@@ -9,5 +9,9 @@
       "Bash(npx tsc *)",
       "mcp__zai-mcp-server__extract_text_from_screenshot"
     ]
-  }
+  },
+  "enabledMcpjsonServers": [
+    "supabase"
+  ],
+  "enableAllProjectMcpServers": true
 }

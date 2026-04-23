@@ -10,6 +10,17 @@ import {
 } from 'lucide-react';
 import { STATUS_CONFIG, ReportStatus, getSeverityConfig, normalizeSeverityLevel } from '@/lib/constants/report-status';
 import { Report } from '@/types';
+  const firstNewRef = useRef<HTMLDivElement | null>(null);
+  const [prevCount, setPrevCount] = useState(reports.length);
+
+  useEffect(() => {
+    if (reports.length > prevCount && firstNewRef.current) {
+      firstNewRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    setPrevCount(reports.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reports.length]);
+
 import { cn } from '@/lib/utils';
 
 interface ReportsListProps {
@@ -109,14 +120,14 @@ export const ReportsList = memo(function ReportsList({ reports, onReportClick, l
               </div>
               <div className="flex-1 min-w-0">
                  <div className="flex flex-wrap items-center gap-2 mb-2">
-                    <span className={cn(
-                      "text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md border",
-                      report.primary_tag === 'CGO' 
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-100" 
-                        : "bg-blue-50 text-blue-700 border-blue-100"
-                    )}>
-                      {report.primary_tag === 'CGO' ? 'Cargo' : 'Land & Air'}
-                    </span>
+                     <span className={cn(
+                       "text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md border",
+                       report.primary_tag === 'CGO' 
+                         ? "bg-[var(--brand-emerald-50)] text-[var(--brand-emerald-700)] border-[var(--brand-emerald-100)]" 
+                         : "bg-[var(--brand-blue-50)] text-[var(--brand-blue-700)] border-[var(--brand-blue-100)]"
+                     )}>
+                       {report.primary_tag === 'CGO' ? 'Cargo' : 'Land & Air'}
+                     </span>
                      {report.stations?.code && report.stations.code !== '#N/A' && (
                        <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest bg-[var(--surface-3)] px-2 py-0.5 rounded-md">
                          {report.stations.code}

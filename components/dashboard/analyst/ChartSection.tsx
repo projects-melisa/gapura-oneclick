@@ -9,7 +9,7 @@ import type { DivisionConfig } from '@/components/dashboard/AnalyticsDashboard';
 // We re-export them here so the lazy boundary is preserved.
 import dynamic from 'next/dynamic';
 
-const AnalystCharts = dynamic(
+export const AnalystCharts = dynamic(
   () => import('@/components/dashboard/analyst/AnalystCharts'),
   { ssr: false, loading: () => <ChartSpinner /> }
 );
@@ -81,141 +81,116 @@ export function ChartSection({
 }: ChartSectionProps) {
   // ── Chart data computations (only run when this component mounts) ──
 
-  const caseCategoryData = useMemo(() => {
-    const irregularity = filteredReports.filter((r) => r.category === 'Irregularity').length;
-    const complaint = filteredReports.filter((r) => r.category === 'Complaint').length;
-    const compliment = filteredReports.filter((r) => r.category === 'Compliment').length;
-    return [
-      { name: 'Irregularity', value: irregularity, fill: '#10b981' },
-      { name: 'Complaint', value: complaint, fill: '#ec4899' },
-      { name: 'Compliment', value: compliment, fill: '#06b6d4' },
-    ];
-  }, [filteredReports]);
 
-  const branchReportData = useMemo(() => {
+  // Combined chart data computation in a single useMemo
+  const chartData = useMemo(() => {
+    // All chart data objects to be returned
+    const result: any = {
+      _irregularity: 0,
+      _complaint: 0,
+      _compliment: 0,
+      caseCategoryData: [],
+      branchReportData: [],
+      monthlyReportData: [],
+      categoryByAreaData: [],
+      categoryByBranchData: [],
+      areaSubCategoryData: [],
+      categoryByAirlinesData: [],
+      topReportersData: [],
+      monthlyComparisonData: [],
+      hubDistributionData: [],
+      resolutionByBranchData: [],
+      caseReportByAreaData: [],
+      terminalAreaCategoryData: [],
+      apronAreaCategoryData: [],
+      generalCategoryData: [],
+      caseClassificationData: [],
+      comparisonData: undefined,
+    };
+
+    // --- All intermediate maps/sets for aggregation ---
     const stations: Record<string, number> = {};
-    filteredReports.forEach((r) => {
+    const branchData: Record<string, any> = {};
+    const dataMap = new Map();
+    const areas: Record<string, any> = {};
+    const areaSubMap: Record<string, any> = {};
+    const airlinesData: Record<string, any> = {};
+    const reporterMap: Record<string, any> = {};
+    const monthlyCompMap = new Map();
+    const hubMap: Record<string, number> = {};
+    const branchResMap: Record<string, any> = {};
+    const branchAreaMap: Record<string, any> = {};
+    const terminalCat: Record<string, number> = {};
+    const apronCat: Record<string, number> = {};
+    const generalCat: Record<string, number> = {};
+    const caseClass: Record<string, number> = {};
+
+    for (const r of filteredReports) {
+      // caseCategoryData
+      if (r.category === 'Irregularity') result._irregularity++;
+      else if (r.category === 'Complaint') result._complaint++;
+      else if (r.category === 'Compliment') result._compliment++;
+
+      // branchReportData
       const station = r.stations?.code || 'Unknown';
       stations[station] = (stations[station] || 0) + 1;
-    });
-    return Object.entries(stations)
-      .map(([station, count]) => ({ station, count }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 10);
-  }, [filteredReports]);
 
-  const monthlyReportData = useMemo(() => {
-    const dataMap = new Map<string, { irregularity: number; complaint: number; compliment: number; date: Date }>();
-    filteredReports.forEach((r) => {
+      // monthlyReportData
       const dateStr = r.date_of_event || r.created_at;
-      if (!dateStr) return;
-      let d: Date;
-      if (typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-        const [y, m, day] = dateStr.split('-').map(Number);
-        d = new Date(y, m - 1, day);
-      } else {
-        d = new Date(dateStr);
+      if (dateStr) {
+        let d;
+        if (typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+          const [y, m, day] = dateStr.split('-').map(Number);
+          d = new Date(y, m - 1, day);
+        } else {
+          d = new Date(dateStr);
+        }
+        if (!isNaN(d.getTime())) {
+          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+          if (!dataMap.has(key)) dataMap.set(key, { irregularity: 0, complaint: 0, compliment: 0, date: d });
+          const entry = dataMap.get(key);
+          if (r.category === 'Irregularity') entry.irregularity++;
+          else if (r.category === 'Complaint') entry.complaint++;
+          else if (r.category === 'Compliment') entry.compliment++;
+        }
       }
-      if (isNaN(d.getTime())) return;
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      if (!dataMap.has(key)) dataMap.set(key, { irregularity: 0, complaint: 0, compliment: 0, date: d });
-      const entry = dataMap.get(key)!;
-      if (r.category === 'Irregularity') entry.irregularity++;
-      else if (r.category === 'Complaint') entry.complaint++;
-      else if (r.category === 'Compliment') entry.compliment++;
-    });
-    return Array.from(dataMap.entries())
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([_, val]) => ({
-        month: `${val.date.getFullYear()} ${val.date.toLocaleString('en-US', { month: 'short' })}`,
-        irregularity: val.irregularity,
-        complaint: val.complaint,
-        compliment: val.compliment,
-      }))
-      .slice(-14);
-  }, [filteredReports]);
 
-  const categoryByAreaData = useMemo(() => {
-    const areas: Record<string, number> = {};
-    filteredReports.forEach((r) => {
+      // categoryByAreaData & areaSubCategoryData
       const raw = (r.area || '').toString().trim().toLowerCase();
-      let area: string | null = null;
+      let area = null;
       if (raw.includes('terminal')) area = 'Terminal Area';
       else if (raw.includes('apron')) area = 'Apron Area';
       else if (raw.includes('general')) area = 'General';
       if (area) areas[area] = (areas[area] || 0) + 1;
-    });
-    const sorted = Object.entries(areas)
-      .map(([area, count]) => ({ name: area, value: count }))
-      .sort((a, b) => b.value - a.value);
-    const fills = ['#10b981', '#3b82f6', '#f59e0b', '#ec4899', '#8b5cf6'];
-    return sorted.map((item, i) => ({ ...item, fill: fills[i % fills.length] }));
-  }, [filteredReports]);
+      if (area) {
+        const subCat = r.category || 'Uncategorized';
+        if (!areaSubMap[area]) areaSubMap[area] = {};
+        areaSubMap[area][subCat] = (areaSubMap[area][subCat] || 0) + 1;
+      }
 
-  const categoryByBranchData = useMemo(() => {
-    const branchData: Record<string, { irregularity: number; complaint: number; compliment: number }> = {};
-    filteredReports.forEach((r) => {
-      const branch = r.stations?.code || 'Unknown';
-      if (!branchData[branch]) branchData[branch] = { irregularity: 0, complaint: 0, compliment: 0 };
-      if (r.category === 'Irregularity') branchData[branch].irregularity++;
-      else if (r.category === 'Complaint') branchData[branch].complaint++;
-      else if (r.category === 'Compliment') branchData[branch].compliment++;
-    });
-    return Object.entries(branchData)
-      .map(([branch, data]) => ({ branch, ...data }))
-      .sort((a, b) => (b.irregularity + b.complaint + b.compliment) - (a.irregularity + a.complaint + a.compliment))
-      .slice(0, 10);
-  }, [filteredReports]);
+      // categoryByBranchData
+      if (!branchData[station]) branchData[station] = { irregularity: 0, complaint: 0, compliment: 0 };
+      if (r.category === 'Irregularity') branchData[station].irregularity++;
+      else if (r.category === 'Complaint') branchData[station].complaint++;
+      else if (r.category === 'Compliment') branchData[station].compliment++;
 
-  const areaSubCategoryData = useMemo(() => {
-    const dataMap: Record<string, Record<string, number>> = {};
-    filteredReports.forEach((r) => {
-      const raw = (r.area || '').toString().trim().toLowerCase();
-      let area: string | null = null;
-      if (raw.includes('terminal')) area = 'Terminal Area';
-      else if (raw.includes('apron')) area = 'Apron Area';
-      else if (raw.includes('general')) area = 'General';
-      if (!area) return;
-      const subCat = r.category || 'Uncategorized';
-      if (!dataMap[area]) dataMap[area] = {};
-      dataMap[area][subCat] = (dataMap[area][subCat] || 0) + 1;
-    });
-    return Object.entries(dataMap).map(([area, counts]) => ({ area, ...counts }));
-  }, [filteredReports]);
-
-  const categoryByAirlinesData = useMemo(() => {
-    const airlinesData: Record<string, { irregularity: number; complaint: number; compliment: number }> = {};
-    filteredReports.forEach((r) => {
+      // categoryByAirlinesData
       const airline = r.airlines || 'Unknown';
       if (!airlinesData[airline]) airlinesData[airline] = { irregularity: 0, complaint: 0, compliment: 0 };
       if (r.category === 'Irregularity') airlinesData[airline].irregularity++;
       else if (r.category === 'Complaint') airlinesData[airline].complaint++;
       else if (r.category === 'Compliment') airlinesData[airline].compliment++;
-    });
-    return Object.entries(airlinesData)
-      .map(([airline, data]) => ({ airline, ...data }))
-      .sort((a, b) => (b.irregularity + b.complaint + b.compliment) - (a.irregularity + a.complaint + a.compliment))
-      .slice(0, 8);
-  }, [filteredReports]);
 
-  const topReportersData = useMemo(() => {
-    const reporterMap: Record<string, { name: string; station: string; count: number }> = {};
-    filteredReports.forEach((r) => {
+      // topReportersData
       const name = r.users?.full_name || r.reporter_name || 'Unknown';
-      const station = r.stations?.code || r.branch || '-';
-      const key = name;
-      if (!reporterMap[key]) reporterMap[key] = { name, station, count: 0 };
-      reporterMap[key].count++;
-    });
-    return Object.values(reporterMap).sort((a, b) => b.count - a.count).slice(0, 10);
-  }, [filteredReports]);
+      const reporterStation = r.stations?.code || r.branch || '-';
+      if (!reporterMap[name]) reporterMap[name] = { name, station: reporterStation, count: 0 };
+      reporterMap[name].count++;
 
-  const monthlyComparisonData = useMemo(() => {
-    const dataMap = new Map<string, { masuk: number; selesai: number; date: Date }>();
-    filteredReports.forEach((r) => {
+      // monthlyComparisonData
       const dateStrCreated = r.date_of_event || r.created_at;
       if (dateStrCreated) {
-        let dCreated: Date;
+        let dCreated;
         if (typeof dateStrCreated === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStrCreated)) {
           const [y, m, day] = dateStrCreated.split('-').map(Number);
           dCreated = new Date(y, m - 1, day);
@@ -224,20 +199,94 @@ export function ChartSection({
         }
         if (!isNaN(dCreated.getTime())) {
           const keyCreated = `${dCreated.getFullYear()}-${String(dCreated.getMonth() + 1).padStart(2, '0')}`;
-          if (!dataMap.has(keyCreated)) dataMap.set(keyCreated, { masuk: 0, selesai: 0, date: dCreated });
-          dataMap.get(keyCreated)!.masuk++;
+          if (!monthlyCompMap.has(keyCreated)) monthlyCompMap.set(keyCreated, { masuk: 0, selesai: 0, date: dCreated });
+          monthlyCompMap.get(keyCreated).masuk++;
         }
       }
       if (r.resolved_at) {
         const dResolved = new Date(r.resolved_at);
         if (!isNaN(dResolved.getTime())) {
           const keyResolved = `${dResolved.getFullYear()}-${String(dResolved.getMonth() + 1).padStart(2, '0')}`;
-          if (!dataMap.has(keyResolved)) dataMap.set(keyResolved, { masuk: 0, selesai: 0, date: dResolved });
-          dataMap.get(keyResolved)!.selesai++;
+          if (!monthlyCompMap.has(keyResolved)) monthlyCompMap.set(keyResolved, { masuk: 0, selesai: 0, date: dResolved });
+          monthlyCompMap.get(keyResolved).selesai++;
         }
       }
-    });
-    return Array.from(dataMap.entries())
+
+      // hubDistributionData
+      const hub = r.hub || 'Unknown';
+      hubMap[hub] = (hubMap[hub] || 0) + 1;
+
+      // resolutionByBranchData
+      if (!branchResMap[station]) branchResMap[station] = { total: 0, resolved: 0 };
+      branchResMap[station].total++;
+      if (r.status === 'CLOSED') branchResMap[station].resolved++;
+
+      // caseReportByAreaData
+      const branch = r.branch || r.stations?.code || 'Unknown';
+      const airline2 = (r.airlines || r.airline || 'Unknown').trim() || 'Unknown';
+      const area2 = (r.area || '').toLowerCase();
+      if (!branchAreaMap[branch]) branchAreaMap[branch] = {};
+      if (!branchAreaMap[branch][airline2]) branchAreaMap[branch][airline2] = { terminal: 0, apron: 0, general: 0 };
+      if (area2.includes('terminal')) branchAreaMap[branch][airline2].terminal++;
+      else if (area2.includes('apron')) branchAreaMap[branch][airline2].apron++;
+      else if (area2.includes('general')) branchAreaMap[branch][airline2].general++;
+
+      // terminalAreaCategoryData
+      const rawArea = (r.area || '').toString().trim().toLowerCase();
+      if (rawArea.includes('terminal')) {
+        const cat = r.terminal_area_category;
+        if (cat) terminalCat[cat] = (terminalCat[cat] || 0) + 1;
+      }
+      // apronAreaCategoryData
+      if (rawArea.includes('apron')) {
+        const cat = r.apron_area_category;
+        if (cat) apronCat[cat] = (apronCat[cat] || 0) + 1;
+      }
+      // generalCategoryData
+      if (rawArea.includes('general')) {
+        const cat = r.general_category;
+        if (cat) generalCat[cat] = (generalCat[cat] || 0) + 1;
+      }
+
+      // caseClassificationData
+      const caseClassVal = r.case_classification;
+      if (caseClassVal) caseClass[caseClassVal] = (caseClass[caseClassVal] || 0) + 1;
+    }
+
+    // Finalize all chart data arrays
+    result.caseCategoryData = [
+      { name: "Irregularity", value: result._irregularity },
+      { name: "Complaint", value: result._complaint },
+      { name: "Compliment", value: result._compliment },
+    ];
+    result.branchReportData = Object.entries(stations)
+      .map(([station, count]) => ({ station, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10);
+    result.monthlyReportData = Array.from(dataMap.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([_, val]) => ({
+        month: `${val.date.getFullYear()} ${val.date.toLocaleString('en-US', { month: 'short' })}`,
+        irregularity: val.irregularity,
+        complaint: val.complaint,
+        compliment: val.compliment,
+      }))
+      .slice(-14);
+    const fills = ['#10b981', '#3b82f6', '#f59e0b', '#ec4899', '#8b5cf6'];
+    result.categoryByAreaData = Object.entries(areas)
+      .map(([area, count], i) => ({ name: area, value: count, fill: fills[i % fills.length] }))
+      .sort((a, b) => b.value - a.value);
+    result.categoryByBranchData = Object.entries(branchData)
+      .map(([branch, data]) => ({ branch, ...data }))
+      .sort((a, b) => (b.irregularity + b.complaint + b.compliment) - (a.irregularity + a.complaint + a.compliment))
+      .slice(0, 10);
+    result.areaSubCategoryData = Object.entries(areaSubMap).map(([area, counts]) => ({ area, ...counts }));
+    result.categoryByAirlinesData = Object.entries(airlinesData)
+      .map(([airline, data]) => ({ airline, ...data }))
+      .sort((a, b) => (b.irregularity + b.complaint + b.compliment) - (a.irregularity + a.complaint + a.compliment))
+      .slice(0, 8);
+    result.topReportersData = Object.values(reporterMap).sort((a, b) => b.count - a.count).slice(0, 10);
+    result.monthlyComparisonData = Array.from(monthlyCompMap.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([_, val]) => {
         const rate = val.masuk > 0 ? Math.round((val.selesai / val.masuk) * 100) : 0;
@@ -249,42 +298,13 @@ export function ChartSection({
         };
       })
       .slice(-14);
-  }, [filteredReports]);
-
-  const hubDistributionData = useMemo(() => {
-    const hubMap: Record<string, number> = {};
-    filteredReports.forEach((r) => { const hub = r.hub || 'Unknown'; hubMap[hub] = (hubMap[hub] || 0) + 1; });
-    return Object.entries(hubMap).map(([hub, count]) => ({ hub, count })).sort((a, b) => b.count - a.count).slice(0, 10);
-  }, [filteredReports]);
-
-  const resolutionByBranchData = useMemo(() => {
-    const branchMap: Record<string, { total: number; resolved: number }> = {};
-    filteredReports.forEach((r) => {
-      const branch = r.stations?.code || r.branch || 'Unknown';
-      if (!branchMap[branch]) branchMap[branch] = { total: 0, resolved: 0 };
-      branchMap[branch].total++;
-      if (r.status === 'CLOSED') branchMap[branch].resolved++;
-    });
-    return Object.entries(branchMap)
+    result.hubDistributionData = Object.entries(hubMap).map(([hub, count]) => ({ hub, count })).sort((a, b) => b.count - a.count).slice(0, 10);
+    result.resolutionByBranchData = Object.entries(branchResMap)
       .map(([branch, data]) => ({ branch, total: data.total, resolved: data.resolved, rate: data.total > 0 ? Math.round((data.resolved / data.total) * 100) : 0 }))
       .sort((a, b) => b.total - a.total)
       .slice(0, 10);
-  }, [filteredReports]);
-
-  const caseReportByAreaData = useMemo(() => {
-    const branchMap: Record<string, Record<string, { terminal: number; apron: number; general: number }>> = {};
-    filteredReports.forEach((r) => {
-      const branch = r.branch || r.stations?.code || 'Unknown';
-      const airline = (r.airlines || (r as any).airline || 'Unknown').trim() || 'Unknown';
-      const area = (r.area || '').toLowerCase();
-      if (!branchMap[branch]) branchMap[branch] = {};
-      if (!branchMap[branch][airline]) branchMap[branch][airline] = { terminal: 0, apron: 0, general: 0 };
-      if (area.includes('terminal')) branchMap[branch][airline].terminal++;
-      else if (area.includes('apron')) branchMap[branch][airline].apron++;
-      else if (area.includes('general')) branchMap[branch][airline].general++;
-    });
-    return Object.entries(branchMap)
-      .map(([branch, airlineData]) => {
+    result.caseReportByAreaData = Object.entries(branchAreaMap)
+      .map(([branch, airlineData]: [string, any]) => {
         const airlines = Object.entries(airlineData)
           .map(([name, c]) => ({ name, terminal: c.terminal, apron: c.apron, general: c.general, total: c.terminal + c.apron + c.general }))
           .sort((a, b) => b.total - a.total);
@@ -297,73 +317,19 @@ export function ChartSection({
         };
       })
       .sort((a, b) => b.grandTotal - a.grandTotal);
+    result.terminalAreaCategoryData = Object.entries(terminalCat).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+    result.apronAreaCategoryData = Object.entries(apronCat).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+    result.generalCategoryData = Object.entries(generalCat).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+    result.caseClassificationData = Object.entries(caseClass).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+    result.comparisonData = calculateComparisonData(filteredReports);
+    return result;
   }, [filteredReports]);
-
-  const terminalAreaCategoryData = useMemo(() => {
-    const counts: Record<string, number> = {};
-    filteredReports.forEach((r) => {
-      const rawArea = (r.area || '').toString().trim().toLowerCase();
-      if (!rawArea.includes('terminal')) return;
-      const cat = (r as any).terminal_area_category as string | undefined;
-      if (cat) counts[cat] = (counts[cat] || 0) + 1;
-    });
-    return Object.entries(counts).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
-  }, [filteredReports]);
-
-  const apronAreaCategoryData = useMemo(() => {
-    const counts: Record<string, number> = {};
-    filteredReports.forEach((r) => {
-      const rawArea = (r.area || '').toString().trim().toLowerCase();
-      if (!rawArea.includes('apron')) return;
-      const cat = (r as any).apron_area_category as string | undefined;
-      if (cat) counts[cat] = (counts[cat] || 0) + 1;
-    });
-    return Object.entries(counts).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
-  }, [filteredReports]);
-
-  const generalCategoryData = useMemo(() => {
-    const counts: Record<string, number> = {};
-    filteredReports.forEach((r) => {
-      const rawArea = (r.area || '').toString().trim().toLowerCase();
-      if (!rawArea.includes('general')) return;
-      const cat = (r as any).general_category as string | undefined;
-      if (cat) counts[cat] = (counts[cat] || 0) + 1;
-    });
-    return Object.entries(counts).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
-  }, [filteredReports]);
-
-  const caseClassificationData = useMemo(() => {
-    const counts: Record<string, number> = {};
-    filteredReports.forEach((r) => {
-      const cat = (r as any).case_classification as string | undefined;
-      if (cat) counts[cat] = (counts[cat] || 0) + 1;
-    });
-    return Object.entries(counts).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
-  }, [filteredReports]);
-
-  const comparisonData = useMemo(() => calculateComparisonData(filteredReports), [filteredReports]);
 
   // ── Common props for all chart variants ──
   const chartProps = {
     analytics,
-    caseCategoryData,
-    branchReportData,
-    monthlyReportData,
-    categoryByAreaData,
-    categoryByBranchData,
-    areaSubCategoryData,
-    categoryByAirlinesData,
-    topReportersData,
-    monthlyComparisonData,
-    hubDistributionData,
-    resolutionByBranchData,
+    ...chartData,
     filteredReports,
-    caseReportByAreaData,
-    terminalAreaCategoryData,
-    apronAreaCategoryData,
-    generalCategoryData,
-    caseClassificationData,
-    comparisonData,
     onDrilldown,
     drilldownUrl,
     globalFilters,

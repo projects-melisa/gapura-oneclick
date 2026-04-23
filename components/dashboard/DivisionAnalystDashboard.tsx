@@ -1,4 +1,18 @@
-'use client';
+"use client";
+// Fetch all dashboard data in parallel (reports, analytics, dashboards)
+async function fetchData() {
+  const [reportsRes, analyticsRes, dbRes] = await Promise.all([
+    fetch('/api/admin/reports'),
+    fetch('/api/admin/analytics'),
+    fetch('/api/dashboards'),
+  ]);
+  const [reports, analytics, dashboards] = await Promise.all([
+    reportsRes.json(),
+    analyticsRes.json(),
+    dbRes.json(),
+  ]);
+  return { reports, analytics, dashboards };
+}
 
 import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode, memo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -8,6 +22,7 @@ import { useData } from '@/lib/swr';
 import { RefreshCw, Loader2, Search, Filter, ChevronDown, ChevronUp, AlertTriangle, Link as LinkIcon, ExternalLink } from 'lucide-react';
 
 import { ResponsiveHeader } from '@/components/dashboard/analyst/ResponsiveHeader';
+import { ReportFilterBar } from '@/components/dashboard/analyst/ReportFilterBar';
 import { ResponsiveStatsGrid } from '@/components/dashboard/analyst/ResponsiveStatsGrid';
 import { PresentationSlide } from '@/components/dashboard/PresentationSlide';
 
@@ -97,6 +112,9 @@ const DashboardLinkModals = dynamic(
   ),
   { ssr: false }
 );
+
+// AnalystCharts is now exported directly from ChartSection.tsx
+import { AnalystCharts } from '@/components/dashboard/analyst/ChartSection';
 
 import { ChartSection } from '@/components/dashboard/analyst/ChartSection';
 
@@ -315,19 +333,7 @@ export function DivisionAnalystDashboard({
     return () => clearTimeout(timer);
   }, [listSearch]);
 
-  // Consolidated localStorage effects
-  useEffect(() => {
-    try {
-      if (typeof window !== 'undefined') {
-        const savedOs = localStorage.getItem('os_dashboard_link');
-        const savedOp = localStorage.getItem('op_dashboard_link');
-        const savedService = localStorage.getItem('service_dashboard_link');
-        if (savedOs) setOsDashboardLink(savedOs);
-        if (savedOp) setOpDashboardLink(savedOp);
-        if (savedService) setServiceDashboardLink(savedService);
-      }
-    } catch {}
-  }, []);
+  // Removed localStorage hydration for dashboard links (SSR safe)
 
   const filteredReports = useMemo(() => {
     const now = new Date();
@@ -392,8 +398,7 @@ export function DivisionAnalystDashboard({
   }, [reports, dateRange, globalFilters, division.code]);
   const listReports = useMemo(() => {
     const s = debouncedSearch.toLowerCase();
-
-    return (Array.isArray(reports) ? reports : []).filter(r => {
+    return filteredReports.filter(r => {
       if (listFilter !== 'all' && r.status !== listFilter) return false;
       if (listSeverity !== 'all') {
         if (listSeverity === 'CRITICAL') {
@@ -412,7 +417,7 @@ export function DivisionAnalystDashboard({
         (r.reference_number || '').toLowerCase().includes(s) ||
         (r.flight_number || '').toLowerCase().includes(s);
     });
-  }, [reports, listFilter, listSeverity, debouncedSearch, division.code, view]);
+  }, [filteredReports, listFilter, listSeverity, debouncedSearch, division.code, view]);
   const setView = useCallback(
     (nextView: DashboardView) => {
       const basePath = `/dashboard/${division.code.toLowerCase()}`;
@@ -755,7 +760,7 @@ export function DivisionAnalystDashboard({
               <button
                 onClick={() => setView('reports')}
                 aria-label="Lihat semua laporan"
-                className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold tracking-wide transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1 ${view === 'reports' ? 'bg-[var(--brand-primary)] text-white' : 'bg-[var(--surface-2)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-3)]'}`}
+                className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold tracking-wide transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:ring-offset-1 ${view === 'reports' ? 'bg-[var(--brand-primary)] text-[var(--text-on-primary)]' : 'bg-[var(--surface-2)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-3)]'}`}
               >
                 <span className="truncate max-w-[140px] sm:max-w-none">Semua Laporan</span>
               </button>
@@ -898,68 +903,17 @@ export function DivisionAnalystDashboard({
             </div>
           )}
           {view === 'reports' && (
-            <div className="mt-6">
-              <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm space-y-3">
-                <div className="flex flex-col lg:flex-row gap-4 items-center">
-                  <div className="relative flex-1 w-full">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" aria-hidden="true" />
-                    <label htmlFor="report-search" className="sr-only">Cari laporan</label>
-                    <input
-                      id="report-search"
-                      type="text"
-                      placeholder="Cari laporan..."
-                      value={listSearch}
-                      onChange={(e) => setListSearch(e.target.value)}
-                      className="w-full h-12 pl-12 pr-4 rounded-xl bg-gray-50 border border-gray-200 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all text-sm font-medium text-slate-700 outline-none"
-                    />
-                  </div>
-                  <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
-                    <div className="relative min-w-0 w-full sm:min-w-[150px] sm:w-auto">
-                      <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-emerald-600 pointer-events-none" aria-hidden="true" />
-                      <label htmlFor="status-filter" className="sr-only">Filter Status</label>
-                      <select
-                        id="status-filter"
-                        value={listFilter}
-                        onChange={(e) => setListFilter(e.target.value)}
-                        className="w-full h-12 pl-10 pr-8 appearance-none bg-gray-50 rounded-xl border border-gray-200 hover:bg-gray-100 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-colors text-xs font-semibold uppercase tracking-wide text-slate-600 outline-none cursor-pointer"
-                      >
-                        <option value="all">Semua Status</option>
-                        <option value="OPEN">Open</option>
-                        <option value="ON PROGRESS">On Progress</option>
-                        <option value="CLOSED">Closed</option>
-                      </select>
-                      <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" aria-hidden="true" />
-                    </div>
-                    <div className="relative min-w-0 w-full sm:min-w-[150px] sm:w-auto">
-                      <AlertTriangle className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-500 pointer-events-none" aria-hidden="true" />
-                      <label htmlFor="severity-filter" className="sr-only">Filter Severity</label>
-                      <select
-                        id="severity-filter"
-                        value={listSeverity}
-                        onChange={(e) => setListSeverity(e.target.value)}
-                        className="w-full h-12 pl-10 pr-8 appearance-none bg-gray-50 rounded-xl border border-gray-200 hover:bg-gray-100 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-colors text-xs font-semibold uppercase tracking-wide text-slate-600 outline-none cursor-pointer"
-                      >
-                        <option value="all">Semua Severity</option>
-                        <option value="high">High</option>
-                        <option value="medium">Medium</option>
-                        <option value="low">Low</option>
-                      </select>
-                      <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" aria-hidden="true" />
-                    </div>
-                    <button
-                      onClick={refreshData}
-                      disabled={refreshing}
-                      aria-label="Refresh data"
-                      className="h-12 w-full sm:w-12 lg:w-auto px-4 sm:px-3 lg:px-4 flex items-center justify-center gap-2 rounded-xl bg-gray-100 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed text-slate-600 transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
-                    >
-                      <RefreshCw size={18} className={refreshing ? 'animate-spin' : ''} aria-hidden="true" />
-                      <span className="text-xs font-semibold sm:hidden lg:inline">
-                        Refresh
-                      </span>
-                    </button>
-                  </div>
-                </div>
-              </div>
+            <div className="mt-4">
+              <ReportFilterBar
+                search={listSearch}
+                onSearch={setListSearch}
+                status={listFilter}
+                onStatus={setListFilter}
+                severity={listSeverity}
+                onSeverity={setListSeverity}
+                refreshing={refreshing}
+                onRefresh={refreshData}
+              />
             </div>
           )}
         </PresentationSlide>

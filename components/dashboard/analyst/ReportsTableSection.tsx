@@ -44,11 +44,11 @@ export function ReportsTableSection({
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1.5">
             {report.primary_tag === 'CGO' ? (
-              <span className="text-[8px] font-extrabold px-1 py-0.5 rounded bg-emerald-100 text-emerald-700 border border-emerald-200 uppercase">
+              <span className="text-[8px] font-extrabold px-1 py-0.5 rounded bg-[var(--brand-emerald-50)] text-[var(--brand-emerald-700)] border border-[var(--brand-emerald-100)] uppercase">
                 CGO
               </span>
             ) : (
-              <span className="text-[8px] font-extrabold px-1 py-0.5 rounded bg-blue-100 text-blue-700 border border-blue-200 uppercase">
+              <span className="text-[8px] font-extrabold px-1 py-0.5 rounded bg-[var(--brand-blue-50)] text-[var(--brand-blue-700)] border border-[var(--brand-blue-200)] uppercase">
                 L&A
               </span>
             )}

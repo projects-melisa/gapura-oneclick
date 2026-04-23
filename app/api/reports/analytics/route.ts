@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
       refresh, 
       filters,
       fields,
-      source: 'sheets',
+      source: 'sync',
     });
     
     // Return with caching headers
