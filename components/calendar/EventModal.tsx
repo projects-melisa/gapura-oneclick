@@ -160,27 +160,28 @@ export function EventModal({
     <Dialog.Root open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
-        <Dialog.Content
-          className="fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-[oklch(0.92_0.01_90/0.8)] bg-[var(--surface-1)] shadow-[var(--shadow-spatial-lg)] animate-scale-in focus:outline-none"
-          aria-describedby={undefined}
-        >
-          {/* Header */}
-          <div className="flex shrink-0 items-center justify-between border-b border-[oklch(0.94_0.01_90/0.6)] p-4">
-            <Dialog.Title className="text-lg font-bold font-display tracking-tight text-[var(--text-primary)]">
-              {event ? `Edit ${typeLabel}` : `Buat ${typeLabel}`}
-            </Dialog.Title>
-            <Dialog.Close asChild>
-              <button
-                className="p-1.5 rounded-lg hover:bg-[var(--surface-3)] transition-all duration-[var(--duration-fast)] ease-[var(--spring-snappy)] focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)]"
-                aria-label="Tutup"
-              >
-                <X className="w-5 h-5 text-[var(--text-muted)]" />
-              </button>
-            </Dialog.Close>
-          </div>
+        <div className="fixed inset-0 z-[51] grid place-items-center p-4">
+          <Dialog.Content
+            className="relative flex max-h-[calc(100vh-2rem)] max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[oklch(0.92_0.01_90/0.8)] bg-[var(--surface-1)] shadow-[var(--shadow-spatial-lg)] focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95"
+            aria-describedby={undefined}
+          >
+            {/* Header */}
+            <div className="flex shrink-0 items-center justify-between border-b border-[oklch(0.94_0.01_90/0.6)] p-4">
+              <Dialog.Title className="text-lg font-bold font-display tracking-tight text-[var(--text-primary)]">
+                {event ? `Edit ${typeLabel}` : `Buat ${typeLabel}`}
+              </Dialog.Title>
+              <Dialog.Close asChild>
+                <button
+                  className="p-1.5 rounded-lg hover:bg-[var(--surface-3)] transition-all duration-[var(--duration-fast)] ease-[var(--spring-snappy)] focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)]"
+                  aria-label="Tutup"
+                >
+                  <X className="w-5 h-5 text-[var(--text-muted)]" />
+                </button>
+              </Dialog.Close>
+            </div>
 
           {/* Body */}
-          <div className="flex-1 space-y-4 overflow-y-auto p-4">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
             {/* Title */}
             <div>
               <label htmlFor="event-title" className="block text-sm font-medium text-[var(--text-secondary)] mb-1.5">
@@ -429,7 +430,8 @@ export function EventModal({
               </PrismButton>
             </div>
           </div>
-        </Dialog.Content>
+          </Dialog.Content>
+        </div>
       </Dialog.Portal>
     </Dialog.Root>
   );
