@@ -1,6 +1,6 @@
 /**
  * @file
- * Dibuat oleh Claude
+ * Custom dashboard content component with multi-page support
  * 
  * File ini berisi komponen konten dashboard kustom dengan dukungan multi-halaman,
  * filter dinamis, export ke Excel/PPTX, dan visualisasi chart interaktif
@@ -583,9 +583,9 @@ export function CustomDashboardContent() {
           </div>
         </header>
 
-        <section className="px-8 pb-24 space-y-8">
+         <section className="px-8 pb-24 space-y-8" data-section="dashboard-content">
           {useCustomerFeedbackOverviewLayout ? (
-            <div className="mt-8">
+            <div className="mt-8" data-layout="customer-feedback">
               <CustomerFeedbackView 
                 chartsData={chartsData} 
                 tiles={currentPage?.tiles || []} 

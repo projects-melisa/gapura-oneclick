@@ -12,6 +12,7 @@ import { DashboardHeader } from '@/components/dashboard/DashboardHeader';
 import { type TimePeriod } from '@/components/dashboard/TimePeriodFilter';
 import { ReportDetailModal } from '@/components/dashboard/ReportDetailModal';
 import { AISummaryKPICards } from '@/components/dashboard/ai-summary';
+import { ReportsDetailTable } from '@/components/dashboard/analyst/ReportsDetailTable';
 
 export default function AdminReportsPage() {
     const [reports, setReports] = useState<Report[]>([]);
@@ -154,117 +155,12 @@ export default function AdminReportsPage() {
                     <div className="flex items-center justify-center py-16">
                         <div className="w-10 h-10 rounded-full border-4 animate-spin" style={{ borderColor: 'var(--surface-4)', borderTopColor: 'var(--brand-primary)' }} />
                     </div>
-                ) : filteredReports.length === 0 ? (
-                    <div className="py-16 text-center">
-                        <FileText size={40} style={{ color: 'var(--text-muted)' }} className="mx-auto mb-4 opacity-50" />
-                        <p style={{ color: 'var(--text-muted)' }}>Tidak ada laporan ditemukan</p>
-                    </div>
                 ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
-                            <thead>
-                                <tr style={{ background: 'var(--surface-3)', borderBottom: '1px solid var(--surface-4)' }}>
-                                    <th className="text-left py-3 px-5 font-semibold text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)', width: '45%' }}>Laporan</th>
-                                    <th className="text-left py-3 px-4 font-semibold text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Pelapor</th>
-                                    <th className="text-center py-3 px-4 font-semibold text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Severity</th>
-                                    <th className="text-center py-3 px-4 font-semibold text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Status</th>
-                                    <th className="text-right py-3 px-5 font-semibold text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Tanggal</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {filteredReports.map((report) => {
-                                    const severity = SEVERITY_CONFIG[report.severity as keyof typeof SEVERITY_CONFIG] || SEVERITY_CONFIG.LOW;
-                                    const status = STATUS_CONFIG[report.status as ReportStatus] || STATUS_CONFIG.OPEN;
-                                    const SevIcon = severity.icon;
-                                    const StatIcon = status.icon;
-
-                                    return (
-                                        <tr
-                                            key={report.id}
-                                            className="cursor-pointer transition-colors"
-                                            style={{ 
-                                                borderBottom: '1px solid var(--surface-4)',
-                                                borderLeft: `3px solid ${severity.color}`
-                                            }}
-                                            onClick={() => setSelectedReport(report)}
-                                            onMouseEnter={(e) => e.currentTarget.style.background = 'var(--surface-3)'}
-                                            onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
-                                        >
-                                            {/* Report Info */}
-                                            <td className="py-4 px-5">
-                                                <div className="flex items-start gap-3">
-                                                    <div className="p-2 rounded-lg flex-shrink-0" style={{ background: severity.bg }}>
-                                                        <SevIcon size={16} style={{ color: severity.color }} />
-                                                    </div>
-                                                    <div className="min-w-0">
-                                                        <div className="flex items-center gap-2 mb-1">
-                                                            {report.primary_tag === 'CGO' ? (
-                                                                <span className="text-[9px] font-bold px-1 py-0.5 rounded bg-emerald-100 text-emerald-700 border border-emerald-200 uppercase">CGO</span>
-                                                            ) : (
-                                                                <span className="text-[9px] font-bold px-1 py-0.5 rounded bg-blue-100 text-blue-700 border border-blue-200 uppercase">L&A</span>
-                                                            )}
-                                                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase" style={{ background: 'var(--surface-4)', color: 'var(--text-secondary)' }}>
-                                                                {report.stations?.code || report.branch || 'N/A'}
-                                                            </span>
-                                                            {report.flight_number && (
-                                                                <span className="flex items-center gap-1 text-[10px] font-medium" style={{ color: 'oklch(0.50 0.12 250)' }}>
-                                                                    <Plane size={10} />
-                                                                    {report.flight_number}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <p className="font-semibold truncate max-w-[280px]" style={{ color: 'var(--text-primary)' }}>{report.report || report.title || '(Tanpa Judul)'}</p>
-                                                        {report.location && (
-                                                            <p className="text-xs flex items-center gap-1 mt-1 truncate max-w-[250px]" style={{ color: 'var(--text-muted)' }}>
-                                                                <MapPin size={10} />
-                                                                {report.location}
-                                                            </p>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            </td>
-
-                                            {/* Reporter */}
-                                            <td className="py-4 px-4">
-                                                <p className="font-medium truncate max-w-[120px]" style={{ color: 'var(--text-primary)' }}>{report.users?.full_name || report.reporter_name || '-'}</p>
-                                            </td>
-
-                                            {/* Severity Badge */}
-                                            <td className="py-4 px-4 text-center">
-                                                <span 
-                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-white"
-                                                    style={{ background: severity.color }}
-                                                >
-                                                    {severity.label}
-                                                </span>
-                                            </td>
-
-                                            {/* Status Badge */}
-                                            <td className="py-4 px-4 text-center">
-                                                <span 
-                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold"
-                                                    style={{ background: status.bgColor, color: status.color }}
-                                                >
-                                                    <StatIcon size={12} />
-                                                    {status.label}
-                                                </span>
-                                            </td>
-
-                                            {/* Date */}
-                                            <td className="py-4 px-5 text-right">
-                                                <p className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                                                    {new Date(report.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
-                                                </p>
-                                                <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                                                    {new Date(report.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
-                                                </p>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
+                    <ReportsDetailTable
+                        reports={filteredReports}
+                        onReportClick={setSelectedReport}
+                        loading={loading}
+                    />
                 )}
             </div>
 

@@ -314,63 +314,71 @@ export async function getPublicDashboardPageData(options: {
   const chartResults: Record<string, PublicDashboardChartResult> = {};
 
   for (const chart of chartsToFetch) {
-    const cacheKey = hashCacheKey({
-      kind: 'tile',
-      dashboardSlug: slug,
-      tileId: chart.id,
-      chartType: chart.chart_type,
-      query: chart.query_config || null,
-      range,
-      pageIndex,
-      scope,
-      syncVersion,
-    });
-
-    const cached = await readDashboardSnapshot<PublicDashboardChartResult>(cacheKey, syncVersion);
-    if (cached?.payload) {
-      chartResults[chart.id] = cached.payload;
-      continue;
-    }
-
-    const reports = await loadReportsOnce(reportsRef);
-    let payload: PublicDashboardChartResult;
-    if (chart.query_config) {
-      const scopedQuery = applyDashboardScopeToQuery(chart.query_config, {
-        filters,
-        dateFrom,
-        dateTo,
-        activePage: pageIndex,
+    try {
+      const cacheKey = hashCacheKey({
+        kind: 'tile',
+        dashboardSlug: slug,
+        tileId: chart.id,
+        chartType: chart.chart_type,
+        query: chart.query_config || null,
+        range,
+        pageIndex,
+        scope,
+        syncVersion,
       });
-      payload = {
+
+      const cached = await readDashboardSnapshot<PublicDashboardChartResult>(cacheKey, syncVersion);
+      if (cached?.payload) {
+        chartResults[chart.id] = cached.payload;
+        continue;
+      }
+
+      const reports = await loadReportsOnce(reportsRef);
+      let payload: PublicDashboardChartResult;
+      if (chart.query_config) {
+        const scopedQuery = applyDashboardScopeToQuery(chart.query_config, {
+          filters,
+          dateFrom,
+          dateTo,
+          activePage: pageIndex,
+        });
+        payload = {
+          type: 'query',
+          queryResult: processQuery(scopedQuery, reports),
+        };
+      } else {
+        payload = {
+          type: 'legacy',
+          stats: buildLegacyStats(
+            filterReportsForScope(reports, {
+              filters,
+              dateFrom,
+              dateTo,
+              activePage: pageIndex,
+            }),
+            chart.data_field,
+            range,
+          ),
+        };
+      }
+
+      chartResults[chart.id] = payload;
+      await writeDashboardSnapshot({
+        cacheKey,
+        scopeKey,
+        dashboardSlug: slug,
+        tileId: chart.id,
+        payload,
+        syncVersion,
+        ttlSeconds: 300,
+      });
+    } catch (chartError) {
+      console.error(`[Dashboard] Error processing chart "${chart.title}" (${chart.id}):`, chartError);
+      chartResults[chart.id] = {
         type: 'query',
-        queryResult: processQuery(scopedQuery, reports),
-      };
-    } else {
-      payload = {
-        type: 'legacy',
-        stats: buildLegacyStats(
-          filterReportsForScope(reports, {
-            filters,
-            dateFrom,
-            dateTo,
-            activePage: pageIndex,
-          }),
-          chart.data_field,
-          range,
-        ),
+        queryResult: { columns: [], rows: [], rowCount: 0, executionTimeMs: 0 },
       };
     }
-
-    chartResults[chart.id] = payload;
-    await writeDashboardSnapshot({
-      cacheKey,
-      scopeKey,
-      dashboardSlug: slug,
-      tileId: chart.id,
-      payload,
-      syncVersion,
-      ttlSeconds: 300,
-    });
   }
 
   let investigativeResult: QueryResult | undefined;

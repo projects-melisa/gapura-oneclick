@@ -10,7 +10,7 @@ import { normalizeSeverityLevel, isHighSeverityLevel } from '@/lib/constants/rep
 import { Report } from '@/types';
 import { ReportDetailModal } from '@/components/dashboard/ReportDetailModal';
 import { useReportsData } from '@/hooks/use-reports-cache';
-import { ReportsList } from '@/components/dashboard/analyst/ReportsList';
+import { ReportsDetailTable } from '@/components/dashboard/analyst/ReportsDetailTable';
 import { cn } from '@/lib/utils';
 
 interface DivisionConfig {
@@ -241,7 +241,7 @@ export function DivisionReportsPage({ config }: { config: DivisionConfig }) {
           </p>
         </div>
 
-        <ReportsList
+        <ReportsDetailTable
           reports={filteredReports}
           onReportClick={setSelectedReport}
           loading={loading}

@@ -7,7 +7,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase-admin';
+import { reportsService } from '@/lib/services/reports-service';
 
 /**
  * Interface untuk parameter filter query
@@ -19,6 +19,37 @@ interface FilterParams {
   severity?: string;
   area?: string;
   station?: string;
+}
+
+const EMBED_REPORT_FIELDS = [
+  'id',
+  'title',
+  'status',
+  'severity',
+  'airline',
+  'airlines',
+  'main_category',
+  'category',
+  'irregularity_complain_category',
+  'area',
+  'branch',
+  'reporting_branch',
+  'station_code',
+  'hub',
+  'terminal_area_category',
+  'apron_area_category',
+  'general_category',
+  'case_classification',
+  'target_division',
+  'date_of_event',
+  'incident_date',
+  'created_at',
+  'sla_deadline',
+  'source_sheet',
+];
+
+function sameValue(actual: unknown, expected: string) {
+  return String(actual || '').trim() === expected;
 }
 
 /**
@@ -36,7 +67,7 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const range = searchParams.get('range') || '7d';
-    const limit = Math.min(parseInt(searchParams.get('limit') || '50', 10), 100);
+    const limit = Math.min(parseInt(searchParams.get('limit') || '500', 10), 5000);
     
     // Parse filters
     const filters: FilterParams = {
@@ -52,52 +83,41 @@ export async function GET(request: NextRequest) {
     const rangeDays = range === '30d' ? 30 : 7;
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - rangeDays);
-    
-    // Build query with filters - Complexity: O(1) query building
-    let query = supabaseAdmin
-      .from('reports_sync')
-      .select(`
-        id,
-        title,
-        status,
-        severity,
-        airline,
-        airlines,
-        main_category,
-        irregularity_complain_category,
-        area,
-        target_division,
-        station_code,
-        date_of_event,
-        created_at,
-        sla_deadline
-      `)
-      .gte('created_at', startDate.toISOString())
-      .order('created_at', { ascending: false })
-      .limit(limit);
-    
-    // Apply filters dynamically
-    if (filters.airline) query = query.eq('airline', filters.airline);
-    if (filters.category) query = query.eq('main_category', filters.category);
-    if (filters.status) query = query.eq('status', filters.status);
-    if (filters.severity) query = query.eq('severity', filters.severity);
-    if (filters.area) query = query.eq('area', filters.area);
-    if (filters.station) query = query.eq('station_code', filters.station);
-    
-    const { data: reports, error, count } = await query;
-    
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
+    const sheetsReports = await reportsService.getReports({
+      source: 'sheets',
+      filters: {
+        dateFrom: startDate.toISOString(),
+        airlines: filters.airline,
+        area: filters.area,
+        branch: filters.station,
+      },
+      fields: EMBED_REPORT_FIELDS,
+    });
+
+    const filteredReports = sheetsReports.filter((report) => {
+      const category = report.main_category || report.category || report.irregularity_complain_category;
+      const airline = report.airlines || report.airline;
+      const station = report.station_code || report.branch || report.reporting_branch;
+
+      if (filters.airline && !sameValue(airline, filters.airline)) return false;
+      if (filters.category && !sameValue(category, filters.category)) return false;
+      if (filters.status && !sameValue(report.status, filters.status)) return false;
+      if (filters.severity && !sameValue(report.severity, filters.severity)) return false;
+      if (filters.area && !sameValue(report.area, filters.area)) return false;
+      if (filters.station && !sameValue(station, filters.station)) return false;
+      return true;
+    });
+
+    const reports = filteredReports.slice(0, limit);
     
     // Compute summary stats
     const summary = {
-      total: reports?.length || 0,
+      total: reports.length,
       byStatus: {} as Record<string, number>,
       bySeverity: {} as Record<string, number>
     };
     
-    for (const r of reports || []) {
+    for (const r of reports) {
       const status = r.status || 'Unknown';
       const severity = r.severity || 'Unknown';
       summary.byStatus[status] = (summary.byStatus[status] || 0) + 1;
@@ -108,8 +128,8 @@ export async function GET(request: NextRequest) {
       range,
       filters,
       summary,
-      reports: reports || [],
-      totalCount: count ?? reports?.length ?? 0
+      reports,
+      totalCount: filteredReports.length
     }, {
       headers: {
         'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=300',

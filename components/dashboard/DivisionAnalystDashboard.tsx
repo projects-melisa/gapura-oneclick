@@ -59,18 +59,13 @@ const ReportsTableSection = dynamic(
   }
 );
 
-const ReportsList = dynamic(
-  () => import('@/components/dashboard/analyst/ReportsList').then((mod) => mod.ReportsList),
+const ReportsDetailTable = dynamic(
+  () => import('@/components/dashboard/analyst/ReportsDetailTable').then((mod) => mod.ReportsDetailTable),
   {
     ssr: false,
     loading: () => (
-      <div className="space-y-3">
-        {Array.from({ length: 6 }).map((_, index) => (
-          <div
-            key={index}
-            className="h-24 animate-pulse rounded-[24px] bg-[var(--surface-1)]"
-          />
-        ))}
+      <div className="rounded-2xl border border-[var(--surface-4)] bg-[var(--surface-1)] p-8 flex items-center justify-center">
+        <div className="w-6 h-6 rounded-full border-2 animate-spin" style={{ borderColor: 'var(--surface-4)', borderTopColor: 'var(--brand-emerald-500,#10b981)' }} />
       </div>
     ),
   }
@@ -260,7 +255,6 @@ export function DivisionAnalystDashboard({
   const [listSeverity, setListSeverity] = useState('all');
   const [listSearch, setListSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [visibleCount, setVisibleCount] = useState(100);
   const [showOSDashboardModal, setShowOSDashboardModal] = useState(false);
   const [osDashboardLink, setOsDashboardLink] = useState<string>(getLinkUrl(externalLinks, 'os-dashboard-analyst'));
   const [showOPDashboardModal, setShowOPDashboardModal] = useState(false);
@@ -434,13 +428,6 @@ export function DivisionAnalystDashboard({
     },
     [division.code, router, searchParams]
   );
-
-  // Reset visible count when filter/search/view changes
-  useEffect(() => {
-    if (view === 'reports') {
-      setVisibleCount(100);
-    }
-  }, [view, listFilter, listSeverity, listSearch]);
 
   const filteredStats = useMemo(() => {
     const total = filteredReports.length;
@@ -941,12 +928,11 @@ export function DivisionAnalystDashboard({
         )}
         {view === 'reports' && (
           <div className="max-w-[1700px] mx-auto w-full">
-            {/* AI Summary KPI Cards */}
             <div className="mb-6">
               <AISummaryKPICards showHeader={true} hideActionIntelligence={true} />
             </div>
             
-            <div className="mb-6 flex items-center justify-between">
+            <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="h-2 w-2 rounded-full animate-pulse bg-emerald-500" />
                 <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-[var(--text-muted)]">Daftar Laporan</h2>
@@ -955,22 +941,11 @@ export function DivisionAnalystDashboard({
                 {listReports.length} laporan
               </p>
             </div>
-            <ReportsList
-              reports={listReports.slice(0, visibleCount)}
+            <ReportsDetailTable
+              reports={listReports}
               onReportClick={setSelectedReport}
               loading={loading || refreshing}
-              disableAnimation={visibleCount > 150 || listReports.length > 150}
             />
-            {listReports.length > visibleCount && (
-              <div className="flex justify-center mt-6">
-                <button
-                  onClick={() => setVisibleCount((c) => Math.min(c + 300, listReports.length))}
-                  className="px-6 py-3 rounded-2xl text-sm font-bold bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--text-primary)] border border-[var(--surface-4)] active:scale-95 transition-all"
-                >
-                  Tampilkan 300 lagi ({visibleCount}/{listReports.length})
-                </button>
-              </div>
-            )}
           </div>
         )}
 

@@ -151,7 +151,6 @@ export function generateCustomerFeedbackDashboard(dateFrom: string, dateTo: stri
   // Dynamic year range for title
   const fromYear = fromDate.getFullYear();
   const toYear = toDate.getFullYear();
-  const isFullRange = fromYear <= 1900 && toYear >= 2099;
   const yearRange = fromYear === toYear ? `${fromYear}` : `${fromYear} - ${toYear}`;
   
   const displayTitle = 'Customer Feedback Dashboard';
@@ -163,7 +162,7 @@ export function generateCustomerFeedbackDashboard(dateFrom: string, dateTo: stri
   // PAGE 1: Case Category (Landside/Airside)
   // ═══════════════════════════════════════════════════════════════════════════
   const page1Tiles: DashboardTile[] = [
-    // ── KPI Row ──
+    // ── KPI Row (y:0) ──
     {
       id: tileId(),
       query: {
@@ -206,73 +205,77 @@ export function generateCustomerFeedbackDashboard(dateFrom: string, dateTo: stri
       layout: { x: 9, y: 0, w: 3, h: 1 },
     },
 
-    // ── Row 1: 4 charts (Side by side) ──
-    // Donut: Report by Case Category
+    // ── Row 1 (y:1): Charts 1-4 ──
+
+    // 1. Report by Case Category (pie/donut)
     {
       id: tileId(),
       query: {
         source: 'reports', joins: [],
-        dimensions: [{ table: 'reports', field: 'category', alias: 'category' }],
-        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'count' }],
+        dimensions: [{ table: 'reports', field: 'category', alias: 'Report Category' }],
+        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Record Count' }],
         filters: [...baseFilters],
-        sorts: [{ field: 'count', direction: 'desc' }], limit: 10000,
+        sorts: [{ field: 'Record Count', direction: 'desc' }], limit: 10000,
       },
-      visualization: { chartType: 'donut', title: 'Report by Case Category', xAxis: 'category', yAxis: ['count'], showLegend: true, showLabels: true, colors: ['#4caf50', '#00acc1', '#cddc39'] },
+      visualization: { chartType: 'donut', title: 'Report by Case Category', xAxis: 'Report Category', yAxis: ['Record Count'], showLegend: true, showLabels: true, colors: ['#4caf50', '#00acc1', '#cddc39'] },
       layout: { x: 0, y: 1, w: 3, h: 2 },
     },
-    // Horizontal Bar: Branch Report
+    // 2. Branch Report (horizontal bar)
     {
       id: tileId(),
       query: {
         source: 'reports', joins: [],
-        dimensions: [{ table: 'reports', field: 'branch', alias: 'branch' }],
-        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'count' }],
+        dimensions: [{ table: 'reports', field: 'branch', alias: 'Branch' }],
+        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Record Count' }],
         filters: [...baseFilters],
-        sorts: [{ field: 'count', direction: 'desc' }], limit: 10000,
+        sorts: [{ field: 'Record Count', direction: 'desc' }], limit: 10000,
       },
-      visualization: { chartType: 'horizontal_bar', title: 'Branch Report', xAxis: 'branch', yAxis: ['count'], showLegend: false, showLabels: true, colors: ['#4caf50'] },
+      visualization: { chartType: 'horizontal_bar', title: 'Branch Report', xAxis: 'Branch', yAxis: ['Record Count'], showLegend: false, showLabels: true, colors: ['#4caf50'] },
       layout: { x: 3, y: 1, w: 3, h: 2 },
     },
-    // Horizontal Bar: Airlines Report
+    // 3. Airlines Report (horizontal bar)
     {
       id: tileId(),
       query: {
         source: 'reports', joins: [],
-        dimensions: [{ table: 'reports', field: 'airlines', alias: 'airline' }],
-        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'count' }],
+        dimensions: [{ table: 'reports', field: 'airlines', alias: 'Airlines' }],
+        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Record Count' }],
         filters: [...baseFilters],
-        sorts: [{ field: 'count', direction: 'desc' }], limit: 10000,
+        sorts: [{ field: 'Record Count', direction: 'desc' }], limit: 10000,
       },
-      visualization: { chartType: 'horizontal_bar', title: 'Airlines Report', xAxis: 'airline', yAxis: ['count'], showLegend: false, showLabels: true, colors: ['#4caf50'] },
+      visualization: { chartType: 'horizontal_bar', title: 'Airlines Report', xAxis: 'Airlines', yAxis: ['Record Count'], showLegend: false, showLabels: true, colors: ['#4caf50'] },
       layout: { x: 6, y: 1, w: 3, h: 2 },
     },
-    // Horizontal Bar: Monthly Report
+    // 4. Monthly Report (horizontal bar) - current year, sort by count desc
     {
       id: tileId(),
       query: {
         source: 'reports', joins: [],
-        dimensions: [{ table: 'reports', field: 'date_of_event', alias: 'month', dateGranularity: 'month' }],
-        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'count' }],
+        dimensions: [{ table: 'reports', field: 'date_of_event', alias: 'Date of Event', dateGranularity: 'month' }],
+        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Report Count' }],
         filters: [...baseFilters],
-        sorts: [{ field: 'month', direction: 'desc' }], limit: 10000,
+        sorts: [{ field: 'Report Count', direction: 'desc' }], limit: 10000,
       },
-      visualization: { chartType: 'horizontal_bar', title: 'Monthly Report', xAxis: 'month', yAxis: ['count'], showLegend: false, showLabels: true, displayLimit: 14, colors: ['#4caf50'] },
+      visualization: { chartType: 'horizontal_bar', title: 'Monthly Report', xAxis: 'Date of Event', yAxis: ['Report Count'], showLegend: false, showLabels: true, displayLimit: 14, colors: ['#4caf50'] },
       layout: { x: 9, y: 1, w: 3, h: 2 },
     },
 
-    // ── Row 2: Donut + 2 Pivot Tables ──
+    // ── Row 2 (y:3): Charts 5-8 ──
+
+    // 5. Category by Area (pie/donut) - exclude null area
     {
       id: tileId(),
       query: {
         source: 'reports', joins: [],
-        dimensions: [{ table: 'reports', field: 'area', alias: 'area' }],
-        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'count' }],
-        filters: [...baseFilters],
-        sorts: [{ field: 'count', direction: 'desc' }], limit: 10000,
+        dimensions: [{ table: 'reports', field: 'area', alias: 'Area' }],
+        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Record Count' }],
+        filters: [...baseFilters, { table: 'reports', field: 'area', operator: 'is_not_null' as const, value: '', conjunction: 'AND' as const }],
+        sorts: [{ field: 'Record Count', direction: 'desc' }], limit: 10000,
       },
-      visualization: { chartType: 'donut', title: 'Category by Area', xAxis: 'area', yAxis: ['count'], showLegend: true, showLabels: true, displayLimit: 5, colors: ['#4caf50', '#00acc1', '#cddc39'] },
-      layout: { x: 0, y: 3, w: 4, h: 2 },
+      visualization: { chartType: 'donut', title: 'Category by Area', xAxis: 'Area', yAxis: ['Record Count'], showLegend: true, showLabels: true, displayLimit: 5, colors: ['#4caf50', '#00acc1', '#cddc39'] },
+      layout: { x: 0, y: 3, w: 3, h: 2 },
     },
+    // 6. Report Category by Branch (pivot/heatmap)
     {
       id: tileId(),
       query: {
@@ -285,37 +288,110 @@ export function generateCustomerFeedbackDashboard(dateFrom: string, dateTo: stri
         filters: [...baseFilters],
         sorts: [{ field: 'Record Count', direction: 'desc' }], limit: 200,
       },
-      visualization: { 
-        chartType: 'pivot', 
-        title: 'Case Category by Branch', 
-        xAxis: 'Report Category', 
-        yAxis: ['Branch'], 
-        showLegend: false, 
-        showLabels: true 
+      visualization: {
+        chartType: 'pivot',
+        title: 'Report Category by Branch',
+        xAxis: 'Report Category',
+        yAxis: ['Branch'],
+        showLegend: false,
+        showLabels: true,
       },
-      layout: { x: 4, y: 3, w: 4, h: 2 },
+      layout: { x: 3, y: 3, w: 3, h: 2 },
     },
+    // 7. Report Category by Airlines (pivot/heatmap)
     {
       id: tileId(),
       query: {
         source: 'reports', joins: [],
         dimensions: [
-          { table: 'reports', field: 'airlines', alias: 'airline' },
-          { table: 'reports', field: 'category', alias: 'category' },
+          { table: 'reports', field: 'airlines', alias: 'Airlines' },
+          { table: 'reports', field: 'category', alias: 'Report Category' },
         ],
-        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'count' }],
+        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Record Count' }],
         filters: [...baseFilters],
-        sorts: [{ field: 'count', direction: 'desc' }], limit: 200,
+        sorts: [{ field: 'Record Count', direction: 'desc' }], limit: 200,
       },
-      visualization: { 
-        chartType: 'pivot', 
-        title: 'Case Category by Airlines', 
-        xAxis: 'category', 
-        yAxis: ['airline'], 
-        showLegend: false, 
-        showLabels: true 
+      visualization: {
+        chartType: 'pivot',
+        title: 'Report Category by Airlines',
+        xAxis: 'Report Category',
+        yAxis: ['Airlines'],
+        showLegend: false,
+        showLabels: true,
       },
-      layout: { x: 8, y: 3, w: 4, h: 2 },
+      layout: { x: 6, y: 3, w: 3, h: 2 },
+    },
+    // 8. HUB Report (horizontal bar)
+    {
+      id: tileId(),
+      query: {
+        source: 'reports', joins: [],
+        dimensions: [{ table: 'reports', field: 'hub', alias: 'HUB' }],
+        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Report Count' }],
+        filters: [...baseFilters],
+        sorts: [{ field: 'Report Count', direction: 'desc' }], limit: 10000,
+      },
+      visualization: { chartType: 'horizontal_bar', title: 'HUB Report', xAxis: 'HUB', yAxis: ['Report Count'], showLegend: false, showLabels: true, colors: ['#81c784'], displayLimit: 10 },
+      layout: { x: 9, y: 3, w: 3, h: 2 },
+    },
+
+    // ── Row 3 (y:5): Charts 9-12 ──
+
+    // 9. Identification of Root (pivot table) - exclude null case_classification
+    {
+      id: tileId(),
+      query: {
+        source: 'reports', joins: [],
+        dimensions: [{ table: 'reports', field: 'case_classification', alias: 'Case Classification' }],
+        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Total' }],
+        filters: [...baseFilters, { table: 'reports', field: 'case_classification', operator: 'is_not_null' as const, value: '', conjunction: 'AND' as const }],
+        sorts: [{ field: 'Total', direction: 'desc' }], limit: 10000,
+      },
+      visualization: { chartType: 'horizontal_bar', title: 'Identification of Root', xAxis: 'Case Classification', yAxis: ['Total'], showLegend: false, showLabels: true, colors: ['#66bb6a'], displayLimit: 10 },
+      layout: { x: 0, y: 5, w: 3, h: 2 },
+    },
+    // 10. Landside Area Category - exclude null terminal_area_category
+    {
+      id: tileId(),
+      query: {
+        source: 'reports', joins: [],
+        dimensions: [{ table: 'reports', field: 'terminal_area_category', alias: 'Terminal Area' }],
+        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Total' }],
+        filters: [...baseFilters, { table: 'reports', field: 'terminal_area_category', operator: 'is_not_null' as const, value: '', conjunction: 'AND' as const }],
+        sorts: [{ field: 'Total', direction: 'desc' }], limit: 10000,
+      },
+      visualization: { chartType: 'horizontal_bar', title: 'Landside Area Category', xAxis: 'Terminal Area', yAxis: ['Total'], showLegend: false, showLabels: true, colors: ['#66bb6a'], displayLimit: 10 },
+      layout: { x: 3, y: 5, w: 3, h: 2 },
+    },
+    // 11. Airside Area Category - exclude null apron_area_category
+    {
+      id: tileId(),
+      query: {
+        source: 'reports', joins: [],
+        dimensions: [{ table: 'reports', field: 'apron_area_category', alias: 'Apron Area' }],
+        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Total' }],
+        filters: [...baseFilters, { table: 'reports', field: 'apron_area_category', operator: 'is_not_null' as const, value: '', conjunction: 'AND' as const }],
+        sorts: [{ field: 'Total', direction: 'desc' }], limit: 10000,
+      },
+      visualization: { chartType: 'horizontal_bar', title: 'Airside Area Category', xAxis: 'Apron Area', yAxis: ['Total'], showLegend: false, showLabels: true, colors: ['#66bb6a'], displayLimit: 10 },
+      layout: { x: 6, y: 5, w: 3, h: 2 },
+    },
+    // 12. General Service Category - exclude null and 'others' general_category
+    {
+      id: tileId(),
+      query: {
+        source: 'reports', joins: [],
+        dimensions: [{ table: 'reports', field: 'general_category', alias: 'General Service' }],
+        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Total' }],
+        filters: [...baseFilters,
+          { table: 'reports', field: 'general_category', operator: 'is_not_null' as const, value: '', conjunction: 'AND' as const },
+          { table: 'reports', field: 'general_category', operator: 'neq' as const, value: 'Others', conjunction: 'AND' as const },
+          { table: 'reports', field: 'general_category', operator: 'neq' as const, value: 'others', conjunction: 'AND' as const },
+        ],
+        sorts: [{ field: 'Total', direction: 'desc' }], limit: 10000,
+      },
+      visualization: { chartType: 'horizontal_bar', title: 'General Service Category', xAxis: 'General Service', yAxis: ['Total'], showLegend: false, showLabels: true, colors: ['#66bb6a'], displayLimit: 10 },
+      layout: { x: 9, y: 5, w: 3, h: 2 },
     },
   ];
 
@@ -440,152 +516,156 @@ export function generateCustomerFeedbackDashboard(dateFrom: string, dateTo: stri
   ];
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // PAGE 3: Detail Report (6 pivot tables)
+  // PAGE 3: Status Analytics
   // ═══════════════════════════════════════════════════════════════════════════
   const page3KPIs = page1Tiles.slice(0, 4).map(t => ({ ...t, id: tileId() }));
   const page3Tiles: DashboardTile[] = [
     ...page3KPIs,
-    
-    // Row 1: By Branch
     {
       id: tileId(),
       query: {
         source: 'reports', joins: [],
         dimensions: [
-          { table: 'reports', field: 'terminal_area_category', alias: 'Terminal Category' },
           { table: 'reports', field: 'branch', alias: 'Branch' },
+          { table: 'reports', field: 'airline', alias: 'Airlines' },
+          { table: 'reports', field: 'status', alias: 'Status' },
         ],
+        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Total' }],
+        filters: [...baseFilters],
+        sorts: [{ field: 'Total', direction: 'desc' }], 
+        limit: 10000,
+      },
+      visualization: { 
+        chartType: 'pivot', 
+        title: 'Detail Report Status',
+        xAxis: 'Status',
+        yAxis: ['Branch', 'Airlines'],
+        showLegend: false,
+        showLabels: true 
+      },
+      layout: { x: 0, y: 1, w: 4, h: 2 },
+    },
+    {
+      id: tileId(),
+      query: {
+        source: 'reports', joins: [],
+        dimensions: [
+          { table: 'reports', field: 'branch', alias: 'Branch' },
+          { table: 'reports', field: 'status', alias: 'Status' },
+        ],
+        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Total' }],
+        filters: [...baseFilters],
+        sorts: [{ field: 'Total', direction: 'desc' }], 
+        limit: 10000,
+      },
+      visualization: { 
+        chartType: 'pivot', 
+        title: 'Report Status by Branch',
+        xAxis: 'Status',
+        yAxis: ['Branch'],
+        showLegend: false,
+        showLabels: true 
+      },
+      layout: { x: 4, y: 1, w: 4, h: 2 },
+    },
+    {
+      id: tileId(),
+      query: {
+        source: 'reports', joins: [],
+        dimensions: [
+          { table: 'reports', field: 'airline', alias: 'Airlines' },
+          { table: 'reports', field: 'status', alias: 'Status' },
+        ],
+        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Total' }],
+        filters: [...baseFilters],
+        sorts: [{ field: 'Total', direction: 'desc' }], 
+        limit: 10000,
+      },
+      visualization: { 
+        chartType: 'pivot', 
+        title: 'Report Status by Airlines',
+        xAxis: 'Status',
+        yAxis: ['Airlines'],
+        showLegend: false,
+        showLabels: true 
+      },
+      layout: { x: 8, y: 1, w: 4, h: 2 },
+    },
+    {
+      id: tileId(),
+      query: {
+        source: 'reports', joins: [],
+        dimensions: [{ table: 'reports', field: 'terminal_area_category', alias: 'Terminal Area' }],
         measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Total' }],
         filters: [...baseFilters, { table: 'reports', field: 'terminal_area_category', operator: 'is_not_null' as const, value: '', conjunction: 'AND' as const }],
-        sorts: [{ field: 'Total', direction: 'desc' }], 
-        limit: 10000,
+        sorts: [{ field: 'Total', direction: 'desc' }], limit: 10000,
       },
-      visualization: { 
-        chartType: 'pivot', 
-        title: 'Terminal Area by Branch',
-        xAxis: 'Terminal Category',
-        yAxis: ['Branch'],
-        showLegend: false,
-        showLabels: true 
-      },
-      layout: { x: 0, y: 1, w: 4, h: 2 }, // WIDTH 4, HEIGHT 2
+      visualization: { chartType: 'horizontal_bar', title: 'Landside Area Category', xAxis: 'Terminal Area', yAxis: ['Total'], showLegend: false, showLabels: true, colors: ['#66bb6a'], displayLimit: 10 },
+      layout: { x: 0, y: 3, w: 3, h: 2 },
     },
     {
       id: tileId(),
       query: {
         source: 'reports', joins: [],
-        dimensions: [
-          { table: 'reports', field: 'apron_area_category', alias: 'Apron Category' },
-          { table: 'reports', field: 'branch', alias: 'Branch' },
-        ],
+        dimensions: [{ table: 'reports', field: 'apron_area_category', alias: 'Apron Area' }],
         measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Total' }],
         filters: [...baseFilters, { table: 'reports', field: 'apron_area_category', operator: 'is_not_null' as const, value: '', conjunction: 'AND' as const }],
-        sorts: [{ field: 'Total', direction: 'desc' }], 
-        limit: 10000,
+        sorts: [{ field: 'Total', direction: 'desc' }], limit: 10000,
       },
-      visualization: { 
-        chartType: 'pivot', 
-        title: 'Apron Area by Branch',
-        xAxis: 'Apron Category',
-        yAxis: ['Branch'],
-        showLegend: false,
-        showLabels: true 
+      visualization: { chartType: 'horizontal_bar', title: 'Airside Area Category', xAxis: 'Apron Area', yAxis: ['Total'], showLegend: false, showLabels: true, colors: ['#66bb6a'], displayLimit: 10 },
+      layout: { x: 3, y: 3, w: 3, h: 2 },
+    },
+    {
+      id: tileId(),
+      query: {
+        source: 'reports', joins: [],
+        dimensions: [{ table: 'reports', field: 'general_category', alias: 'General Service' }],
+        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Total' }],
+        filters: [...baseFilters, { table: 'reports', field: 'general_category', operator: 'is_not_null' as const, value: '', conjunction: 'AND' as const }],
+        sorts: [{ field: 'Total', direction: 'desc' }], limit: 10000,
       },
-      layout: { x: 4, y: 1, w: 4, h: 2 }, // WIDTH 4, HEIGHT 2
+      visualization: { chartType: 'horizontal_bar', title: 'General Service Category', xAxis: 'General Service', yAxis: ['Total'], showLegend: false, showLabels: true, colors: ['#66bb6a'], displayLimit: 10 },
+      layout: { x: 6, y: 3, w: 3, h: 2 },
     },
     {
       id: tileId(),
       query: {
         source: 'reports', joins: [],
         dimensions: [
-          { table: 'reports', field: 'general_category', alias: 'General Category' },
           { table: 'reports', field: 'branch', alias: 'Branch' },
-        ],
-        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Total' }],
-        filters: [...baseFilters, { table: 'reports', field: 'general_category', operator: 'is_not_null' as const, value: '', conjunction: 'AND' as const }],
-        sorts: [{ field: 'Total', direction: 'desc' }], 
-        limit: 10000,
-      },
-      visualization: { 
-        chartType: 'pivot', 
-        title: 'General Category by Branch',
-        xAxis: 'General Category',
-        yAxis: ['Branch'],
-        showLegend: false,
-        showLabels: true 
-      },
-      layout: { x: 0, y: 3, w: 4, h: 2 }, // WIDTH 4, HEIGHT 2, Row 2
-    },
-    
-    // Row 2: By Airlines
-    {
-      id: tileId(),
-      query: {
-        source: 'reports', joins: [],
-        dimensions: [
           { table: 'reports', field: 'airline', alias: 'Airlines' },
-          { table: 'reports', field: 'terminal_area_category', alias: 'Terminal Category' },
+          { table: 'reports', field: 'area', alias: 'Area' },
+          { table: 'reports', field: 'main_category', alias: 'Category' },
+          { table: 'reports', field: 'root_caused', alias: 'Root' },
         ],
         measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Total' }],
-        filters: [...baseFilters, { table: 'reports', field: 'terminal_area_category', operator: 'is_not_null' as const, value: '', conjunction: 'AND' as const }],
-        sorts: [{ field: 'Total', direction: 'desc' }], 
-        limit: 10000,
+        filters: [...baseFilters, { table: 'reports', field: 'root_caused', operator: 'is_not_null' as const, value: '', conjunction: 'AND' as const }],
+        sorts: [{ field: 'Total', direction: 'desc' }], limit: 10000,
       },
-      visualization: { 
-        chartType: 'pivot', 
-        title: 'Terminal Area by Airlines',
-        xAxis: 'Terminal Category',
-        yAxis: ['Airlines'],
-        showLegend: false,
-        showLabels: true 
-      },
-      layout: { x: 4, y: 3, w: 4, h: 2 }, // WIDTH 4, HEIGHT 2, Row 2
+      visualization: { chartType: 'table', title: 'Root Cause Identification', yAxis: [], showLegend: false, showLabels: false },
+      layout: { x: 9, y: 3, w: 3, h: 2 },
     },
     {
       id: tileId(),
       query: {
         source: 'reports', joins: [],
         dimensions: [
+          { table: 'reports', field: 'date_of_event', alias: 'Date' },
+          { table: 'reports', field: 'main_category', alias: 'Category' },
+          { table: 'reports', field: 'branch', alias: 'Branch' },
           { table: 'reports', field: 'airline', alias: 'Airlines' },
-          { table: 'reports', field: 'apron_area_category', alias: 'Apron Category' },
+          { table: 'reports', field: 'flight_number', alias: 'Flight' },
+          { table: 'reports', field: 'description', alias: 'Report' },
+          { table: 'reports', field: 'root_caused', alias: 'Root Caused' },
+          { table: 'reports', field: 'preventive_action', alias: 'Final Remarks' },
+          { table: 'reports', field: 'status', alias: 'Status' },
         ],
-        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Total' }],
-        filters: [...baseFilters, { table: 'reports', field: 'apron_area_category', operator: 'is_not_null' as const, value: '', conjunction: 'AND' as const }],
-        sorts: [{ field: 'Total', direction: 'desc' }], 
-        limit: 10000,
+        measures: [],
+        filters: [...baseFilters],
+        sorts: [{ field: 'Date', direction: 'asc' }], limit: 10000,
       },
-      visualization: { 
-        chartType: 'pivot', 
-        title: 'Apron Area by Airlines',
-        xAxis: 'Apron Category',
-        yAxis: ['Airlines'],
-        showLegend: false,
-        showLabels: true 
-      },
-      layout: { x: 0, y: 5, w: 4, h: 2 }, // WIDTH 4, HEIGHT 2, Row 3
-    },
-    {
-      id: tileId(),
-      query: {
-        source: 'reports', joins: [],
-        dimensions: [
-          { table: 'reports', field: 'airline', alias: 'Airlines' },
-          { table: 'reports', field: 'general_category', alias: 'General Category' },
-        ],
-        measures: [{ table: 'reports', field: 'id', function: 'COUNT', alias: 'Total' }],
-        filters: [...baseFilters, { table: 'reports', field: 'general_category', operator: 'is_not_null' as const, value: '', conjunction: 'AND' as const }],
-        sorts: [{ field: 'Total', direction: 'desc' }], 
-        limit: 10000,
-      },
-      visualization: { 
-        chartType: 'pivot', 
-        title: 'General Category by Airlines',
-        xAxis: 'General Category',
-        yAxis: ['Airlines'],
-        showLegend: false,
-        showLabels: true 
-      },
-      layout: { x: 4, y: 5, w: 4, h: 2 }, // WIDTH 4, HEIGHT 2, Row 3
+      visualization: { chartType: 'table', title: 'Detail Report Landside & Airside', yAxis: [], showLegend: false, showLabels: false },
+      layout: { x: 0, y: 5, w: 12, h: 4 },
     },
   ];
 
@@ -918,11 +998,11 @@ export function generateCustomerFeedbackDashboard(dateFrom: string, dateTo: stri
   ];
 
   const pages: DashboardPage[] = [
-    { name: 'Case Category', tiles: page1Tiles },
+    { name: 'Report Category', tiles: page1Tiles },
     { name: 'Detail Category', tiles: page2Tiles },
-    { name: 'Detail Report', tiles: page3Tiles },
-    { name: 'CGO Overview', tiles: page4Tiles },
-    { name: 'CGO Detail', tiles: page5Tiles },
+    { name: 'Status Analytics', tiles: page3Tiles },
+    { name: 'CGO - Report Category', tiles: page4Tiles },
+    { name: 'CGO - Detail Report', tiles: page5Tiles },
   ];
 
   const allTiles = pages.flatMap(p => p.tiles);

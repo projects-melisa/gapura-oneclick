@@ -22,7 +22,7 @@ import { Report } from '@/types';
 import { type TimePeriod } from '@/components/dashboard/TimePeriodFilter';
 import { ReportDetailModal } from '@/components/dashboard/ReportDetailModal';
 import { useReportsData } from '@/hooks/use-reports-cache';
-import { ReportsList } from '@/components/dashboard/analyst/ReportsList';
+import { ReportsDetailTable } from '@/components/dashboard/analyst/ReportsDetailTable';
 import { cn } from '@/lib/utils';
 import { AISummaryKPICards } from '@/components/dashboard/ai-summary';
 
@@ -266,11 +266,11 @@ export default function AnalystReportsPage() {
            </p>
         </div>
 
-        <ReportsList 
-          reports={filteredReports} 
-          onReportClick={setSelectedReport}
-          loading={loading}
-        />
+         <ReportsDetailTable 
+           reports={filteredReports} 
+           onReportClick={setSelectedReport}
+           loading={loading}
+         />
       </main>
 
       {/* 4. Modals */}

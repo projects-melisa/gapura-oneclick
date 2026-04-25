@@ -13,14 +13,16 @@ interface FeedbackBarChartProps {
   data: ChartDataItem[];
   limit?: number;
   sortByValue?: boolean;
+  compact?: boolean;
 }
 
 const WrappedTick = (props: any) => {
   const { x, y, payload } = props;
+  const compact = props.compact ?? false;
   const words = payload.value.split(/\s+/);
   const lines: string[] = [];
   let currentLine = '';
-  const maxLineLength = 20;
+  const maxLineLength = compact ? 16 : 20;
 
   words.forEach((word: string) => {
     if ((currentLine + word).length > maxLineLength) {
@@ -32,17 +34,19 @@ const WrappedTick = (props: any) => {
   });
   if (currentLine) lines.push(currentLine.trim());
 
+  const lineHeight = compact ? 9 : 11;
+
   return (
     <g transform={`translate(${x},${y})`}>
       {lines.map((line, i) => (
         <text
           key={i}
-          x={-12}
-          y={i * 11}
-          dy={-((lines.length - 1) * 5.5)}
+          x={-8}
+          y={i * lineHeight}
+          dy={-((lines.length - 1) * (lineHeight / 2))}
           textAnchor="end"
           fill="#475569"
-          fontSize={9}
+          fontSize={compact ? 8 : 9}
           fontWeight={700}
           className="tracking-tighter"
         >
@@ -53,12 +57,7 @@ const WrappedTick = (props: any) => {
   );
 };
 
-/**
- * Dedicated Horizontal Bar Chart for Customer Feedback dashboard.
- * Focuses on clean axes and specific branding colors.
- */
-export function FeedbackBarChart({ title, data, limit = 6, sortByValue = true }: FeedbackBarChartProps) {
-  // Conditional sort and limit
+export function FeedbackBarChart({ title, data, limit = 6, sortByValue = true, compact = false }: FeedbackBarChartProps) {
   const displayData = React.useMemo(() => {
     let result = [...data];
     if (sortByValue) {
@@ -71,11 +70,15 @@ export function FeedbackBarChart({ title, data, limit = 6, sortByValue = true }:
   }, [data, limit, sortByValue]);
 
   const barColor = title.toLowerCase().includes('complaint') || title.toLowerCase().includes('irregularity') ? '#ef5350' : '#7cb342';
-  
-  // Dynamic height to prevent overlapping labels (65px per bar)
-  const chartHeight = Math.max(250, displayData.length * 65);
 
-  // Complexity: Time O(n) | Space O(1)
+  const pxPerBar = compact ? 32 : 55;
+  const chartHeight = Math.max(compact ? 140 : 220, displayData.length * pxPerBar);
+  const barSize = compact ? 12 : 18;
+  const labelFontSize = compact ? 8 : 10;
+  const margin = compact
+    ? { top: 8, right: 40, left: 4, bottom: 8 }
+    : { top: 20, right: 60, left: 10, bottom: 20 };
+
   return (
     <div className="w-full h-full overflow-y-auto overflow-x-hidden custom-scrollbar">
       <div style={{ height: chartHeight, width: '100%' }}>
@@ -83,49 +86,50 @@ export function FeedbackBarChart({ title, data, limit = 6, sortByValue = true }:
           <BarChart
             layout="vertical"
             data={displayData}
-            margin={{ top: 20, right: 60, left: 10, bottom: 20 }}
-            barCategoryGap="40%"
+            margin={margin}
+            barCategoryGap={compact ? '30%' : '40%'}
           >
             <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
-            <XAxis 
-              type="number" 
-              fontSize={10} 
-              stroke="#94a3b8" 
+            <XAxis
+              type="number"
+              fontSize={compact ? 8 : 10}
+              stroke="#94a3b8"
               axisLine={false}
               tickLine={false}
               tickFormatter={(val) => val.toLocaleString('id-ID')}
             />
-            <YAxis 
-              dataKey="name" 
-              type="category" 
-              width={125} 
-              fontSize={10} 
-              stroke="#64748b" 
+            <YAxis
+              dataKey="name"
+              type="category"
+              width={compact ? 90 : 125}
+              fontSize={compact ? 8 : 9}
+              stroke="#64748b"
               axisLine={false}
               tickLine={false}
               interval={0}
-              tick={<WrappedTick />}
+              tick={<WrappedTick compact={compact} />}
             />
-            <Tooltip 
+            <Tooltip
               cursor={{ fill: '#f8fafc', opacity: 0.4 }}
-              contentStyle={{ 
-                borderRadius: '12px', 
-                border: 'none', 
-                boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)',
-                fontSize: '11px'
+              contentStyle={{
+                borderRadius: '10px',
+                border: 'none',
+                boxShadow: '0 8px 12px -3px rgba(0,0,0,0.1)',
+                fontSize: compact ? '10px' : '11px',
+                padding: compact ? '6px 10px' : undefined,
               }}
             />
-            <Bar 
-              dataKey="value" 
-              fill={barColor} 
-              radius={[0, 6, 6, 0]} 
-              barSize={18}
-              animationDuration={800}
+            <Bar
+              dataKey="value"
+              fill={barColor}
+              radius={[0, 4, 4, 0]}
+              barSize={barSize}
+              animationDuration={600}
             >
-              <LabelList 
-                dataKey="value" 
-                position="right" 
-                style={{ fontSize: 10, fontWeight: 800, fill: '#475569' }} 
+              <LabelList
+                dataKey="value"
+                position="right"
+                style={{ fontSize: labelFontSize, fontWeight: 800, fill: '#475569' }}
               />
             </Bar>
           </BarChart>

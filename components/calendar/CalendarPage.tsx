@@ -232,7 +232,7 @@ export function CalendarPage({
     setEventModalOpen(false);
   };
 
-  const handleModalDelete = async (_eventId: string) => {
+  const handleModalDelete = async () => {
     await fetchEvents();
     setEventModalOpen(false);
   };

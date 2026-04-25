@@ -112,24 +112,6 @@ export function Calendar({
     );
   }
 
-  if (calendarEvents.length === 0 && !loading) {
-    return (
-      <div className="h-[37.5rem] flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3 text-center max-w-xs">
-          <div className="w-16 h-16 rounded-2xl bg-[var(--surface-3)] flex items-center justify-center">
-            <CalendarDays className="w-8 h-8 text-[var(--text-muted)]" />
-          </div>
-          <div>
-            <p className="text-[var(--text-secondary)] text-sm font-semibold">Tidak ada kegiatan</p>
-            <p className="text-[var(--text-muted)] text-xs mt-1">
-              Belum ada kegiatan untuk periode ini. Klik pada tanggal untuk menambahkan kegiatan baru.
-            </p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   const messages = {
     today: 'Hari ini',
     previous: 'Sebelumnya',
