@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
     ResponsiveContainer, PieChart, Pie, Cell,
-    AreaChart, Area,
+    Area, ComposedChart, Line,
 } from 'recharts';
 import {
     BarChart3, ShieldCheck, AlertTriangle, TrendingUp,
@@ -13,7 +13,7 @@ import {
 import { useAuthContext } from '@/lib/auth-context';
 import { useData } from '@/lib/swr';
 
-const COLORS = {
+const C = {
     primary: '#0072B2',
     secondary: '#E69300',
     tertiary: '#009E9D',
@@ -25,22 +25,24 @@ const COLORS = {
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
-    'Irregularity': COLORS.secondary,
-    'Complaint': COLORS.accent,
-    'Compliment': COLORS.tertiary,
+    Irregularity: C.secondary,
+    Complaint: C.accent,
+    Compliment: C.tertiary,
 };
 
 const SEVERITY_COLORS: Record<string, string> = {
-    'CRITICAL': COLORS.accent,
-    'HIGH': COLORS.secondary,
-    'MEDIUM': COLORS.yellow,
-    'LOW': COLORS.tertiary,
+    CRITICAL: C.accent,
+    HIGH: C.secondary,
+    MEDIUM: '#c9b82d',
+    LOW: C.tertiary,
 };
 
 const STATUS_COLORS: Record<string, string> = {
-    'Open': COLORS.secondary,
-    'Closed': COLORS.tertiary,
+    Open: C.secondary,
+    Closed: C.tertiary,
 };
+
+const SERIES = [C.primary, C.secondary, C.tertiary, C.accent, C.purple, C.steel, C.dark, C.yellow];
 
 interface DashboardData {
     station: { code: string; name: string };
@@ -53,13 +55,100 @@ interface DashboardData {
     statusDistribution: { name: string; value: number }[];
 }
 
+const RADIAN = Math.PI / 180;
+
+interface PieLabelProps {
+    cx: number;
+    cy: number;
+    midAngle: number;
+    outerRadius: number;
+    name: string;
+    value: number;
+    payload?: { total?: number };
+}
+
+interface BarLabelProps {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    value: number;
+}
+
+interface PointLabelProps {
+    x?: number;
+    y?: number;
+    value?: number | string;
+}
+
+function renderPieLabel({ cx, cy, midAngle, outerRadius, name, value, payload }: PieLabelProps) {
+    const total = payload?.total || 0;
+    const pct = total > 0 ? ((value / total) * 100).toFixed(0) : '0';
+    const radius = outerRadius + 18;
+    const x = cx + radius * Math.cos(-midAngle * RADIAN);
+    const y = cy + radius * Math.sin(-midAngle * RADIAN);
+    const anchor = x > cx ? 'start' : 'end';
+    return (
+        <g>
+            <line
+                x1={cx + (outerRadius + 2) * Math.cos(-midAngle * RADIAN)}
+                y1={cy + (outerRadius + 2) * Math.sin(-midAngle * RADIAN)}
+                x2={cx + (outerRadius + 12) * Math.cos(-midAngle * RADIAN)}
+                y2={cy + (outerRadius + 12) * Math.sin(-midAngle * RADIAN)}
+                stroke="#9CA3AF"
+                strokeWidth={1}
+            />
+            <text x={x} y={y - 6} textAnchor={anchor} fill="#1f2937" fontSize={11} fontWeight={700}>
+                {name}
+            </text>
+            <text x={x} y={y + 8} textAnchor={anchor} fill="#6b7280" fontSize={10} fontWeight={500}>
+                {value} ({pct}%)
+            </text>
+        </g>
+    );
+}
+
+function makeBarLabelVertical(grandTotal: number) {
+    return function BarLabelVertical({ x, y, width, value }: BarLabelProps) {
+        const pct = grandTotal > 0 ? ((value / grandTotal) * 100).toFixed(0) : '0';
+        return (
+            <g>
+                <text x={x + width / 2} y={y - 14} textAnchor="middle" fill="#1f2937" fontSize={11} fontWeight={700}>
+                    {value}
+                </text>
+                <text x={x + width / 2} y={y - 2} textAnchor="middle" fill="#9CA3AF" fontSize={9} fontWeight={500}>
+                    {pct}%
+                </text>
+            </g>
+        );
+    };
+}
+
+function makeBarLabelHorizontal(grandTotal: number) {
+    return function BarLabelHorizontal({ x, y, width, height, value }: BarLabelProps) {
+        const pct = grandTotal > 0 ? ((value / grandTotal) * 100).toFixed(0) : '0';
+        const labelX = x + width + 6;
+        const labelY = y + height / 2;
+        return (
+            <g>
+                <text x={labelX} y={labelY - 4} textAnchor="start" fill="#1f2937" fontSize={10} fontWeight={700}>
+                    {value}
+                </text>
+                <text x={labelX} y={labelY + 9} textAnchor="start" fill="#9CA3AF" fontSize={9} fontWeight={500}>
+                    {pct}%
+                </text>
+            </g>
+        );
+    };
+}
+
 function KPICard({ label, value, subtitle, icon: Icon, color }: {
     label: string; value: string | number; subtitle?: string;
     icon: React.ElementType; color: string;
 }) {
     return (
         <div className="bg-white rounded-[1.5rem] p-5 md:p-6 border border-gray-100 shadow-sm relative overflow-hidden group">
-            <div className={`absolute top-0 right-0 w-32 h-32 rounded-full blur-3xl opacity-[0.07] transition-opacity duration-700 group-hover:opacity-[0.14]`}
+            <div className="absolute top-0 right-0 w-32 h-32 rounded-full blur-3xl opacity-[0.07] transition-opacity duration-700 group-hover:opacity-[0.14]"
                 style={{ background: color }} />
             <div className="flex justify-between items-start relative z-10">
                 <p className="text-[10px] font-mono font-bold tracking-[0.2em] uppercase" style={{ color: 'var(--text-secondary)' }}>
@@ -81,32 +170,28 @@ function KPICard({ label, value, subtitle, icon: Icon, color }: {
     );
 }
 
-function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
+function ChartCard({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
     return (
         <div className="bg-white rounded-[1.5rem] p-5 md:p-6 border border-gray-100 shadow-sm">
-            <h3 className="text-xs font-display font-bold tracking-tight mb-4" style={{ color: 'var(--text-primary)' }}>
-                {title}
-            </h3>
+            <div className="mb-4">
+                <h3 className="text-sm font-display font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                    {title}
+                </h3>
+                {subtitle && (
+                    <p className="text-[10px] font-medium mt-0.5" style={{ color: 'var(--text-muted)' }}>{subtitle}</p>
+                )}
+            </div>
             {children}
         </div>
     );
 }
 
-const PIE_COLORS = [COLORS.primary, COLORS.secondary, COLORS.tertiary, COLORS.accent, COLORS.purple, COLORS.steel, COLORS.dark, COLORS.yellow];
-
 export default function ManagerDashboard() {
     const { user } = useAuthContext();
     const { data, isLoading } = useData<DashboardData>('/api/dashboard/manager-cabang');
 
-    const stationName = useMemo(() => {
-        if (!data) return user?.station?.name || '...';
-        return data.station.name;
-    }, [data, user]);
-
-    const stationCode = useMemo(() => {
-        if (!data) return user?.station?.code || '...';
-        return data.station.code;
-    }, [data, user]);
+    const stationName = useMemo(() => data?.station.name || user?.station?.name || '...', [data, user]);
+    const stationCode = useMemo(() => data?.station.code || user?.station?.code || '...', [data, user]);
 
     if (isLoading || !data) {
         return (
@@ -119,13 +204,20 @@ export default function ManagerDashboard() {
                     {[...Array(4)].map((_, i) => <div key={i} className="skeleton h-36" />)}
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {[...Array(4)].map((_, i) => <div key={i} className="skeleton h-72" />)}
+                    {[...Array(6)].map((_, i) => <div key={i} className="skeleton h-72" />)}
                 </div>
             </div>
         );
     }
 
     const { summary, categoryDistribution, severityDistribution, areaDistribution, topAirlines, monthlyTrend, statusDistribution } = data;
+    const total = summary.total;
+
+    const catWithTotal = categoryDistribution.map(d => ({ ...d, total }));
+    const statusWithTotal = statusDistribution.map(d => ({ ...d, total }));
+    const sevWithTotal = severityDistribution.map(d => ({ ...d, total }));
+    const areaWithTotal = areaDistribution.map(d => ({ ...d, total }));
+    const airlineWithTotal = topAirlines.map(d => ({ ...d, total }));
 
     return (
         <div className="p-6 md:p-8 pb-24 space-y-6 stagger-children">
@@ -140,223 +232,216 @@ export default function ManagerDashboard() {
                 <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight font-display" style={{ color: 'var(--text-primary)' }}>
                     Dashboard{' '}
                     <span className="bg-clip-text text-transparent" style={{
-                        backgroundImage: `linear-gradient(to right, var(--brand-gradient-start), var(--brand-gradient-end))`
+                        backgroundImage: 'linear-gradient(to right, var(--brand-gradient-start), var(--brand-gradient-end))'
                     }}>
                         {stationCode}
                     </span>
                 </h1>
                 <div className="flex items-center gap-2 mt-2">
                     <MapPin size={14} style={{ color: 'var(--text-muted)' }} />
-                    <p className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>
-                        {stationName}
-                    </p>
+                    <p className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>{stationName}</p>
                 </div>
             </header>
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <KPICard
-                    label="Total Laporan"
-                    value={summary.total}
-                    subtitle="Seluruh periode"
-                    icon={BarChart3}
-                    color={COLORS.primary}
-                />
-                <KPICard
-                    label="Open"
-                    value={summary.open}
-                    subtitle="Belum diselesaikan"
-                    icon={AlertTriangle}
-                    color={COLORS.accent}
-                />
-                <KPICard
-                    label="Closed"
-                    value={summary.closed}
-                    subtitle="Berhasil diselesaikan"
-                    icon={ShieldCheck}
-                    color={COLORS.tertiary}
-                />
-                <KPICard
-                    label="Resolution"
-                    value={`${summary.resolutionRate}%`}
-                    subtitle="Tingkat penyelesaian"
-                    icon={TrendingUp}
-                    color={COLORS.purple}
-                />
+                <KPICard label="Total Laporan" value={summary.total} subtitle="Seluruh periode" icon={BarChart3} color={C.primary} />
+                <KPICard label="Open" value={summary.open} subtitle="Belum diselesaikan" icon={AlertTriangle} color={C.accent} />
+                <KPICard label="Closed" value={summary.closed} subtitle="Berhasil diselesaikan" icon={ShieldCheck} color={C.tertiary} />
+                <KPICard label="Resolution" value={`${summary.resolutionRate}%`} subtitle="Tingkat penyelesaian" icon={TrendingUp} color={C.purple} />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <ChartCard title="Distribusi Kategori">
-                    <div style={{ height: 260, width: '100%' }}>
-                        {categoryDistribution.length > 0 ? (
+            {/* ── Row 1: Kategori + Severity ─────────────────────────────── */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <ChartCard title="Distribusi Kategori" subtitle={`${total} laporan total`}>
+                    <div style={{ height: 320, width: '100%' }}>
+                        {catWithTotal.length > 0 ? (
                             <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
+                                <PieChart margin={{ top: 20, right: 40, bottom: 20, left: 40 }}>
                                     <Pie
-                                        data={categoryDistribution}
+                                        data={catWithTotal}
                                         cx="50%"
                                         cy="50%"
-                                        innerRadius={50}
-                                        outerRadius={80}
+                                        innerRadius={60}
+                                        outerRadius={90}
                                         paddingAngle={3}
                                         dataKey="value"
                                         nameKey="name"
-                                        label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                                        labelLine={false}
+                                        label={renderPieLabel}
                                     >
-                                        {categoryDistribution.map((entry, i) => (
-                                            <Cell key={i} fill={CATEGORY_COLORS[entry.name] || PIE_COLORS[i % PIE_COLORS.length]} />
+                                        {catWithTotal.map((entry, i) => (
+                                            <Cell key={i} fill={CATEGORY_COLORS[entry.name] || SERIES[i % SERIES.length]} />
                                         ))}
                                     </Pie>
-                                    <Tooltip />
-                                    <Legend />
+                                    <Tooltip formatter={(val: number, name: string) => [`${val} (${((val / total) * 100).toFixed(1)}%)`, name]} />
                                 </PieChart>
                             </ResponsiveContainer>
                         ) : (
-                            <div style={{ height: 260 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
+                            <div style={{ height: 320 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
                         )}
                     </div>
                 </ChartCard>
 
-                <ChartCard title="Distribusi Severity">
-                    <div style={{ height: 260, width: '100%' }}>
-                        {severityDistribution.length > 0 ? (
+                <ChartCard title="Distribusi Severity" subtitle={`${total} laporan total`}>
+                    <div style={{ height: 320, width: '100%' }}>
+                        {sevWithTotal.length > 0 ? (
                             <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={severityDistribution} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" />
-                                    <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                                    <YAxis tick={{ fontSize: 11 }} />
-                                    <Tooltip />
-                                    <Bar dataKey="value" name="Jumlah" radius={[6, 6, 0, 0]}>
-                                        {severityDistribution.map((entry, i) => (
-                                            <Cell key={i} fill={SEVERITY_COLORS[entry.name] || PIE_COLORS[i]} />
+                                <BarChart data={sevWithTotal} margin={{ top: 24, right: 16, left: 0, bottom: 8 }}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" vertical={false} />
+                                    <XAxis dataKey="name" tick={{ fontSize: 11, fontWeight: 600 }} />
+                                    <YAxis tick={{ fontSize: 11 }} width={40} />
+                                    <Tooltip formatter={(val: number) => [`${val} (${((val / total) * 100).toFixed(1)}%)`, 'Jumlah']} />
+                                    <Bar dataKey="value" name="Jumlah" radius={[8, 8, 0, 0]} barSize={48} label={makeBarLabelVertical(total)}>
+                                        {sevWithTotal.map((entry, i) => (
+                                            <Cell key={i} fill={SEVERITY_COLORS[entry.name] || SERIES[i]} />
                                         ))}
                                     </Bar>
                                 </BarChart>
                             </ResponsiveContainer>
                         ) : (
-                            <div style={{ height: 260 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
+                            <div style={{ height: 320 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
                         )}
                     </div>
                 </ChartCard>
+            </div>
 
-                <ChartCard title="Status Laporan">
-                    <div style={{ height: 260, width: '100%' }}>
-                        {statusDistribution.length > 0 ? (
+            {/* ── Row 2: Status + Area ────────────────────────────────────── */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <ChartCard title="Status Laporan" subtitle="Open vs Closed">
+                    <div style={{ height: 300, width: '100%' }}>
+                        {statusWithTotal.length > 0 ? (
                             <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
+                                <PieChart margin={{ top: 20, right: 40, bottom: 20, left: 40 }}>
                                     <Pie
-                                        data={statusDistribution}
+                                        data={statusWithTotal}
                                         cx="50%"
                                         cy="50%"
-                                        innerRadius={50}
-                                        outerRadius={80}
+                                        innerRadius={60}
+                                        outerRadius={90}
                                         paddingAngle={4}
                                         dataKey="value"
                                         nameKey="name"
-                                        label={({ name, value }) => `${name}: ${value}`}
+                                        labelLine={false}
+                                        label={renderPieLabel}
                                     >
-                                        {statusDistribution.map((entry, i) => (
-                                            <Cell key={i} fill={STATUS_COLORS[entry.name] || PIE_COLORS[i]} />
+                                        {statusWithTotal.map((entry, i) => (
+                                            <Cell key={i} fill={STATUS_COLORS[entry.name] || SERIES[i]} />
                                         ))}
                                     </Pie>
-                                    <Tooltip />
-                                    <Legend />
+                                    <Tooltip formatter={(val: number, name: string) => [`${val} (${((val / total) * 100).toFixed(1)}%)`, name]} />
                                 </PieChart>
                             </ResponsiveContainer>
                         ) : (
-                            <div style={{ height: 260 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
-                        )}
-                    </div>
-                </ChartCard>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <ChartCard title="Tren Bulanan (12 Bulan Terakhir)">
-                    <div style={{ height: 320, width: '100%' }}>
-                        {monthlyTrend.length > 0 ? (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <AreaChart data={monthlyTrend} margin={{ top: 10, right: 20, left: 0, bottom: 5 }}>
-                                    <defs>
-                                        <linearGradient id="gradTotal" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor={COLORS.primary} stopOpacity={0.15} />
-                                            <stop offset="95%" stopColor={COLORS.primary} stopOpacity={0} />
-                                        </linearGradient>
-                                    </defs>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" />
-                                    <XAxis dataKey="month" tick={{ fontSize: 10 }} angle={-20} textAnchor="end" height={50} />
-                                    <YAxis tick={{ fontSize: 11 }} />
-                                    <Tooltip />
-                                    <Legend />
-                                    <Area type="monotone" dataKey="total" name="Total" stroke={COLORS.primary} fill="url(#gradTotal)" strokeWidth={2.5} dot={{ r: 3 }} />
-                                </AreaChart>
-                            </ResponsiveContainer>
-                        ) : (
-                            <div style={{ height: 320 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
+                            <div style={{ height: 300 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
                         )}
                     </div>
                 </ChartCard>
 
-                <ChartCard title="Tren Bulanan per Kategori">
-                    <div style={{ height: 320, width: '100%' }}>
-                        {monthlyTrend.length > 0 ? (
+                <ChartCard title="Distribusi Area" subtitle="Terminal / Apron / General">
+                    <div style={{ height: 300, width: '100%' }}>
+                        {areaWithTotal.length > 0 ? (
                             <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={monthlyTrend} margin={{ top: 10, right: 20, left: 0, bottom: 5 }}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" />
-                                    <XAxis dataKey="month" tick={{ fontSize: 10 }} angle={-20} textAnchor="end" height={50} />
-                                    <YAxis tick={{ fontSize: 11 }} />
-                                    <Tooltip />
-                                    <Legend />
-                                    <Bar dataKey="Irregularity" name="Irregularity" fill={COLORS.secondary} radius={[3, 3, 0, 0]} stackId="a" />
-                                    <Bar dataKey="Complaint" name="Complaint" fill={COLORS.accent} radius={[3, 3, 0, 0]} stackId="a" />
-                                    <Bar dataKey="Compliment" name="Compliment" fill={COLORS.tertiary} radius={[3, 3, 0, 0]} stackId="a" />
-                                </BarChart>
-                            </ResponsiveContainer>
-                        ) : (
-                            <div style={{ height: 320 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
-                        )}
-                    </div>
-                </ChartCard>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <ChartCard title="Distribusi Area">
-                    <div style={{ height: 280, width: '100%' }}>
-                        {areaDistribution.length > 0 ? (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={areaDistribution} layout="vertical" margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" />
+                                <BarChart data={areaWithTotal} layout="vertical" margin={{ top: 8, right: 60, left: 8, bottom: 8 }}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" horizontal={false} />
                                     <XAxis type="number" tick={{ fontSize: 11 }} />
-                                    <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11 }} />
-                                    <Tooltip />
-                                    <Bar dataKey="value" fill={COLORS.primary} radius={[0, 6, 6, 0]} barSize={28}>
-                                        {areaDistribution.map((_, i) => (
-                                            <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+                                    <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11, fontWeight: 500 }} />
+                                    <Tooltip formatter={(val: number) => [`${val} (${((val / total) * 100).toFixed(1)}%)`, 'Jumlah']} />
+                                    <Bar dataKey="value" name="Jumlah" radius={[0, 8, 8, 0]} barSize={28} label={makeBarLabelHorizontal(total)}>
+                                        {areaWithTotal.map((_, i) => (
+                                            <Cell key={i} fill={SERIES[i % SERIES.length]} />
                                         ))}
                                     </Bar>
                                 </BarChart>
                             </ResponsiveContainer>
                         ) : (
-                            <div style={{ height: 280 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
-                        )}
-                    </div>
-                </ChartCard>
-
-                <ChartCard title="Top 10 Maskapai">
-                    <div style={{ height: 280, width: '100%' }}>
-                        {topAirlines.length > 0 ? (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={topAirlines} layout="vertical" margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" />
-                                    <XAxis type="number" tick={{ fontSize: 11 }} />
-                                    <YAxis type="category" dataKey="name" width={140} tick={{ fontSize: 10 }} />
-                                    <Tooltip />
-                                    <Bar dataKey="value" fill={COLORS.secondary} radius={[0, 6, 6, 0]} barSize={22} />
-                                </BarChart>
-                            </ResponsiveContainer>
-                        ) : (
-                            <div style={{ height: 280 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
+                            <div style={{ height: 300 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
                         )}
                     </div>
                 </ChartCard>
             </div>
+
+            {/* ── Row 3: Monthly Trend + Category Stack ──────────────────── */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <ChartCard title="Tren Bulanan" subtitle="12 bulan terakhir">
+                    <div style={{ height: 380, width: '100%' }}>
+                        {monthlyTrend.length > 0 ? (
+                            <ResponsiveContainer width="100%" height="100%">
+                                <ComposedChart data={monthlyTrend} margin={{ top: 20, right: 16, left: 0, bottom: 64 }}>
+                                    <defs>
+                                        <linearGradient id="gradArea" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="5%" stopColor={C.primary} stopOpacity={0.12} />
+                                            <stop offset="95%" stopColor={C.primary} stopOpacity={0} />
+                                        </linearGradient>
+                                    </defs>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" vertical={false} />
+                                    <XAxis dataKey="month" tick={{ fontSize: 10 }} angle={-30} textAnchor="end" height={78} tickMargin={14} interval={0} />
+                                    <YAxis tick={{ fontSize: 11 }} width={40} />
+                                    <Tooltip />
+                                    <Legend verticalAlign="top" height={28} />
+                                    <Area type="monotone" dataKey="total" stroke="none" fill="url(#gradArea)" legendType="none" tooltipType="none" activeDot={false} />
+                                    <Line type="monotone" dataKey="total" name="Total" stroke={C.primary} strokeWidth={2.5} dot={{ r: 4, fill: C.primary, stroke: '#fff', strokeWidth: 2 }}
+                                        label={({ x, y, value }: PointLabelProps) => {
+                                            if (typeof x !== 'number' || typeof y !== 'number') return null;
+                                            return (
+                                                <text x={x} y={y - 10} textAnchor="middle" fill={C.primary} fontSize={10} fontWeight={700}>{value}</text>
+                                            );
+                                        }}
+                                    />
+                                </ComposedChart>
+                            </ResponsiveContainer>
+                        ) : (
+                            <div style={{ height: 380 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
+                        )}
+                    </div>
+                </ChartCard>
+
+                <ChartCard title="Tren Bulanan per Kategori" subtitle="Stacked by Irregularity / Complaint / Compliment">
+                    <div style={{ height: 380, width: '100%' }}>
+                        {monthlyTrend.length > 0 ? (
+                            <ResponsiveContainer width="100%" height="100%">
+                                <BarChart data={monthlyTrend} margin={{ top: 20, right: 16, left: 0, bottom: 64 }}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" vertical={false} />
+                                    <XAxis dataKey="month" tick={{ fontSize: 10 }} angle={-30} textAnchor="end" height={78} tickMargin={14} interval={0} />
+                                    <YAxis tick={{ fontSize: 11 }} width={40} />
+                                    <Tooltip />
+                                    <Legend verticalAlign="top" height={28} />
+                                    <Bar dataKey="Irregularity" name="Irregularity" fill={C.secondary} radius={[0, 0, 0, 0]} stackId="a" />
+                                    <Bar dataKey="Complaint" name="Complaint" fill={C.accent} radius={[0, 0, 0, 0]} stackId="a" />
+                                    <Bar dataKey="Compliment" name="Compliment" fill={C.tertiary} radius={[4, 4, 0, 0]} stackId="a"
+                                        label={{ position: 'top', fill: '#374151', fontSize: 10, fontWeight: 700, formatter: (val: number) => val > 0 ? val : '' }}
+                                    />
+                                </BarChart>
+                            </ResponsiveContainer>
+                        ) : (
+                            <div style={{ height: 380 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
+                        )}
+                    </div>
+                </ChartCard>
+            </div>
+
+            {/* ── Row 4: Top Airlines ─────────────────────────────────────── */}
+            <ChartCard title="Top 10 Maskapai" subtitle="Berdasarkan jumlah laporan">
+                <div style={{ height: topAirlines.length * 36 + 40, width: '100%' }}>
+                    {airlineWithTotal.length > 0 ? (
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={airlineWithTotal} layout="vertical" margin={{ top: 8, right: 70, left: 8, bottom: 8 }}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" horizontal={false} />
+                                <XAxis type="number" tick={{ fontSize: 11 }} />
+                                <YAxis type="category" dataKey="name" width={160} tick={{ fontSize: 10, fontWeight: 500 }} />
+                                <Tooltip formatter={(val: number) => [`${val} (${((val / total) * 100).toFixed(1)}%)`, 'Laporan']} />
+                                <Bar dataKey="value" name="Laporan" radius={[0, 6, 6, 0]} barSize={20} label={makeBarLabelHorizontal(total)}
+                                >
+                                    {airlineWithTotal.map((_, i) => (
+                                        <Cell key={i} fill={SERIES[i % SERIES.length]} />
+                                    ))}
+                                </Bar>
+                            </BarChart>
+                        </ResponsiveContainer>
+                    ) : (
+                        <div style={{ height: 200 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
+                    )}
+                </div>
+            </ChartCard>
 
             <div className="flex items-center gap-2 pt-2">
                 <Activity size={12} style={{ color: 'var(--text-muted)' }} />
