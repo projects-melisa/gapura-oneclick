@@ -101,11 +101,16 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
     /** Konfigurasi navigasi untuk role MANAGER_CABANG */
     'MANAGER': [
         {
+            title: 'Overview',
+            items: [
+                { href: '/dashboard/manager', label: 'Dashboard', icon: LayoutDashboard },
+            ]
+        },
+        {
             title: 'Workspace',
             items: [
                 { href: '/dashboard/employee', label: 'Laporan Saya', icon: FileText },
                 { href: '/dashboard/employee/new', label: 'Buat Laporan', icon: Plane },
-                { href: '/dashboard/employee/quick-access', label: 'Quick Access', icon: ChevronRight },
             ]
         },
         {

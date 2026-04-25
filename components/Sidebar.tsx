@@ -9,7 +9,7 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useSearchParams, useRouter } from 'next/navigation';
 import { LogOut, Menu, Undo2, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useState, useEffect, useMemo, memo, useCallback } from 'react';
@@ -32,6 +32,8 @@ interface NavContentProps {
     groups: NavGroup[];
     /** Current pathname */
     pathname: string;
+    /** Current search params */
+    searchParams: URLSearchParams;
     /** Role user saat ini */
     role: string;
     /** Handler saat logout */
@@ -95,6 +97,7 @@ function resolveRoleDisplayName(role: string): string {
 const NavContent = memo(function NavContent({
     groups,
     pathname,
+    searchParams,
     role,
     onLogout,
     onReturnToOrigin,
@@ -130,7 +133,13 @@ const NavContent = memo(function NavContent({
                         <div className="relative pl-2.5 ml-1 border-l border-dashed border-gray-200 space-y-0.5 md:space-y-1">
                             {group.items.map((link, index) => {
                                 const isExternal = link.external || /^https?:\/\//.test(link.href);
-                                const isActive = !isExternal && pathname === link.href;
+                                let isActive = !isExternal && pathname === link.href;
+                                if (!isActive && !isExternal && pathname === '/dashboard/op' && link.href === '/dashboard/op/reports' && searchParams.get('view') === 'reports') {
+                                    isActive = true;
+                                }
+                                if (isActive && !isExternal && pathname === '/dashboard/op' && link.href === '/dashboard/op' && searchParams.get('view') === 'reports') {
+                                    isActive = false;
+                                }
                                 const Icon = link.icon;
                                 const itemKey = `${group.title}:${link.label}:${link.href}:${index}`;
                                 return isExternal ? (
@@ -252,6 +261,7 @@ const NavContent = memo(function NavContent({
  */
 export default function Sidebar({ role }: { role: string }) {
     const pathname = usePathname();
+    const searchParams = useSearchParams();
     const router = useRouter();
     const [loading, setLoading] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
@@ -273,8 +283,9 @@ export default function Sidebar({ role }: { role: string }) {
     const groups = LINKS_CONFIG[configKey];
 
     const handleLogout = useCallback(() => {
-        performOptimisticLogout(router);
-    }, [router]);
+        setLoading(true);
+        performOptimisticLogout();
+    }, []);
 
     const handleReturnToOrigin = useCallback(async () => {
         if (!bundleInfo?.origin) return;
@@ -310,6 +321,7 @@ export default function Sidebar({ role }: { role: string }) {
     const navContentProps = useMemo(() => ({
         groups,
         pathname,
+        searchParams,
         role,
         onLogout: handleLogout,
         onReturnToOrigin: handleReturnToOrigin,
@@ -317,7 +329,7 @@ export default function Sidebar({ role }: { role: string }) {
         loading,
         switchingOrigin,
         setMobileOpen
-    }), [groups, pathname, role, handleLogout, handleReturnToOrigin, canReturnToOrigin, loading, switchingOrigin]);
+    }), [groups, pathname, searchParams, role, handleLogout, handleReturnToOrigin, canReturnToOrigin, loading, switchingOrigin]);
 
     useEffect(() => {
         if (typeof window !== 'undefined') {

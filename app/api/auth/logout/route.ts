@@ -65,7 +65,16 @@ async function destroySession() {
 export async function POST(request: Request) {
     await destroySession();
 
-    const response = NextResponse.redirect(resolveLogoutRedirect(request));
+    const response = NextResponse.redirect(resolveLogoutRedirect(request), { status: 303 });
+    response.headers.set('Clear-Site-Data', '"cache", "storage"');
+    response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    return response;
+}
+
+export async function GET(request: Request) {
+    await destroySession();
+
+    const response = NextResponse.redirect(resolveLogoutRedirect(request), { status: 303 });
     response.headers.set('Clear-Site-Data', '"cache", "storage"');
     response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     return response;

@@ -6,5 +6,5 @@ import { performOptimisticLogout } from "@/lib/auth/client-logout";
 // revokes the DB session and clears httpOnly cookies in the background.
 // Complexity: Time O(1) | Space O(1)
 export function logoutWithPwaCleanup() {
-    performOptimisticLogout(null);
+    performOptimisticLogout();
 }

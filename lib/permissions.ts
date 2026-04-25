@@ -196,7 +196,10 @@ export const hasGlobalAccess = (role: UserRole): boolean =>
  * ```
  */
 export const getLoginRedirectPath = (role: UserRole): string => {
-    if (role === 'MANAGER_CABANG' || role === 'STAFF_CABANG') {
+    if (role === 'MANAGER_CABANG') {
+        return '/dashboard/manager';
+    }
+    if (role === 'STAFF_CABANG') {
         return '/dashboard/employee';
     }
     if (role === 'DIVISI_ESKALASI') {

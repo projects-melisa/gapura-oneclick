@@ -67,8 +67,8 @@ export function MobileBottomNav({ role }: MobileBottomNavProps) {
     }, [isMenuOpen]);
 
     const handleLogout = useCallback(() => {
-        performOptimisticLogout(router);
-    }, [router]);
+        performOptimisticLogout();
+    }, []);
 
     const navData = useMemo(() => {
         const configKey = GET_LINKS_KEY(role);

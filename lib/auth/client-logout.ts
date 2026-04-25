@@ -1,6 +1,5 @@
 "use client";
 
-import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { purgePwaClientState } from "@/lib/pwa/client-state";
 
 const LOGOUT_ENDPOINT = "/api/auth/logout";
@@ -38,7 +37,7 @@ async function requestLogout() {
   }
 }
 
-export async function performOptimisticLogout(_router?: AppRouterInstance | null) {
+export async function performOptimisticLogout() {
   if (logoutInFlight) return;
   logoutInFlight = true;
 
