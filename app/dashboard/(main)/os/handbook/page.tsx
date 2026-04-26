@@ -52,7 +52,7 @@ export default function SLAHandbookPage() {
                   onClick={copy}
                   className="px-4 py-2 rounded-lg bg-[var(--brand-primary)] text-white text-sm font-bold active:scale-95"
                 >
-                  {copied ? 'Tersalin' : 'Copy'}
+                  {copied ? 'Copied' : 'Copy'}
                 </button>
                 <a
                   href={handbookUrl}
@@ -60,7 +60,7 @@ export default function SLAHandbookPage() {
                   rel="noopener noreferrer"
                   className="px-4 py-2 rounded-lg bg-[var(--surface-2)] text-[var(--text-primary)] text-sm font-bold border border-[var(--surface-4)] active:scale-95"
                 >
-                  Buka
+                  Open
                 </a>
               </div>
             </div>

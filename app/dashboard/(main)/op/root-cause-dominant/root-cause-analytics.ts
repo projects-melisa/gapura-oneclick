@@ -202,7 +202,7 @@ export function normalizeRootCause(value?: string | null) {
 
 function formatDateLabel(date: Date | null) {
   if (!date) return '-';
-  return new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(date);
+  return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(date);
 }
 
 function normalizeSheetLabel(value?: string | null) {

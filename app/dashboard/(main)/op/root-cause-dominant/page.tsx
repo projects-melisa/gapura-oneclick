@@ -94,7 +94,7 @@ function formatDateTimeLabel(value?: string | number | null) {
   if (!value) return null;
   const date = typeof value === 'number' ? new Date(value) : new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat('id-ID', {
+  return new Intl.DateTimeFormat('en-US', {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date);
@@ -404,7 +404,7 @@ export default function OPRootCauseDominant() {
         className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-all hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
       >
         <ArrowLeft className="h-4 w-4" />
-        Kembali ke Dashboard OP
+        Back to OP Dashboard
       </Link>
 
       <section className="min-w-0 relative">
@@ -444,7 +444,7 @@ export default function OPRootCauseDominant() {
                   Current scope
                 </div>
                 <div className="mt-1 text-[32px] font-medium tracking-tight text-slate-950 leading-none">
-                  {analytics.totalReports.toLocaleString('id-ID')}
+                  {analytics.totalReports.toLocaleString('en-US')}
                 </div>
                 <p className="mt-1 text-sm text-slate-600">
                   scoped reports, {formatPercent(analytics.rootCoveragePct)} with known root cause
@@ -468,7 +468,7 @@ export default function OPRootCauseDominant() {
                 value={analytics.dominantCause?.name || 'No known cause'}
                 caption={
                   analytics.dominantCause
-                    ? `${analytics.dominantCause.count.toLocaleString('id-ID')} reports`
+                    ? `${analytics.dominantCause.count.toLocaleString('en-US')} reports`
                     : 'Waiting for root cause data'
                 }
               />
@@ -510,7 +510,7 @@ export default function OPRootCauseDominant() {
             <OpMetricCard
               icon={DatabaseZap}
               label="Scoped Reports"
-              value={analytics.totalReports.toLocaleString('id-ID')}
+              value={analytics.totalReports.toLocaleString('en-US')}
               caption={
                 activeSourceSheet === 'all'
                   ? 'Active sheet scope: NON CARGO + CGO'
@@ -522,7 +522,7 @@ export default function OPRootCauseDominant() {
               icon={Target}
               label="Root-Cause Coverage"
               value={formatPercent(analytics.rootCoveragePct)}
-              caption={`${analytics.withRootCount.toLocaleString('id-ID')} known of ${analytics.totalReports.toLocaleString('id-ID')}`}
+              caption={`${analytics.withRootCount.toLocaleString('en-US')} known of ${analytics.totalReports.toLocaleString('en-US')}`}
               tone="real"
             />
             <OpMetricCard
@@ -545,7 +545,7 @@ export default function OPRootCauseDominant() {
               value={analytics.highestHotspot?.branch || '-'}
               caption={
                 analytics.highestHotspot
-                  ? `${analytics.highestHotspot.count.toLocaleString('id-ID')} on ${analytics.highestHotspot.rootCause}`
+                  ? `${analytics.highestHotspot.count.toLocaleString('en-US')} on ${analytics.highestHotspot.rootCause}`
                   : 'No hotspot available'
               }
               tone="real"
@@ -730,7 +730,7 @@ function SheetComparisonStrip({ cards }: { cards: RootCauseSheetComparisonCard[]
               <div>
                 <div className="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500">{card.name}</div>
                 <div className="mt-2 text-[28px] font-black tracking-tight text-slate-950">
-                  {card.count.toLocaleString('id-ID')}
+                  {card.count.toLocaleString('en-US')}
                 </div>
               </div>
               <HeaderChip tone="cyan">{formatPercent(card.sharePct)} of scope</HeaderChip>
@@ -745,7 +745,7 @@ function SheetComparisonStrip({ cards }: { cards: RootCauseSheetComparisonCard[]
               <QuickFact
                 label="Dominant Area"
                 value={card.dominantArea}
-                caption={`${card.activeCount.toLocaleString('id-ID')} active cases in this sheet`}
+                caption={`${card.activeCount.toLocaleString('en-US')} active cases in this sheet`}
               />
             </div>
           </div>
@@ -828,7 +828,7 @@ function RootCauseParetoPanel({
                   formatter={(value, name) => [
                     name === 'Cumulative share'
                       ? formatPercent(Number(value))
-                      : Number(value).toLocaleString('id-ID'),
+                      : Number(value).toLocaleString('en-US'),
                     name,
                   ]}
                   contentStyle={{
@@ -915,7 +915,7 @@ function RootCauseParetoPanel({
                           {entry.name}
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                          <span>{entry.count.toLocaleString('id-ID')} cases</span>
+                          <span>{entry.count.toLocaleString('en-US')} cases</span>
                           <span>{formatPercent(entry.sharePct)} share</span>
                           <span>{formatPercent(entry.cumulativePct)} cumulative</span>
                         </div>
@@ -961,10 +961,10 @@ function SelectedRootCausePanel({ analysis }: { analysis: SelectedRootCauseAnaly
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <QuickFact label="Cases" value={analysis.count.toLocaleString('id-ID')} caption="Known cases in scope" />
-            <QuickFact label="Active" value={analysis.activeCount.toLocaleString('id-ID')} caption="Open plus progress cases" />
-            <QuickFact label="Branches" value={analysis.distinctBranches.toLocaleString('id-ID')} caption="Branches touched by this cause" />
-            <QuickFact label="Areas" value={analysis.distinctAreas.toLocaleString('id-ID')} caption="Operational areas touched" />
+            <QuickFact label="Cases" value={analysis.count.toLocaleString('en-US')} caption="Known cases in scope" />
+            <QuickFact label="Active" value={analysis.activeCount.toLocaleString('en-US')} caption="Open plus progress cases" />
+            <QuickFact label="Branches" value={analysis.distinctBranches.toLocaleString('en-US')} caption="Branches touched by this cause" />
+            <QuickFact label="Areas" value={analysis.distinctAreas.toLocaleString('en-US')} caption="Operational areas touched" />
           </div>
 
           <div className="mt-5 rounded-[24px] border border-slate-200/80 bg-slate-50/80 p-4">
@@ -984,7 +984,7 @@ function SelectedRootCausePanel({ analysis }: { analysis: SelectedRootCauseAnaly
                         {status.name}
                       </span>
                       <span className="text-xs font-bold text-slate-500">
-                        {status.count.toLocaleString('id-ID')} · {formatPercent(status.sharePct)}
+                        {status.count.toLocaleString('en-US')} · {formatPercent(status.sharePct)}
                       </span>
                     </div>
                     <div className="h-2 overflow-hidden rounded-full bg-slate-100">
@@ -1057,7 +1057,7 @@ function InlineBreakdown({
                 {entry.name}
               </span>
               <span className="shrink-0 text-[11px] font-bold text-slate-500">
-                {entry.count.toLocaleString('id-ID')}
+                {entry.count.toLocaleString('en-US')}
               </span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-slate-200/80">
@@ -1161,7 +1161,7 @@ function BranchHotspotPanel({ heatmap }: { heatmap: RootCauseHeatmap }) {
                     maxWidth: '320px',
                   }}
                   formatter={(value: number, code: string) => [
-                    value.toLocaleString('id-ID'),
+                    value.toLocaleString('en-US'),
                     reverseCodeMap.get(code) || code,
                   ]}
                 />
@@ -1222,7 +1222,7 @@ function MissingWatchlistPanel({ watchlist }: { watchlist: MissingRootWatchlistS
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <QuickFact
           label="Missing rows"
-          value={watchlist.totalCount.toLocaleString('id-ID')}
+          value={watchlist.totalCount.toLocaleString('en-US')}
           caption={`${formatPercent(watchlist.sharePct)} of the scoped reports`}
         />
         <QuickFact label="Top branch" value={watchlist.topBranch} caption="Highest missing volume" />
@@ -1250,10 +1250,10 @@ function MissingWatchlistPanel({ watchlist }: { watchlist: MissingRootWatchlistS
                   {row.name}
                 </td>
                 <td className="border-b border-amber-100 px-4 py-3 text-sm text-slate-700">
-                  {row.missingCount.toLocaleString('id-ID')}
+                  {row.missingCount.toLocaleString('en-US')}
                 </td>
                 <td className="border-b border-amber-100 px-4 py-3 text-sm text-slate-700">
-                  {row.activeCount.toLocaleString('id-ID')}
+                  {row.activeCount.toLocaleString('en-US')}
                 </td>
                 <td className="border-b border-amber-100 px-4 py-3 text-sm text-slate-700">
                   {formatPercent(row.sharePct)}
@@ -1340,12 +1340,12 @@ function AiBenchmarkFooter({
           <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1">
             <QuickFact
               label="Live records"
-              value={(stats?.total_records || 0).toLocaleString('id-ID')}
+              value={(stats?.total_records || 0).toLocaleString('en-US')}
               caption={sparsePayload ? 'Current payload is too small to drive layout decisions' : 'AI-classified records in live stats payload'}
             />
             <QuickFact
               label="Classified"
-              value={(stats?.classified || 0).toLocaleString('id-ID')}
+              value={(stats?.classified || 0).toLocaleString('en-US')}
               caption={`Classification rate ${formatPercent(aiClassificationRate)}`}
             />
             <QuickFact
@@ -1353,7 +1353,7 @@ function AiBenchmarkFooter({
               value={aiTopCategory ? aiTopCategory.name : 'No live category'}
               caption={
                 aiTopCategory
-                  ? `${aiTopCategory.count.toLocaleString('id-ID')} records`
+                  ? `${aiTopCategory.count.toLocaleString('en-US')} records`
                   : 'Taxonomy is available, but live stats are sparse'
               }
             />

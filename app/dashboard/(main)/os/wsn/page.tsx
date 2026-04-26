@@ -47,7 +47,7 @@ export default function WSNPage() {
             >
               <div className="flex-1 min-w-0">
                 <p className="text-lg font-bold text-[var(--text-primary)]">{link.title}</p>
-                <p className="text-sm text-[var(--text-muted)]">Klik QR atau kartu untuk langsung membuka link.</p>
+                <p className="text-sm text-[var(--text-muted)]">Click the QR code or card to open the link directly.</p>
               </div>
               <div className="flex items-center justify-center p-3 rounded-xl border border-[var(--surface-4)] bg-[var(--surface-1)]">
                 <QRCodeWithLogo value={link.url} size={156} fgColor="#0ea5a6" />
@@ -65,7 +65,7 @@ export default function WSNPage() {
                   onClick={() => copy(link.url)}
                   className="px-4 py-2 rounded-lg bg-[var(--brand-primary)] text-white text-sm font-bold active:scale-95"
                 >
-                  {copied ? 'Tersalin' : 'Copy'}
+                  {copied ? 'Copied' : 'Copy'}
                 </button>
                 <a
                   href={link.url}
@@ -73,7 +73,7 @@ export default function WSNPage() {
                   rel="noopener noreferrer"
                   className="px-4 py-2 rounded-lg bg-[var(--surface-2)] text-[var(--text-primary)] text-sm font-bold border border-[var(--surface-4)] active:scale-95"
                 >
-                  Buka
+                  Open
                 </a>
               </div>
             </div>

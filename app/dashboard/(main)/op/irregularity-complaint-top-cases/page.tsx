@@ -72,9 +72,9 @@ type TopDimension = 'category' | 'branch' | 'airline';
 const SOURCE_CONFIG = getShortcutSourceConfig('topIrregularityComplaint');
 
 const DIMENSION_LABELS: Record<TopDimension, string> = {
-  category: 'Kategori Kasus',
-  branch: 'Cabang',
-  airline: 'Maskapai',
+  category: 'Case Category',
+  branch: 'Branch',
+  airline: 'Airline',
 };
 
 function computeMoMDelta(
@@ -198,7 +198,7 @@ export default function OPTopIrregularityComplaintCases() {
       } catch (loadError) {
         if (!active) return;
         if (loadError instanceof DOMException && loadError.name === 'AbortError') return;
-        setError(loadError instanceof Error ? loadError.message : 'Gagal memuat top irregularity');
+        setError(loadError instanceof Error ? loadError.message : 'Failed to load top irregularity data');
       } finally {
         if (active) setLoading(false);
       }
@@ -337,13 +337,13 @@ export default function OPTopIrregularityComplaintCases() {
         className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-all hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
       >
         <ArrowLeft className="h-4 w-4" />
-        Kembali ke Dashboard OP
+        Back to OP Dashboard
       </Link>
 
       {/* ── Source strip header ── */}
       <AnalyticsSourceStrip
         title="Top Irregularity & Complaint"
-        description="Halaman ini memisahkan ranking real kasus irregularity/complaint OP dari prioritas kategori yang dihitung AI."
+        description="This page separates the real ranking of irregularity/complaint cases from AI-calculated category priorities."
         realSource={SOURCE_CONFIG.realSource}
         realStatus={realStatus}
         aiSource={SOURCE_CONFIG.aiSource}
@@ -364,8 +364,8 @@ export default function OPTopIrregularityComplaintCases() {
           REAL DATA SECTION
          ═══════════════════════════════════════════════════ */}
       <AnalyticsSection
-        title="Top Kasus dari Data Real"
-        description="Chart real di bawah ini berasal dari laporan aktual dan menampilkan ranking kategori, cabang, serta maskapai tanpa campur tangan model AI."
+        title="Top Cases from Real Data"
+        description="The real charts below are sourced from actual reports and display category, branch, and airline rankings without AI model intervention."
         variant="real"
       >
         {error && (
@@ -379,8 +379,8 @@ export default function OPTopIrregularityComplaintCases() {
           <OpMetricCard
             icon={TrendingUp}
             label="Total Records"
-            value={reports.length.toLocaleString('id-ID')}
-            caption="Kasus irregularity + complaint"
+            value={reports.length.toLocaleString('en-US')}
+            caption="Irregularity + complaint cases"
             tone="real"
             currentValue={totalMoM.current}
             previousValue={totalMoM.previous}
@@ -389,7 +389,7 @@ export default function OPTopIrregularityComplaintCases() {
             icon={TriangleAlert}
             label="Top Category"
             value={topCategory?.name || '-'}
-            caption={`${topCategory?.count || 0} kasus`}
+            caption={`${topCategory?.count || 0} cases`}
             tone="real"
             badge={topCategory ? 'TOP' : undefined}
             badgeTone="emerald"
@@ -398,7 +398,7 @@ export default function OPTopIrregularityComplaintCases() {
             icon={Building2}
             label="Top Branch"
             value={topBranches[0]?.name || '-'}
-            caption={`${topBranches[0]?.count || 0} kasus`}
+            caption={`${topBranches[0]?.count || 0} cases`}
             tone="real"
             currentValue={topBranches[0]?.count}
             previousValue={topBranches[1]?.count}
@@ -407,7 +407,7 @@ export default function OPTopIrregularityComplaintCases() {
             icon={Plane}
             label="Top Airline"
             value={topAirlines[0]?.name || '-'}
-            caption={`${topAirlines[0]?.count || 0} kasus`}
+            caption={`${topAirlines[0]?.count || 0} cases`}
             tone="real"
           />
         </div>
@@ -426,9 +426,9 @@ export default function OPTopIrregularityComplaintCases() {
           </div>
           <div className="rounded-2xl border border-emerald-200 bg-white/90 p-4">
             <div className="mb-3">
-              <h3 className="text-sm font-black text-slate-900">Trend Bulanan Kasus</h3>
+              <h3 className="text-sm font-black text-slate-900">Monthly Case Trend</h3>
               <p className="text-xs text-slate-600">
-                Perbandingan tren real bulanan irregularity vs complaint.
+                Real monthly trend comparison of irregularity vs complaint.
               </p>
             </div>
             <ResponsiveLineChart
@@ -449,7 +449,7 @@ export default function OPTopIrregularityComplaintCases() {
                 Drill-Down: Top {DIMENSION_LABELS[topDimension]}
               </h3>
               <p className="text-xs text-slate-600">
-                Ranking {DIMENSION_LABELS[topDimension].toLowerCase()} berdasarkan volume kasus real.
+                Ranking {DIMENSION_LABELS[topDimension].toLowerCase()} by real case volume.
               </p>
             </div>
             <div className="flex items-center gap-1.5">
@@ -488,10 +488,10 @@ export default function OPTopIrregularityComplaintCases() {
                     {DIMENSION_LABELS[topDimension]}
                   </th>
                   <th className="pb-2 pr-4 font-black uppercase tracking-[0.12em] text-right">
-                    Kasus
+                    Cases
                   </th>
                   <th className="pb-2 font-black uppercase tracking-[0.12em] text-right">
-                    Proporsi
+                    Proportion
                   </th>
                 </tr>
               </thead>
@@ -506,7 +506,7 @@ export default function OPTopIrregularityComplaintCases() {
                       <td className="py-2 pr-4 text-slate-400">{idx + 1}</td>
                       <td className="py-2 pr-4 font-semibold text-slate-800">{row.name}</td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-700">
-                        {row.count.toLocaleString('id-ID')}
+                        {row.count.toLocaleString('en-US')}
                       </td>
                       <td className="py-2 text-right tabular-nums text-slate-500">{pct}%</td>
                     </tr>
@@ -515,7 +515,7 @@ export default function OPTopIrregularityComplaintCases() {
                 {dimensionData.length === 0 && (
                   <tr>
                     <td colSpan={4} className="py-6 text-center text-slate-400">
-                      Tidak ada data untuk dimensi ini.
+                      No data for this dimension.
                     </td>
                   </tr>
                 )}
@@ -528,18 +528,18 @@ export default function OPTopIrregularityComplaintCases() {
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <OpMetricCard
             icon={Layers}
-            label="Irregularity bulan ini"
-            value={irregularityMoM.current.toLocaleString('id-ID')}
-            caption={`${irregularityMoM.previous} bulan lalu`}
+            label="Irregularity this month"
+            value={irregularityMoM.current.toLocaleString('en-US')}
+            caption={`${irregularityMoM.previous} last month`}
             tone="real"
             currentValue={irregularityMoM.current}
             previousValue={irregularityMoM.previous}
           />
           <OpMetricCard
             icon={TriangleAlert}
-            label="Complaint bulan ini"
-            value={complaintMoM.current.toLocaleString('id-ID')}
-            caption={`${complaintMoM.previous} bulan lalu`}
+            label="Complaint this month"
+            value={complaintMoM.current.toLocaleString('en-US')}
+            caption={`${complaintMoM.previous} last month`}
             tone="real"
             currentValue={complaintMoM.current}
             previousValue={complaintMoM.previous}
@@ -561,7 +561,7 @@ export default function OPTopIrregularityComplaintCases() {
         {loading && (
           <div className="mt-4 flex items-center gap-2 text-sm text-slate-500">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            Memuat data real...
+            Loading real data...
           </div>
         )}
       </AnalyticsSection>
@@ -570,8 +570,8 @@ export default function OPTopIrregularityComplaintCases() {
           AI INSIGHTS SECTION
          ═══════════════════════════════════════════════════ */}
       <AnalyticsSection
-        title="Highlight Prioritas dari AI"
-        description="Section AI menggunakan action summary untuk menunjukkan kategori berisiko tinggi dan rekomendasi tindak lanjut. Angka AI ini dipisahkan dari volume real."
+        title="AI Priority Highlights"
+        description="The AI section uses action summary to show high-risk categories and follow-up recommendations. AI figures are separated from real volume."
         variant="ai"
       >
         <ActionSummaryInsightPanel onStatus={setAiStatus} />

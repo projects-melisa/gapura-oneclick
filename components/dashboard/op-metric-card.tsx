@@ -73,7 +73,7 @@ export function OpMetricCard({
 
   const formattedValue =
     typeof value === 'number'
-      ? value.toLocaleString('id-ID')
+      ? value.toLocaleString('en-US')
       : value;
 
   const trend: TrendDirection | null =

@@ -2,7 +2,6 @@
 'use client';
 
 import { useMemo, useState, type ComponentProps } from 'react';
-import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 
 import {
@@ -12,7 +11,7 @@ import {
 } from 'recharts';
 import {
     TrendingUp, PieChart as PieChartIcon, Building2,
-    Target, Users, Activity, CalendarDays, MapPin, Shield, Filter, ChevronDown, ChevronUp,
+    Target, CalendarDays, MapPin, Shield, Filter, ChevronDown, ChevronUp,
     ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { BarChart3 } from 'lucide-react';
@@ -28,8 +27,8 @@ import { MonthlyTrendChart } from '@/components/charts/MonthlyTrendChart';
 import { ExecutiveSummaryTables } from '@/components/dashboard/analyst/ExecutiveSummaryTables';
 import type { ComparisonData, ComparisonMetric } from '@/types';
 import { calculateComparisonData } from '@/lib/utils/comparison-utils';
-
-// Complexity: Time O(n) per render | Space O(k) where k = chart data points (pre-computed by parent)
+import { DelayCodeReportTab } from '@/components/dashboard/tabs/DelayCodeReportTab';
+import { DrilldownDrawer } from '@/components/chart-detail/DrilldownDrawer';
 
 interface CaseCategoryItem {
     name: string;
@@ -69,11 +68,7 @@ interface CategoryByAirlinesItem {
     compliment: number;
 }
 
-interface TopReporterItem {
-    name: string;
-    station: string;
-    count: number;
-}
+
 
 interface MonthlyComparisonItem {
     month: string;
@@ -146,7 +141,7 @@ export interface AnalystChartsProps {
     readonly categoryByBranchData: readonly CategoryByBranchItem[];
     readonly areaSubCategoryData: readonly AreaSubCategoryItem[];
     readonly categoryByAirlinesData: readonly CategoryByAirlinesItem[];
-    readonly topReportersData: readonly TopReporterItem[];
+
     readonly monthlyComparisonData: readonly MonthlyComparisonItem[];
     readonly hubDistributionData: readonly HubDistributionItem[];
     readonly resolutionByBranchData: readonly ResolutionByBranchItem[];
@@ -534,7 +529,7 @@ export default function AnalystCharts({
     categoryByBranchData,
     areaSubCategoryData,
     categoryByAirlinesData,
-    topReportersData,
+
     monthlyComparisonData,
     hubDistributionData,
     resolutionByBranchData,
@@ -551,16 +546,15 @@ export default function AnalystCharts({
     setGlobalFilters,
     availableOptions,
 }: AnalystChartsProps) {
-    const TABS = ['tren', 'stasiun', 'maskapai', 'cgo', 'insights'] as const;
+    const TABS = ['stations_airlines', 'tren', 'delay_code', 'cgo'] as const;
     type AnalystTab = typeof TABS[number];
     const TAB_LABELS: Record<AnalystTab, string> = {
-        tren: 'Tren & Kategori',
-        stasiun: 'Bandara',
-        maskapai: 'Maskapai',
-        cgo: 'CGO',
-        insights: 'Insights',
+        stations_airlines: 'Stations & Airlines',
+        tren: 'Trend & Category',
+        delay_code: 'Delay Code Report',
+        cgo: 'CGO Cargo',
     };
-    const [activeTab, setActiveTab] = useState<AnalystTab>('tren');
+    const [activeTab, setActiveTab] = useState<AnalystTab>('stations_airlines');
     const [timeframe, setTimeframe] = useState<'3m' | '6m' | '12m' | 'all' | 'custom'>('all');
 
     const [customFrom, setCustomFrom] = useState('');
@@ -571,7 +565,61 @@ export default function AnalystCharts({
     const [areaFilter, setAreaFilter] = useState<string[]>([]);
     const [isFilterCollapsed, setIsFilterCollapsed] = useState(true);
     const [isGlobalFilterCollapsed, setIsGlobalFilterCollapsed] = useState(true);
-    
+
+    const [drawerOpen, setDrawerOpen] = useState(false);
+    const [drawerTitle, setDrawerTitle] = useState('');
+    const [drawerData, setDrawerData] = useState<Report[]>([]);
+
+    const openDrawer = (title: string, data: Report[]) => {
+        setDrawerTitle(title);
+        setDrawerData(data);
+        setDrawerOpen(true);
+    };
+
+    const closeDrawer = () => {
+        setDrawerOpen(false);
+    };
+
+    const drilldownByBranchCategory = (branch: string, category: string, area?: string) => {
+        const filtered = (filteredReports as Report[]).filter((r: any) => {
+            const code = r.stations?.code || r.branch || r.reporting_branch || '';
+            const cat = (r.terminal_area_category || r.apron_area_category || r.general_category || '').trim();
+            if (code !== branch) return false;
+            if (area) {
+                const rArea = (r.area || '').toLowerCase();
+                if (area === 'Terminal Area' && rArea !== 'terminal area') return false;
+                if (area === 'Apron Area' && rArea !== 'apron area') return false;
+                if (area === 'General' && rArea !== 'general') return false;
+            }
+            if (category && cat !== category) return false;
+            return true;
+        });
+        const label = area
+            ? `${branch} — ${category} (${area})`
+            : `${branch} — ${category}`;
+        openDrawer(label, filtered);
+    };
+
+    const drilldownByAirlineCategory = (airline: string, category: string, area?: string) => {
+        const filtered = (filteredReports as Report[]).filter((r: any) => {
+            const rAirline = r.airlines || r.airline || '';
+            const cat = (r.terminal_area_category || r.apron_area_category || r.general_category || '').trim();
+            if (rAirline !== airline) return false;
+            if (area) {
+                const rArea = (r.area || '').toLowerCase();
+                if (area === 'Terminal Area' && rArea !== 'terminal area') return false;
+                if (area === 'Apron Area' && rArea !== 'apron area') return false;
+                if (area === 'General' && rArea !== 'general') return false;
+            }
+            if (category && cat !== category) return false;
+            return true;
+        });
+        const label = area
+            ? `${airline} — ${category} (${area})`
+            : `${airline} — ${category}`;
+        openDrawer(label, filtered);
+    };
+
     const isDataStale = useMemo(() => {
         if (!filteredReports.length) return false;
         const latest = Math.max(...filteredReports.map(r => {
@@ -604,8 +652,6 @@ export default function AnalystCharts({
                 fill: COLORS[index % COLORS.length]
             }));
     }, [caseCategoryData]);
-
-    const router = useRouter();
 
     const safeComparison = useMemo<ComparisonData | null>(() => {
         if (comparisonData) return comparisonData;
@@ -734,51 +780,6 @@ export default function AnalystCharts({
         return ['total', 'irregularity', 'complaint', 'compliment'] as const;
     }, [focus]);
 
-    const handleViewDetail = (
-        title: string,
-        data: any[],
-        chartType: string,
-        visualizationConfig: any,
-        queryConfig?: any
-    ) => {
-        const detailData = {
-            tile: {
-                id: `analyst-${title.toLowerCase().replace(/[^a-z0-9]/g, '-')}`,
-                visualization: {
-                    title: title,
-                    chartType: chartType,
-                    ...visualizationConfig
-                },
-                query: queryConfig || {
-                    source: 'reports',
-                    joins: [],
-                    dimensions: [],
-                    measures: [],
-                    filters: [],
-                    sorts: [],
-                    limit: 1000
-                },
-                layout: { x: 0, y: 0, w: 6, h: 3 }
-            },
-            result: {
-                rows: data,
-                columns: Object.keys(data[0] || {}),
-                rowCount: data.length,
-                executionTimeMs: 0
-            },
-            dashboardId: 'analyst-dashboard',
-            timestamp: Date.now()
-        };
-
-        sessionStorage.setItem('chartDetailData', JSON.stringify(detailData));
-        
-        const params = new URLSearchParams();
-        params.set('dashboardId', 'analyst-dashboard');
-        params.set('tileId', detailData.tile.id);
-        
-        router.push(`/dashboard/chart-detail?${params.toString()}`);
-    };
-
     // Derived Data: Airlines Total (Sum of categories)
     const airlinesTotalData = useMemo(() => {
         return categoryByAirlinesData.map(item => ({
@@ -834,11 +835,7 @@ export default function AnalystCharts({
     }, [monthlyReportData]);
 
     // Derived Data: Status Flow
-    const statusFlowData = useMemo(() => [
-        { status: 'OPEN', label: 'Open', count: filteredReports.filter(r => r.status === 'OPEN').length },
-        { status: 'ON PROGRESS', label: 'On Progress', count: filteredReports.filter(r => r.status === 'ON PROGRESS').length },
-        { status: 'CLOSED', label: 'Closed', count: filteredReports.filter(r => r.status === 'CLOSED').length },
-    ], [filteredReports]);
+
 
     // Pivot data for Case Category by Branch table (top 6)
     const pivotTableData = useMemo(() => {
@@ -1271,6 +1268,7 @@ export default function AnalystCharts({
     }, [cgoReports]);
 
     return (
+        <>
         <div className="space-y-6">
             {/* Global Filters Section */}
             <div className="relative z-50 bg-[oklch(1_0_0_/_0.4)] backdrop-blur-2xl border border-[oklch(1_0_0_/_0.1)] shadow-inner-rim rounded-2xl mb-4 sm:mb-6">
@@ -1944,7 +1942,7 @@ export default function AnalystCharts({
 
 
             {/* Slide 3: Station Analysis (Total & Category Breakdown) */}
-            {activeTab === 'stasiun' && (
+            {activeTab === 'stations_airlines' && (
             <PresentationSlide
                 title="Analisis Bandara Landside & Airside + CGO"
                 subtitle="Performa dan kategori laporan per cabang"
@@ -1972,22 +1970,17 @@ export default function AnalystCharts({
                                         name="Laporan"
                                         fill={REFERENCE_COLORS.irregularity}
                                         radius={[4, 4, 0, 0]}
-                                        onClick={() => {
-                                            handleViewDetail(
-                                                'Total Laporan per Bandara',
-                                                branchReportData as any[],
-                                                'bar',
-                                                {
-                                                    xAxis: 'station',
-                                                    yAxis: ['count'],
-                                                    showLegend: false
-                                                },
-                                                {
-                                                    source: 'reports',
-                                                    dimensions: ['station'],
-                                                    measures: ['count']
-                                                }
-                                            );
+                                        onClick={(data: any) => {
+                                            const station = data?.payload?.station;
+                                            if (!station) {
+                                                openDrawer('Station Reports', [...filteredReports] as Report[]);
+                                                return;
+                                            }
+                                            const filtered = (filteredReports as Report[]).filter((r: any) => {
+                                                const code = r.stations?.code || r.branch || r.reporting_branch || '';
+                                                return code === station;
+                                            });
+                                            openDrawer(`Station: ${station}`, filtered);
                                         }}
                                         style={{ cursor: 'pointer' }}
                                         barSize={20}
@@ -2016,24 +2009,6 @@ export default function AnalystCharts({
                                         margin={{ top: 16, right: 16, left: -10, bottom: 8 }}
                                         barCategoryGap="25%"
                                         barGap={3}
-                                        onClick={() => {
-                                            handleViewDetail(
-                                                'Kategori per Bandara',
-                                                categoryByBranchData as any[],
-                                                'bar',
-                                                {
-                                                    barmode: 'group',
-                                                    xAxis: 'branch',
-                                                    yAxis: ['irregularity', 'complaint', 'compliment']
-                                                },
-                                                {
-                                                    source: 'reports',
-                                                    dimensions: ['station', 'category'],
-                                                    measures: ['count']
-                                                }
-                                            );
-                                        }}
-                                        style={{ cursor: 'pointer' }}
                                     >
                                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--surface-4)" />
                                         <XAxis
@@ -2053,13 +2028,40 @@ export default function AnalystCharts({
                                             iconType="square"
                                             iconSize={10}
                                         />
-                                        <Bar dataKey="irregularity" name="Irregularity" fill={REFERENCE_COLORS.irregularity} radius={[6, 6, 0, 0]} maxBarSize={28}>
+                                        <Bar dataKey="irregularity" name="Irregularity" fill={REFERENCE_COLORS.irregularity} radius={[6, 6, 0, 0]} maxBarSize={28} style={{ cursor: 'pointer' }} onClick={(entry: any) => {
+                                            const branch = entry?.payload?.branch;
+                                            if (!branch) return;
+                                            const filtered = (filteredReports as Report[]).filter((r: any) => {
+                                                const code = r.stations?.code || r.branch || r.reporting_branch || '';
+                                                const cat = (r.category || r.main_category || r.irregularity_complain_category || '').toLowerCase();
+                                                return code === branch && cat === 'irregularity';
+                                            });
+                                            openDrawer(`${branch} — Irregularity`, filtered);
+                                        }}>
                                             <LabelList dataKey="irregularity" position="top" style={{ fill: 'var(--text-muted)', fontSize: 9, fontWeight: 700 }} formatter={(v: any) => v > 0 ? v : ''} />
                                         </Bar>
-                                        <Bar dataKey="complaint" name="Complaint" fill={REFERENCE_COLORS.complaint} radius={[6, 6, 0, 0]} maxBarSize={28}>
+                                        <Bar dataKey="complaint" name="Complaint" fill={REFERENCE_COLORS.complaint} radius={[6, 6, 0, 0]} maxBarSize={28} style={{ cursor: 'pointer' }} onClick={(entry: any) => {
+                                            const branch = entry?.payload?.branch;
+                                            if (!branch) return;
+                                            const filtered = (filteredReports as Report[]).filter((r: any) => {
+                                                const code = r.stations?.code || r.branch || r.reporting_branch || '';
+                                                const cat = (r.category || r.main_category || r.irregularity_complain_category || '').toLowerCase();
+                                                return code === branch && cat === 'complaint';
+                                            });
+                                            openDrawer(`${branch} — Complaint`, filtered);
+                                        }}>
                                             <LabelList dataKey="complaint" position="top" style={{ fill: 'var(--text-muted)', fontSize: 9, fontWeight: 700 }} formatter={(v: any) => v > 0 ? v : ''} />
                                         </Bar>
-                                        <Bar dataKey="compliment" name="Compliment" fill={REFERENCE_COLORS.compliment} radius={[6, 6, 0, 0]} maxBarSize={28}>
+                                        <Bar dataKey="compliment" name="Compliment" fill={REFERENCE_COLORS.compliment} radius={[6, 6, 0, 0]} maxBarSize={28} style={{ cursor: 'pointer' }} onClick={(entry: any) => {
+                                            const branch = entry?.payload?.branch;
+                                            if (!branch) return;
+                                            const filtered = (filteredReports as Report[]).filter((r: any) => {
+                                                const code = r.stations?.code || r.branch || r.reporting_branch || '';
+                                                const cat = (r.category || r.main_category || r.irregularity_complain_category || '').toLowerCase();
+                                                return code === branch && cat === 'compliment';
+                                            });
+                                            openDrawer(`${branch} — Compliment`, filtered);
+                                        }}>
                                             <LabelList dataKey="compliment" position="top" style={{ fill: 'var(--text-muted)', fontSize: 9, fontWeight: 700 }} formatter={(v: any) => v > 0 ? v : ''} />
                                         </Bar>
                                     </BarChart>
@@ -2086,24 +2088,26 @@ export default function AnalystCharts({
                                             <th className="text-center py-2.5 px-3 font-black uppercase tracking-widest text-[9px] whitespace-nowrap">Total</th>
                                         </tr>
                                     </thead>
-                                    <tbody>
-                                        {terminalAreaByBranch.rows.map((row: any, idx: number) => (
-                                            <tr key={idx} className="border-b border-gray-100">
+                                        <tbody>
+                                            {terminalAreaByBranch.rows.map((row: any, idx: number) => (
+                                                <tr key={idx} className="border-b border-gray-100">
                                                 <td className="py-2 px-2 font-medium text-gray-800 truncate w-32" title={row.category}>
                                                     {row.category}
                                                 </td>
                                                 {terminalAreaByBranch.branches.map((branch: string) => {
-                                                    const cell = heatColor(row.branches[branch] || 0, terminalAreaByBranch.maxValues[branch]);
+                                                    const val = row.branches[branch] || 0;
+                                                    const cell = heatColor(val, terminalAreaByBranch.maxValues[branch]);
                                                     return (
                                                         <td 
                                                             key={branch}
-                                                            className="py-2 px-1 text-center font-medium whitespace-nowrap"
+                                                            className="py-2 px-1 text-center font-medium whitespace-nowrap cursor-pointer hover:ring-2 hover:ring-blue-400 transition-all"
                                                             style={{
                                                                 backgroundColor: cell.bg,
                                                                 color: cell.fg
                                                             }}
+                                                            onClick={() => val > 0 && drilldownByBranchCategory(branch, row.category, 'Terminal Area')}
                                                         >
-                                                            {row.branches[branch] || '-'}
+                                                            {val || '-'}
                                                         </td>
                                                     );
                                                 })}
@@ -2152,17 +2156,19 @@ export default function AnalystCharts({
                                                     {row.category}
                                                 </td>
                                                 {apronAreaByBranch.branches.map((branch: string) => {
-                                                    const cell = heatColor(row.branches[branch] || 0, apronAreaByBranch.maxValues[branch]);
+                                                    const val = row.branches[branch] || 0;
+                                                    const cell = heatColor(val, apronAreaByBranch.maxValues[branch]);
                                                     return (
                                                         <td 
                                                             key={branch}
-                                                            className="py-2 px-1 text-center font-medium whitespace-nowrap"
+                                                            className="py-2 px-1 text-center font-medium whitespace-nowrap cursor-pointer hover:ring-2 hover:ring-blue-400 transition-all"
                                                             style={{
                                                                 backgroundColor: cell.bg,
                                                                 color: cell.fg
                                                             }}
+                                                            onClick={() => val > 0 && drilldownByBranchCategory(branch, row.category, 'Apron Area')}
                                                         >
-                                                            {row.branches[branch] || '-'}
+                                                            {val || '-'}
                                                         </td>
                                                     );
                                                 })}
@@ -2204,24 +2210,26 @@ export default function AnalystCharts({
                                             <th className="text-center py-2.5 px-3 font-black uppercase tracking-widest text-[9px] whitespace-nowrap">Total</th>
                                         </tr>
                                     </thead>
-                                    <tbody>
-                                        {generalCategoryByBranch.rows.map((row: any, idx: number) => (
-                                            <tr key={idx} className="border-b border-gray-100">
+                                        <tbody>
+                                            {generalCategoryByBranch.rows.map((row: any, idx: number) => (
+                                                <tr key={idx} className="border-b border-gray-100">
                                                 <td className="py-2 px-2 font-medium text-gray-800 truncate w-32" title={row.category}>
                                                     {row.category}
                                                 </td>
                                                 {generalCategoryByBranch.branches.map((branch: string) => {
-                                                    const cell = heatColor(row.branches[branch] || 0, generalCategoryByBranch.maxValues[branch]);
+                                                    const val = row.branches[branch] || 0;
+                                                    const cell = heatColor(val, generalCategoryByBranch.maxValues[branch]);
                                                     return (
                                                         <td 
                                                             key={branch}
-                                                            className="py-2 px-1 text-center font-medium whitespace-nowrap"
+                                                            className="py-2 px-1 text-center font-medium whitespace-nowrap cursor-pointer hover:ring-2 hover:ring-blue-400 transition-all"
                                                             style={{
                                                                 backgroundColor: cell.bg,
                                                                 color: cell.fg
                                                             }}
+                                                            onClick={() => val > 0 && drilldownByBranchCategory(branch, row.category, 'General')}
                                                         >
-                                                            {row.branches[branch] || '-'}
+                                                            {val || '-'}
                                                         </td>
                                                     );
                                                 })}
@@ -2251,33 +2259,10 @@ export default function AnalystCharts({
             </PresentationSlide>
             )}
 
-            {/* MoM/YoY Comparison — Bandara Tab */}
-            {activeTab === 'stasiun' && safeComparison && safeComparison.branchMoM.length > 0 && (
-            <PresentationSlide
-                title="Perbandingan MoM per Bandara"
-                subtitle="Top 5 branch — Month-over-Month trend"
-                icon={Building2}
-            >
-                <div className="space-y-6">
-                    <MonthlyTrendChart
-                        title="Top Branches — Tren 6 Bulan Terakhir"
-                        subtitle="Volume laporan per cabang teratas"
-                        data={safeComparison.branchMoM}
-                        dataKeys={safeComparison.topBranches}
-                        metrics={safeComparison.branchMetrics}
-                    />
-                    <div className="mt-6">
-                        <ComparisonTable 
-                            title="Detail MoM & YoY per Bandara (Top 5)" 
-                            metrics={safeComparison.branchMetrics} 
-                        />
-                    </div>
-                </div>
-            </PresentationSlide>
-            )}
+
 
             {/* Slide 4: Airline Analysis (Total & Category Breakdown) */}
-            {activeTab === 'maskapai' && (
+            {activeTab === 'stations_airlines' && (
             <PresentationSlide
                 title="Analisis Maskapai"
                 subtitle="Performance Metrics & Distribution"
@@ -2305,22 +2290,17 @@ export default function AnalystCharts({
                                         name="Total"
                                         fill={CHART_PALETTE[1]}
                                         radius={[4, 4, 0, 0]}
-                                        onClick={() => {
-                                            handleViewDetail(
-                                                'Total Laporan Maskapai',
-                                                airlinesTotalData,
-                                                'bar',
-                                                {
-                                                    xAxis: 'airline',
-                                                    yAxis: ['total'],
-                                                    showLegend: false
-                                                },
-                                                {
-                                                    source: 'reports',
-                                                    dimensions: ['airline'],
-                                                    measures: ['count']
-                                                }
-                                            );
+                                        onClick={(data: any) => {
+                                            const airline = data?.payload?.airline;
+                                            if (!airline) {
+                                                openDrawer('Airline Reports', [...filteredReports] as Report[]);
+                                                return;
+                                            }
+                                            const filtered = (filteredReports as Report[]).filter((r: any) => {
+                                                const rAirline = r.airlines || r.airline || '';
+                                                return rAirline === airline;
+                                            });
+                                            openDrawer(`Airline: ${airline}`, filtered);
                                         }}
                                         style={{ cursor: 'pointer' }}
                                         barSize={20}
@@ -2346,32 +2326,41 @@ export default function AnalystCharts({
                                     data={categoryByAirlinesData as CategoryByAirlinesItem[]}
                                     margin={{ top: 10, right: 10, left: 10, bottom: 20 }}
                                     barCategoryGap="30%"
-                                    onClick={() => {
-                                        handleViewDetail(
-                                            'Kategori per Maskapai',
-                                            categoryByAirlinesData as any[],
-                                            'bar',
-                                            {
-                                                xAxis: 'airline',
-                                                yAxis: ['irregularity', 'complaint', 'compliment'],
-                                                barmode: 'group'
-                                            },
-                                            {
-                                                source: 'reports',
-                                                dimensions: ['airline', 'category'],
-                                                measures: ['count']
-                                            }
-                                        );
-                                    }}
-                                    style={{ cursor: 'pointer' }}
                                 >
                                     <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} stroke="var(--surface-4)" />
                                     <XAxis dataKey="airline" tick={<WrappedXAxisTick />} axisLine={false} tickLine={false} height={80} interval={0} />
                                     <YAxis tick={{fill: 'var(--text-secondary)', fontSize: 10}} axisLine={false} tickLine={false} />
                                     <Tooltip content={<CustomTooltip />} />
-                                    <Bar dataKey="irregularity" name="Irregularity" fill={REFERENCE_COLORS.irregularity} radius={[6, 6, 0, 0]} />
-                                    <Bar dataKey="complaint" name="Complaint" fill={REFERENCE_COLORS.complaint} radius={[6, 6, 0, 0]} />
-                                    <Bar dataKey="compliment" name="Compliment" fill={REFERENCE_COLORS.compliment} radius={[6, 6, 0, 0]} />
+                                    <Bar dataKey="irregularity" name="Irregularity" fill={REFERENCE_COLORS.irregularity} radius={[6, 6, 0, 0]} style={{ cursor: 'pointer' }} onClick={(entry: any) => {
+                                        const airline = entry?.payload?.airline;
+                                        if (!airline) return;
+                                        const filtered = (filteredReports as Report[]).filter((r: any) => {
+                                            const rAirline = r.airlines || r.airline || '';
+                                            const cat = (r.category || r.main_category || r.irregularity_complain_category || '').toLowerCase();
+                                            return rAirline === airline && cat === 'irregularity';
+                                        });
+                                        openDrawer(`${airline} — Irregularity`, filtered);
+                                    }} />
+                                    <Bar dataKey="complaint" name="Complaint" fill={REFERENCE_COLORS.complaint} radius={[6, 6, 0, 0]} style={{ cursor: 'pointer' }} onClick={(entry: any) => {
+                                        const airline = entry?.payload?.airline;
+                                        if (!airline) return;
+                                        const filtered = (filteredReports as Report[]).filter((r: any) => {
+                                            const rAirline = r.airlines || r.airline || '';
+                                            const cat = (r.category || r.main_category || r.irregularity_complain_category || '').toLowerCase();
+                                            return rAirline === airline && cat === 'complaint';
+                                        });
+                                        openDrawer(`${airline} — Complaint`, filtered);
+                                    }} />
+                                    <Bar dataKey="compliment" name="Compliment" fill={REFERENCE_COLORS.compliment} radius={[6, 6, 0, 0]} style={{ cursor: 'pointer' }} onClick={(entry: any) => {
+                                        const airline = entry?.payload?.airline;
+                                        if (!airline) return;
+                                        const filtered = (filteredReports as Report[]).filter((r: any) => {
+                                            const rAirline = r.airlines || r.airline || '';
+                                            const cat = (r.category || r.main_category || r.irregularity_complain_category || '').toLowerCase();
+                                            return rAirline === airline && cat === 'compliment';
+                                        });
+                                        openDrawer(`${airline} — Compliment`, filtered);
+                                    }} />
                                 </BarChart>
                             </ResponsiveContainer>
                         </div>
@@ -2400,19 +2389,23 @@ export default function AnalystCharts({
                                                     <td className="py-2 px-2 font-medium text-gray-800 truncate w-32" title={row.category}>
                                                         {row.category}
                                                     </td>
-                                                    {terminalAreaByAirline.airlines.map((airline: string) => (
-                                                        <td 
-                                                            key={airline}
-                                                            className="py-2 px-1 text-center font-medium whitespace-nowrap"
-                                                            style={{
-                                                                backgroundColor: row.airlines[airline] 
-                                                                    ? `rgba(129, 199, 132, ${(row.airlines[airline] || 0) / terminalAreaByAirline.maxValues[airline] * 0.5 + 0.1})`
-                                                                    : 'transparent'
-                                                            }}
-                                                        >
-                                                            {row.airlines[airline] || '-'}
-                                                        </td>
-                                                    ))}
+                                                    {terminalAreaByAirline.airlines.map((airline: string) => {
+                                                        const val = row.airlines[airline] || 0;
+                                                        return (
+                                                            <td 
+                                                                key={airline}
+                                                                className="py-2 px-1 text-center font-medium whitespace-nowrap cursor-pointer hover:ring-2 hover:ring-blue-400 transition-all"
+                                                                style={{
+                                                                    backgroundColor: val
+                                                                        ? `rgba(129, 199, 132, ${val / terminalAreaByAirline.maxValues[airline] * 0.5 + 0.1})`
+                                                                        : 'transparent'
+                                                                }}
+                                                                onClick={() => val > 0 && drilldownByAirlineCategory(airline, row.category, 'Terminal Area')}
+                                                            >
+                                                                {val || '-'}
+                                                            </td>
+                                                        );
+                                                    })}
                                                     <td className="py-2 px-2 text-center font-bold text-gray-800 bg-gray-50 whitespace-nowrap">
                                                         {row.total}
                                                     </td>
@@ -2451,45 +2444,47 @@ export default function AnalystCharts({
                                                 <th className="text-center py-2.5 px-3 font-black uppercase tracking-widest text-[9px] whitespace-nowrap">Total</th>
                                             </tr>
                                         </thead>
-                                        <tbody>
-                                            {apronAreaByAirline.rows.map((row: any, idx: number) => (
-                                                <tr key={idx} className="border-b border-gray-100">
-                                                    <td className="py-2 px-2 font-medium text-gray-800 truncate w-32" title={row.category}>
-                                                        {row.category}
-                                                    </td>
-                                                    {apronAreaByAirline.airlines.map((airline: string) => {
-                                                        const cell = heatColor(row.airlines[airline] || 0, apronAreaByAirline.maxValues[airline]);
-                                                        return (
-                                                            <td 
-                                                                key={airline}
-                                                                className="py-2 px-1 text-center font-medium whitespace-nowrap"
-                                                                style={{
-                                                                    backgroundColor: cell.bg,
-                                                                    color: cell.fg
-                                                                }}
-                                                            >
-                                                                {row.airlines[airline] || '-'}
-                                                            </td>
-                                                        );
-                                                    })}
-                                                    <td className="py-2 px-2 text-center font-bold text-gray-800 bg-gray-50 whitespace-nowrap">
-                                                        {row.total}
+                                            <tbody>
+                                                {apronAreaByAirline.rows.map((row: any, idx: number) => (
+                                                    <tr key={idx} className="border-b border-gray-100">
+                                                        <td className="py-2 px-2 font-medium text-gray-800 truncate w-32" title={row.category}>
+                                                            {row.category}
+                                                        </td>
+                                                        {apronAreaByAirline.airlines.map((airline: string) => {
+                                                            const val = row.airlines[airline] || 0;
+                                                            const cell = heatColor(val, apronAreaByAirline.maxValues[airline]);
+                                                            return (
+                                                                <td 
+                                                                    key={airline}
+                                                                    className="py-2 px-1 text-center font-medium whitespace-nowrap cursor-pointer hover:ring-2 hover:ring-blue-400 transition-all"
+                                                                    style={{
+                                                                        backgroundColor: cell.bg,
+                                                                        color: cell.fg
+                                                                    }}
+                                                                    onClick={() => val > 0 && drilldownByAirlineCategory(airline, row.category, 'Apron Area')}
+                                                                >
+                                                                    {val || '-'}
+                                                                </td>
+                                                            );
+                                                        })}
+                                                        <td className="py-2 px-2 text-center font-bold text-gray-800 bg-gray-50 whitespace-nowrap">
+                                                            {row.total}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                                {/* Grand Total Row */}
+                                                <tr className="bg-gray-100 font-bold">
+                                                    <td className="py-2 px-2 text-gray-800">Grand total</td>
+                                                    {apronAreaByAirline.airlines.map((airline: string) => (
+                                                        <td key={airline} className="py-2 px-1 text-center text-gray-800 whitespace-nowrap">
+                                                            {apronAreaByAirline.grandTotal[airline]}
+                                                        </td>
+                                                    ))}
+                                                    <td className="py-2 px-2 text-center text-gray-800 whitespace-nowrap">
+                                                        {apronAreaByAirline.grandTotal.total}
                                                     </td>
                                                 </tr>
-                                            ))}
-                                            {/* Grand Total Row */}
-                                            <tr className="bg-gray-100 font-bold">
-                                                <td className="py-2 px-2 text-gray-800">Grand total</td>
-                                                {apronAreaByAirline.airlines.map((airline: string) => (
-                                                    <td key={airline} className="py-2 px-1 text-center text-gray-800 whitespace-nowrap">
-                                                        {apronAreaByAirline.grandTotal[airline]}
-                                                    </td>
-                                                ))}
-                                                <td className="py-2 px-2 text-center text-gray-800 whitespace-nowrap">
-                                                    {apronAreaByAirline.grandTotal.total}
-                                                </td>
-                                            </tr>
-                                        </tbody>
+                                            </tbody>
                                     </table>
                                 </div>
                             </div>
@@ -2517,17 +2512,19 @@ export default function AnalystCharts({
                                                         {row.category}
                                                     </td>
                                                     {generalCategoryByAirline.airlines.map((airline: string) => {
-                                                        const cell = heatColor(row.airlines[airline] || 0, generalCategoryByAirline.maxValues[airline]);
+                                                        const val = row.airlines[airline] || 0;
+                                                        const cell = heatColor(val, generalCategoryByAirline.maxValues[airline]);
                                                         return (
                                                             <td 
                                                                 key={airline}
-                                                                className="py-2 px-1 text-center font-medium whitespace-nowrap"
+                                                                className="py-2 px-1 text-center font-medium whitespace-nowrap cursor-pointer hover:ring-2 hover:ring-blue-400 transition-all"
                                                                 style={{
                                                                     backgroundColor: cell.bg,
                                                                     color: cell.fg
                                                                 }}
+                                                                onClick={() => val > 0 && drilldownByAirlineCategory(airline, row.category, 'General')}
                                                             >
-                                                                {row.airlines[airline] || '-'}
+                                                                {val || '-'}
                                                             </td>
                                                         );
                                                     })}
@@ -2558,29 +2555,13 @@ export default function AnalystCharts({
             </PresentationSlide>
             )}
 
-            {/* MoM/YoY Comparison — Maskapai Tab */}
-            {activeTab === 'maskapai' && safeComparison && safeComparison.airlineMoM.length > 0 && (
-            <PresentationSlide
-                title="Perbandingan MoM per Maskapai"
-                subtitle="Top 5 airlines — Month-over-Month trend"
-                icon={TrendingUp}
-            >
-                <div className="space-y-6">
-                    <MonthlyTrendChart
-                        title="Top Airlines — Tren 6 Bulan Terakhir"
-                        subtitle="Volume laporan per maskapai teratas"
-                        data={safeComparison.airlineMoM}
-                        dataKeys={safeComparison.topAirlines}
-                        metrics={safeComparison.airlineMetrics}
-                    />
-                    <div className="mt-6">
-                        <ComparisonTable 
-                            title="Detail MoM & YoY per Maskapai (Top 5)" 
-                            metrics={safeComparison.airlineMetrics} 
-                        />
-                    </div>
+
+
+            {/* Slide Delay Code: Delay Code Report */}
+            {activeTab === 'delay_code' && (
+                <div className="mt-8">
+                    <DelayCodeReportTab reports={filteredReports as Report[]} />
                 </div>
-            </PresentationSlide>
             )}
 
             {/* Slide CGO: CGO Case Category — filtered to source_sheet === 'CGO' */}
@@ -2938,10 +2919,21 @@ export default function AnalystCharts({
                                                                     const totC = heatColor(airline.total, maxTotal);
 
                                                                     const handleCellClick = (area: string) => {
-                                                                        const params = new URLSearchParams(window.location.search);
-                                                                        params.set('branch', branchRow.branch);
-                                                                        params.set('area', area);
-                                                                        window.location.href = `/dashboard/charts/area-report/detail?${params.toString()}`;
+                                                                        const branch = branchRow.branch;
+                                                                        const airlineName = airline.name;
+                                                                        const filtered = (filteredReports as Report[]).filter((r: any) => {
+                                                                            const rBranch = r.stations?.code || r.branch || r.reporting_branch || '';
+                                                                            const rAirline = r.airlines || r.airline || '';
+                                                                            const rArea = r.area || '';
+                                                                            if (area === 'all') return rBranch === branch && rAirline === airlineName;
+                                                                            return rBranch === branch && rAirline === airlineName && rArea === area;
+                                                                        });
+                                                                        openDrawer(
+                                                                            area === 'all'
+                                                                                ? `${branch} — ${airlineName}`
+                                                                                : `${branch} — ${airlineName} (${area})`,
+                                                                            filtered
+                                                                        );
                                                                     };
 
                                                                     return (
@@ -3106,142 +3098,14 @@ export default function AnalystCharts({
             </>
             )}
 
-            {/* Insights Section */}
-            {activeTab === 'insights' && (
-            <PresentationSlide
-                title="AI Behavioral Insights"
-                subtitle="Predictive patterns & anomalous behavior detection"
-                icon={TrendingUp}
-            >
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    {/* Top Reporters */}
-                    <div className="card-glass p-6 transition-all duration-500 hover:shadow-2xl">
-                        <div className="flex items-center justify-between mb-6">
-                            <div>
-                                <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] opacity-70">Top Pelapor</h3>
-                                <p className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mt-1">Kontributor Utama</p>
-                            </div>
-                            <div className="p-2.5 rounded-xl bg-gradient-to-br from-[var(--brand-aurora-3)] to-[var(--brand-aurora-4)] text-white shadow-lg shadow-blue-500/20">
-                                <Users size={18} strokeWidth={2.5} />
-                            </div>
-                        </div>
-                        <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
-                            {topReportersData.length === 0 ? (
-                                <p className="text-sm text-[var(--text-muted)] text-center py-8">Belum ada data pelapor</p>
-                            ) : (
-                                (topReportersData as TopReporterItem[]).map((reporter, idx) => (
-                                    <div 
-                                        key={reporter.name} 
-                                        className="flex items-center gap-3 p-3 rounded-xl hover:bg-white/40 transition-all border border-transparent hover:border-white/60 cursor-pointer group"
-                                        onClick={() => {
-                                            handleViewDetail(
-                                                'Top Pelapor',
-                                                topReportersData as any[],
-                                                'bar',
-                                                {
-                                                    xAxis: 'name',
-                                                    yAxis: ['count'],
-                                                    layout: 'vertical',
-                                                    showLegend: false
-                                                },
-                                                {
-                                                    source: 'reports',
-                                                    dimensions: ['reporter_name'],
-                                                    measures: ['count']
-                                                }
-                                            );
-                                        }}
-                                    >
-                                        <div className="w-9 h-9 rounded-xl flex items-center justify-center text-xs font-black text-white shrink-0 shadow-lg group-hover:scale-110 transition-transform"
-                                            style={{ background: COLORS[idx % COLORS.length] }}>
-                                            {idx + 1}
-                                        </div>
-                                        <div className="flex-1 min-w-0">
-                                            <p className="text-sm font-black text-[var(--text-primary)] truncate group-hover:text-[var(--brand-aurora-1)] transition-colors">{reporter.name}</p>
-                                            <p className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">{reporter.station}</p>
-                                        </div>
-                                        <div className="text-right">
-                                            <p className="text-sm font-black tracking-tight" style={{ color: COLORS[idx % COLORS.length] }}>{reporter.count}</p>
-                                            <p className="text-[8px] font-black text-[var(--text-muted)] uppercase">Laporan</p>
-                                        </div>
-                                    </div>
-                                ))
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Status Flow */}
-                    <div className="card-glass p-6 transition-all duration-500 hover:shadow-2xl">
-                        <div className="flex items-center justify-between mb-6">
-                            <div>
-                                <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] opacity-70">Alur Status</h3>
-                                <p className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mt-1">Distribusi Operasional</p>
-                            </div>
-                            <div className="p-2.5 rounded-xl bg-gradient-to-br from-[var(--brand-aurora-5)] to-[var(--brand-aurora-6)] text-white shadow-lg shadow-amber-500/20">
-                                <Activity size={18} strokeWidth={2.5} />
-                            </div>
-                        </div>
-                        <div className="space-y-4">
-                        {statusFlowData.map((item) => {
-                            const cfg = STATUS_CONFIG[item.status as ReportStatus];
-                            const percentage = filteredReports.length > 0 ? (item.count / filteredReports.length) * 100 : 0;
-                            
-                            return (
-                                <div 
-                                    key={item.status} 
-                                    className="p-3 rounded-xl hover:bg-white/40 transition-all border border-transparent hover:border-white/60 cursor-pointer group"
-                                    onClick={() => {
-                                        handleViewDetail(
-                                            'Alur Status',
-                                            statusFlowData,
-                                            'bar',
-                                            {
-                                                xAxis: 'label',
-                                                yAxis: ['count'],
-                                                showLegend: false
-                                            },
-                                            {
-                                                source: 'reports',
-                                                dimensions: ['status'],
-                                                measures: ['count']
-                                            }
-                                        );
-                                    }}
-                                >
-                                    <div className="flex justify-between items-end mb-2">
-                                        <div>
-                                            <span className="text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full border" 
-                                                  style={{ 
-                                                      backgroundColor: `${cfg?.color}10`, 
-                                                      color: cfg?.color,
-                                                      borderColor: `${cfg?.color}30` 
-                                                  }}
-                                            >
-                                                {item.label}
-                                            </span>
-                                        </div>
-                                        <div className="text-right">
-                                            <span className="text-sm font-black text-[var(--text-primary)]">{item.count}</span>
-                                            <span className="text-[10px] font-bold text-[var(--text-muted)] ml-1.5 opacity-60">({percentage.toFixed(1)}%)</span>
-                                        </div>
-                                    </div>
-                                    <div className="w-full bg-gray-100/50 rounded-full h-1.5 overflow-hidden">
-                                        <div 
-                                            className="h-full rounded-full transition-all duration-1000 ease-out shadow-[0_0_8px_rgba(0,0,0,0.1)]" 
-                                            style={{ 
-                                                width: `${percentage}%`, 
-                                                backgroundColor: cfg?.color 
-                                            }}
-                                        />
-                                    </div>
-                                </div>
-                            )
-                        })}
-                        </div>
-                    </div>
-                </div>
-            </PresentationSlide>
-            )}
         </div>
+
+        <DrilldownDrawer
+            isOpen={drawerOpen}
+            onClose={closeDrawer}
+            title={drawerTitle}
+            data={drawerData as any[]}
+        />
+        </>
     );
 }

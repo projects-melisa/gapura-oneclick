@@ -162,7 +162,7 @@ export default function OPComplaintByCategory() {
       } catch (loadError) {
         if (!active) return;
         if (loadError instanceof DOMException && loadError.name === 'AbortError') return;
-        setError(loadError instanceof Error ? loadError.message : 'Gagal memuat complaint analytics');
+        setError(loadError instanceof Error ? loadError.message : 'Failed to load complaint analytics');
       } finally {
         if (active) setLoading(false);
       }
@@ -278,7 +278,7 @@ export default function OPComplaintByCategory() {
     analytics.totalComplaints > 0 ? (analytics.openComplaints / analytics.totalComplaints) * 100 : 0;
   const sheetScopeLabel = analytics.sheetMix.length
     ? analytics.sheetMix
-      .map((entry) => `${entry.name} ${entry.value.toLocaleString('id-ID')}`)
+      .map((entry) => `${entry.name} ${entry.value.toLocaleString('en-US')}`)
       .join(' / ')
     : 'No live sheet data';
 
@@ -300,7 +300,7 @@ export default function OPComplaintByCategory() {
         className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-all hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
       >
         <ArrowLeft className="h-4 w-4" />
-        Kembali ke Dashboard OP
+        Back to OP Dashboard
       </Link>
 
       <OpAnalyticsFilterBar
@@ -327,9 +327,9 @@ export default function OPComplaintByCategory() {
             <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
               <XCircle className="h-6 w-6" />
             </div>
-            <h2 className="text-lg font-black text-slate-900">Tidak ada complaint pada filter aktif</h2>
+            <h2 className="text-lg font-black text-slate-900">No complaints for active filters</h2>
             <p className="mt-2 text-sm text-slate-600">
-              Ubah kombinasi filter di atas untuk memunculkan complaint rows dari Google Sheets.
+              Change the filter combination above to surface complaint rows from Google Sheets.
             </p>
           </div>
         ) : (
@@ -423,7 +423,7 @@ export default function OPComplaintByCategory() {
                 <div className="mb-3">
                   <h3 className="text-sm font-black text-slate-900">Complaint Mix by Area</h3>
                   <p className="text-xs text-slate-600">
-                    Distribusi complaint yang sudah dipisahkan ke Apron, Terminal, dan General.
+                    Complaint distribution separated into Apron, Terminal, and General.
                   </p>
                 </div>
                 <ResponsiveBarChart
@@ -450,9 +450,9 @@ export default function OPComplaintByCategory() {
             <div className={cn('mt-5', SECTION_PANEL_CLASS_NAME)}>
               <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <h3 className="text-sm font-black text-slate-900">Trend Bulanan Complaint</h3>
+                  <h3 className="text-sm font-black text-slate-900">Monthly Complaint Trend</h3>
                   <p className="text-xs text-slate-600">
-                    Gunakan toggle untuk melihat perubahan complaint berdasarkan source sheet atau area operasional.
+                    Use the toggle to view complaint changes by source sheet or operational area.
                   </p>
                 </div>
                 <div className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-1">
@@ -492,7 +492,7 @@ export default function OPComplaintByCategory() {
                 result={analytics.paretoResult}
                 title="Pareto Analysis"
                 headline="Top Complaint Drivers"
-                explanation="Kurva ini menunjukkan kategori complaint mana yang menyumbang porsi terbesar dari total complaint. Gunakan untuk memprioritaskan intervensi di sedikit kategori yang menghasilkan mayoritas volume."
+                explanation="This curve shows which complaint categories contribute the largest share of total complaints. Use it to prioritize interventions in the few categories that produce the majority of volume."
                 selectedCategory={selectedCategory}
                 onCategorySelect={handleParetoCategorySelect}
                 onViewCategoryRecords={handleViewCategoryRecords}
@@ -506,7 +506,7 @@ export default function OPComplaintByCategory() {
                 <div>
                   <h3 className="text-sm font-black text-slate-900">Hotspot Ranking</h3>
                   <p className="text-xs text-slate-600">
-                    Ranking entity berdasarkan volume complaint, porsi terhadap total complaint, open count, dan dominant complaint category.
+                    Entity ranking by complaint volume, share of total complaints, open count, and dominant complaint category.
                   </p>
                 </div>
                 <div className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-1">
@@ -537,7 +537,7 @@ export default function OPComplaintByCategory() {
                       Top {HOTSPOT_DIMENSION_LABELS[hotspotDimension]}
                     </h4>
                     <p className="mt-1 text-xs text-slate-500">
-                      Grafik cepat untuk volume complaint tertinggi pada entity terpilih.
+                      Quick chart for the highest complaint volume on the selected entity.
                     </p>
                   </div>
                   <ResponsiveBarChart
@@ -564,7 +564,7 @@ export default function OPComplaintByCategory() {
                 <div>
                   <h3 className="text-sm font-black text-slate-900">Drill-down per Complaint Category</h3>
                   <p className="text-xs text-slate-600">
-                    Pilih kategori complaint di bawah untuk membuka investigasi detail, record list, dan export CSV untuk subset yang aktif.
+                    Select a complaint category below to open detailed investigation, record list, and CSV export for the active subset.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2 text-[11px] font-bold text-slate-500">
@@ -572,7 +572,7 @@ export default function OPComplaintByCategory() {
                     {analytics.categoryRanking.length} ranked categories
                   </span>
                   <span className="rounded-full border border-slate-200 bg-white px-3 py-1">
-                    {analytics.totalComplaints.toLocaleString('id-ID')} complaints in scope
+                    {analytics.totalComplaints.toLocaleString('en-US')} complaints in scope
                   </span>
                 </div>
               </div>
@@ -608,8 +608,8 @@ export default function OPComplaintByCategory() {
                           onChange={(event) => setCategorySearchTerm(event.target.value)}
                           placeholder={
                             rankedCategoryOptions.length === 0
-                              ? 'Belum ada category pada filter aktif'
-                              : 'Cari complaint category...'
+                              ? 'No categories for active filter'
+                              : 'Search complaint category...'
                           }
                           className="h-11 w-full rounded-2xl border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-700 outline-none transition-all focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                         />
@@ -659,7 +659,7 @@ export default function OPComplaintByCategory() {
 
                   {selectedCategoryHiddenBySearch ? (
                     <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800">
-                      Selected category tetap aktif, tetapi tidak muncul pada hasil pencarian saat ini.
+                      Selected category is still active but does not appear in current search results.
                     </div>
                   ) : null}
 
@@ -677,12 +677,12 @@ export default function OPComplaintByCategory() {
                   ) : (
                     <div className="mt-4 rounded-[26px] border border-dashed border-slate-300 bg-slate-50/80 px-5 py-8 text-center">
                       <div className="text-sm font-black text-slate-900">
-                        {rankedCategoryOptions.length === 0 ? 'Belum ada category aktif' : 'Kategori tidak ditemukan'}
+                        {rankedCategoryOptions.length === 0 ? 'No active categories' : 'Category not found'}
                       </div>
                       <p className="mt-2 text-sm text-slate-500">
                         {rankedCategoryOptions.length === 0
-                          ? 'Ubah kombinasi filter di atas untuk memunculkan ranking complaint category.'
-                          : 'Ubah kata kunci pencarian untuk melihat complaint category lain.'}
+                          ? 'Change the filter combination above to surface complaint category rankings.'
+                          : 'Change the search keywords to see other complaint categories.'}
                       </p>
                     </div>
                   )}
@@ -756,7 +756,7 @@ function ComplaintHeroCard({
                   Filtered complaint volume
                 </div>
                 <div className="mt-3 text-4xl font-black tracking-[-0.04em] leading-none text-slate-950">
-                  {totalComplaints.toLocaleString('id-ID')}
+                  {totalComplaints.toLocaleString('en-US')}
                 </div>
               </div>
             </div>
@@ -853,7 +853,7 @@ function ComplaintMetricPanel({
         </div>
         <div className="min-w-0">
           <div className="break-words text-2xl font-bold leading-none tracking-tight text-slate-950">
-            {typeof value === 'number' ? value.toLocaleString('id-ID') : value}
+            {typeof value === 'number' ? value.toLocaleString('en-US') : value}
           </div>
           <p className="mt-2 text-xs leading-relaxed text-slate-500">{description}</p>
         </div>
@@ -937,7 +937,7 @@ function SelectedComplaintCategoryPanel({
       <div className={cn(QUIET_PANEL_CLASS_NAME, "p-5")}>
         <div className="text-sm font-black text-slate-900">No active category</div>
         <p className="mt-2 text-sm text-slate-500">
-          Pilih kategori dari ranking di sebelah kanan untuk membuka ringkasan dan record list.
+          Select a category from the ranking on the right to open a summary and record list.
         </p>
       </div>
     );
@@ -974,7 +974,7 @@ function SelectedComplaintCategoryPanel({
 
         <div className="mt-4 flex flex-wrap gap-2">
           <span className="rounded-full border border-white/85 bg-white/85 px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm">
-            {summary.totalCount.toLocaleString('id-ID')} complaints
+            {summary.totalCount.toLocaleString('en-US')} complaints
           </span>
           <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700">
             {formatPercent(summary.sharePct)} share
@@ -992,7 +992,7 @@ function SelectedComplaintCategoryPanel({
         </div>
 
         <p className="mt-4 max-w-xl text-sm leading-relaxed text-slate-600">
-          Gunakan kategori aktif ini sebagai konteks utama. Record list dan export CSV di bawah selalu mengikuti pilihan yang sedang aktif.
+          Use this active category as the primary context. The record list and CSV export below always follow the currently active selection.
         </p>
 
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -1112,7 +1112,7 @@ function ComplaintCategoryOptionCard({
             active ? 'bg-white/12 text-white' : 'bg-slate-100 text-slate-700',
           )}
         >
-          {entry.count.toLocaleString('id-ID')} complaints
+          {entry.count.toLocaleString('en-US')} complaints
         </span>
         <span
           className={cn(
@@ -1205,7 +1205,7 @@ function ComplaintAreaCategoryHeatmap({ result }: { result: QueryResult }) {
           <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-emerald-700">Heatmap</div>
           <h2 className="text-[24px] font-medium tracking-tight text-slate-900">Area-to-Category Matrix</h2>
           <p className="mt-1 text-sm text-slate-500">
-            Matriks ini menunjukkan kombinasi area dan complaint category yang paling dominan setelah normalisasi taxonomy.
+            This matrix shows the most dominant area and complaint category combinations after taxonomy normalization.
           </p>
         </div>
       </div>

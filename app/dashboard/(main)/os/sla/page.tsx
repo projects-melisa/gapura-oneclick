@@ -351,7 +351,7 @@ export default function SLAFullServicePage() {
                   onClick={() =>
                     exportCSV(
                       'non_compliance.csv',
-                      ['Kategori', 'Airline', 'Branch', 'Area', 'Performance', 'Reasons'],
+                      ['Category', 'Airline', 'Branch', 'Area', 'Performance', 'Reasons'],
                       ncRows.map((r) => [r.Kategori, r.Airline, r.Cab, r.Area, r.Perfomance, r.Reasons])
                     )
                   }
@@ -364,7 +364,7 @@ export default function SLAFullServicePage() {
                 <table className="min-w-full text-sm">
                   <thead>
                     <tr className="text-left bg-emerald-600 text-white">
-                      <th className="px-3 py-2">Kategori</th>
+                      <th className="px-3 py-2">Category</th>
                       <th className="px-3 py-2">Airline</th>
                       <th className="px-3 py-2">Branch</th>
                       <th className="px-3 py-2">Area</th>

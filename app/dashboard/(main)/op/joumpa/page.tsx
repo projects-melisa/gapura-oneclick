@@ -11,13 +11,13 @@ export default function OPJoumpa() {
     <div className="space-y-6 px-4 py-6 md:px-6">
       <AnalyticsSourceStrip
         title="Joumpa Handling"
-        description="Halaman Joumpa tetap memakai dataset khusus `JOUMPA_SHEET_ID`. Dashboard real dibiarkan utuh, lalu status AI ditegaskan sebagai tidak tersedia."
+        description="The Joumpa page still uses the dedicated JOUMPA_SHEET_ID dataset. The real dashboard is left intact, then AI status is confirmed as unavailable."
         realSource={SOURCE_CONFIG.realSource}
       />
 
       <AnalyticsSection
-        title="Data Real Joumpa"
-        description="Dashboard berikut tetap berasal dari route `/api/joumpa` dan sheet `Form Responses 1`."
+        title="Real Joumpa Data"
+        description="The dashboard below still comes from route `/api/joumpa` and sheet `Form Responses 1`."
         variant="real"
       >
         <div className="-mx-5 -mb-5 mt-[-0.5rem] md:-mx-6 md:-mb-6">
@@ -26,13 +26,13 @@ export default function OPJoumpa() {
       </AnalyticsSection>
 
       <AnalyticsSection
-        title="Analitik AI"
-        description="Saat ini belum ada endpoint AI yang spesifik untuk dataset Joumpa, sehingga halaman ini tetap real-data only."
+        title="AI Analytics"
+        description="There is currently no specific AI endpoint for the Joumpa dataset, so this page remains real-data only."
         variant="ai"
       >
         <AnalyticsUnavailable
-          title="AI insight belum tersedia"
-          description="Tidak ada endpoint AI yang khusus membaca sheet Joumpa, jadi halaman ini tetap menggunakan dashboard real tanpa layer AI."
+          title="AI insight not yet available"
+          description="No AI endpoint specifically reads the Joumpa sheet, so this page still uses the real dashboard without an AI layer."
         />
       </AnalyticsSection>
     </div>

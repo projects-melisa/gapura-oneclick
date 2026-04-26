@@ -82,8 +82,8 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
         {
             title: 'Workspace',
             items: [
-                { href: '/dashboard/employee', label: 'Laporan Saya', icon: FileText },
-                { href: '/dashboard/employee/new', label: 'Buat Laporan', icon: Plane },
+                { href: '/dashboard/employee', label: 'My Reports', icon: FileText },
+                { href: '/dashboard/employee/new', label: 'Create Report', icon: Plane },
                 { href: '/dashboard/employee/quick-access', label: 'Quick Access', icon: ChevronRight },
             ]
         }
@@ -93,8 +93,8 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
         {
             title: 'Workspace',
             items: [
-                { href: '/dashboard/employee', label: 'Laporan Saya', icon: FileText },
-                { href: '/dashboard/employee/new', label: 'Buat Laporan', icon: Plane },
+                { href: '/dashboard/employee', label: 'My Reports', icon: FileText },
+                { href: '/dashboard/employee/new', label: 'Create Report', icon: Plane },
             ]
         }
     ],
@@ -109,8 +109,8 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
         {
             title: 'Workspace',
             items: [
-                { href: '/dashboard/employee', label: 'Laporan Saya', icon: FileText },
-                { href: '/dashboard/employee/new', label: 'Buat Laporan', icon: Plane },
+                { href: '/dashboard/employee', label: 'My Reports', icon: FileText },
+                { href: '/dashboard/employee/new', label: 'Create Report', icon: Plane },
             ]
         },
         {
@@ -122,7 +122,7 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
         {
             title: 'Management',
             items: [
-                { href: '/dashboard/admin/users', label: 'Kelola Staff', icon: Users },
+                { href: '/dashboard/admin/users', label: 'Manage Staff', icon: Users },
             ]
         }
     ],
@@ -134,7 +134,7 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
             title: 'Monitoring',
             items: [
                 { href: '/dashboard/os', label: 'Dashboard', icon: LayoutDashboard },
-                { href: '/dashboard/os/reports', label: 'Semua Laporan', icon: ClipboardList },
+                { href: '/dashboard/os/reports', label: 'All Reports', icon: ClipboardList },
             ]
         },
         {
@@ -150,10 +150,10 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
     /** Konfigurasi navigasi untuk role OT (Operational Technical) */
     'OT': [
         {
-            title: 'Divisi Teknik',
+            title: 'Technical Division',
             items: [
                 { href: '/dashboard/ot', label: 'OT Dashboard', icon: LayoutDashboard },
-                { href: '/dashboard/ot/reports', label: 'Semua Laporan', icon: ClipboardList },
+                { href: '/dashboard/ot/reports', label: 'All Reports', icon: ClipboardList },
             ]
         }
     ],
@@ -165,7 +165,7 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
             title: 'Operational Dashboard',
             items: [
                 { href: '/dashboard/op', label: 'Dashboard', icon: LayoutDashboard },
-                { href: '/dashboard/op/reports', label: 'Semua Laporan', icon: ClipboardList },
+                { href: '/dashboard/op/reports', label: 'All Reports', icon: ClipboardList },
             ]
         }
     ],
@@ -174,10 +174,10 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
     /** Konfigurasi navigasi untuk role UQ (Quality) */
     'UQ': [
         {
-            title: 'Divisi Quality',
+            title: 'Quality Division',
             items: [
                 { href: '/dashboard/uq', label: 'UQ Dashboard', icon: LayoutDashboard },
-                { href: '/dashboard/uq/reports', label: 'Semua Laporan', icon: ClipboardList },
+                { href: '/dashboard/uq/reports', label: 'All Reports', icon: ClipboardList },
             ]
         }
     ],
@@ -186,7 +186,7 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
         {
             title: 'HC Home',
             items: [
-                { href: '/dashboard/hc', label: 'Edaran & Materi Sosialisasi', icon: LayoutDashboard },
+                { href: '/dashboard/hc', label: 'Circulars & Socialization Materials', icon: LayoutDashboard },
             ]
         }
     ],
@@ -198,7 +198,7 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
             title: 'Human Training',
             items: [
                 { href: '/dashboard/ht', label: 'HT Dashboard', icon: LayoutDashboard },
-                { href: '/dashboard/ht/reports', label: 'Semua Laporan', icon: ClipboardList },
+                { href: '/dashboard/ht/reports', label: 'All Reports', icon: ClipboardList },
             ]
         }
     ],
@@ -207,31 +207,31 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
     /** Konfigurasi navigasi untuk role DIVISI_PELAPORAN */
     'DIVISI_PELAPORAN': [
         {
-            title: 'Laporan UQ',
+            title: 'UQ Reports',
             items: [
                 { href: '/dashboard/uq', label: 'UQ Dashboard', icon: LayoutDashboard },
-                { href: '/dashboard/uq/reports', label: 'Semua Laporan', icon: ClipboardList },
+                { href: '/dashboard/uq/reports', label: 'All Reports', icon: ClipboardList },
             ]
         },
         {
-            title: 'Laporan OP',
+            title: 'OP Reports',
             items: [
                 { href: '/dashboard/op', label: 'OP Dashboard', icon: LayoutDashboard },
-                { href: '/dashboard/op/reports', label: 'Semua Laporan', icon: ClipboardList },
+                { href: '/dashboard/op/reports', label: 'All Reports', icon: ClipboardList },
             ]
         },
         {
-            title: 'Laporan OT',
+            title: 'OT Reports',
             items: [
                 { href: '/dashboard/ot', label: 'OT Dashboard', icon: LayoutDashboard },
-                { href: '/dashboard/ot/reports', label: 'Semua Laporan', icon: ClipboardList },
+                { href: '/dashboard/ot/reports', label: 'All Reports', icon: ClipboardList },
             ]
         },
         {
-            title: 'Laporan HT',
+            title: 'HT Reports',
             items: [
                 { href: '/dashboard/ht', label: 'HT Dashboard', icon: LayoutDashboard },
-                { href: '/dashboard/ht/reports', label: 'Semua Laporan', icon: ClipboardList },
+                { href: '/dashboard/ht/reports', label: 'All Reports', icon: ClipboardList },
             ]
         }
     ],
@@ -240,11 +240,11 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
     /** Konfigurasi navigasi untuk role DIVISI_ESKALASI */
     'DIVISI_ESKALASI': [
         {
-            title: 'Pusat Eskalasi',
+            title: 'Escalation Center',
             items: [
-                { href: '/dashboard/eskalasi/select', label: 'Pilih Divisi', icon: Layers },
+                { href: '/dashboard/eskalasi/select', label: 'Select Division', icon: Layers },
                 { href: '/dashboard/eskalasi', label: 'Dashboard', icon: LayoutDashboard },
-                { href: '/dashboard/eskalasi/laporan-divisi', label: 'Semua Laporan', icon: ClipboardList },
+                { href: '/dashboard/eskalasi/laporan-divisi', label: 'All Reports', icon: ClipboardList },
             ]
         }
     ],
@@ -256,12 +256,12 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
             title: 'Command Center',
             items: [
                 { href: '/dashboard/analyst', label: 'Dashboard', icon: LayoutDashboard },
-                { href: '/dashboard/analyst/reports', label: 'Laporan', icon: ClipboardList },
+                { href: '/dashboard/analyst/reports', label: 'Reports', icon: ClipboardList },
                 { href: '/dashboard/analyst/ai-reports', label: 'AI Reports', icon: Brain },
                 { href: '/dashboard/analyst/builder', label: 'Explore & Build', icon: Hash },
                 { href: '/dashboard/analyst/dashboards', label: 'Custom Dashboards', icon: FolderOpen },
                 { href: '/dashboard/analyst/import', label: 'Import Data', icon: FolderOpen },
-                { href: '/dashboard/employee/new', label: 'Buat Laporan', icon: Plane },
+                { href: '/dashboard/employee/new', label: 'Create Report', icon: Plane },
             ]
         },
         {
@@ -269,7 +269,7 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
             items: [
                 { href: '/dashboard/analyst/calendar', label: 'Event Calendar', icon: Calendar },
                 { href: '/dashboard/analyst/meetings', label: 'Meeting Calendar', icon: Calendar },
-                { href: '/dashboard/analyst/notifications', label: 'Notifikasi', icon: Bell },
+                { href: '/dashboard/analyst/notifications', label: 'Notifications', icon: Bell },
             ]
         }
     ]

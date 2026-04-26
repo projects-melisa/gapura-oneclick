@@ -12,7 +12,7 @@ import {
 } from 'recharts';
 import {
     TrendingUp, PieChart as PieChartIcon, Building2,
-    Target, Users, Activity, CalendarDays, MapPin, Shield, Filter, ChevronDown, ChevronUp
+    Target, CalendarDays, MapPin, Shield, Filter, ChevronDown, ChevronUp
 } from 'lucide-react';
 import { BarChart3 } from 'lucide-react';
 import { PrismMultiSelect } from '@/components/ui/PrismMultiSelect';
@@ -104,11 +104,7 @@ interface CategoryByAirlinesItem {
     compliment: number;
 }
 
-interface TopReporterItem {
-    name: string;
-    station: string;
-    count: number;
-}
+
 
 interface MonthlyComparisonItem {
     month: string;
@@ -188,7 +184,7 @@ export interface AnalystChartsProps {
     readonly categoryByBranchData: readonly CategoryByBranchItem[];
     readonly areaSubCategoryData: readonly AreaSubCategoryItem[];
     readonly categoryByAirlinesData: readonly CategoryByAirlinesItem[];
-    readonly topReportersData: readonly TopReporterItem[];
+
     readonly monthlyComparisonData: readonly MonthlyComparisonItem[];
     readonly hubDistributionData: readonly HubDistributionItem[];
     readonly resolutionByBranchData: readonly ResolutionByBranchItem[];
@@ -820,7 +816,7 @@ export default function AnalystCharts({
     categoryByBranchData,
     areaSubCategoryData,
     categoryByAirlinesData,
-    topReportersData,
+
     monthlyComparisonData,
     hubDistributionData,
     resolutionByBranchData,
@@ -1125,11 +1121,7 @@ export default function AnalystCharts({
     }, [monthlyReportData]);
 
     // Derived Data: Status Flow
-    const statusFlowData = useMemo(() => [
-        { status: 'OPEN', label: 'Open', count: filteredReports.filter(r => r.status === 'OPEN').length },
-        { status: 'ON PROGRESS', label: 'On Progress', count: filteredReports.filter(r => r.status === 'ON PROGRESS').length },
-        { status: 'CLOSED', label: 'Closed', count: filteredReports.filter(r => r.status === 'CLOSED').length },
-    ], [filteredReports]);
+
 
     // Pivot data for Case Category by Branch table (top 6)
     const pivotTableData = useMemo(() => {

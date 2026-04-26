@@ -96,7 +96,7 @@ export function ChartSection({
       categoryByBranchData: [],
       areaSubCategoryData: [],
       categoryByAirlinesData: [],
-      topReportersData: [],
+
       monthlyComparisonData: [],
       hubDistributionData: [],
       resolutionByBranchData: [],
@@ -115,7 +115,7 @@ export function ChartSection({
     const areas: Record<string, any> = {};
     const areaSubMap: Record<string, any> = {};
     const airlinesData: Record<string, any> = {};
-    const reporterMap: Record<string, any> = {};
+
     const monthlyCompMap = new Map();
     const hubMap: Record<string, number> = {};
     const branchResMap: Record<string, any> = {};
@@ -181,11 +181,7 @@ export function ChartSection({
       else if (r.category === 'Complaint') airlinesData[airline].complaint++;
       else if (r.category === 'Compliment') airlinesData[airline].compliment++;
 
-      // topReportersData
-      const name = r.users?.full_name || r.reporter_name || 'Unknown';
-      const reporterStation = r.stations?.code || r.branch || '-';
-      if (!reporterMap[name]) reporterMap[name] = { name, station: reporterStation, count: 0 };
-      reporterMap[name].count++;
+
 
       // monthlyComparisonData
       const dateStrCreated = r.date_of_event || r.created_at;
@@ -285,7 +281,7 @@ export function ChartSection({
       .map(([airline, data]) => ({ airline, ...data }))
       .sort((a, b) => (b.irregularity + b.complaint + b.compliment) - (a.irregularity + a.complaint + a.compliment))
       .slice(0, 8);
-    result.topReportersData = Object.values(reporterMap).sort((a, b) => b.count - a.count).slice(0, 10);
+
     result.monthlyComparisonData = Array.from(monthlyCompMap.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([_, val]) => {

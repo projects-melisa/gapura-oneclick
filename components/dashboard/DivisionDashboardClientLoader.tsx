@@ -10,8 +10,8 @@ const DivisionAnalystDashboard = dynamic(
     ssr: false,
     loading: () => (
       <DashboardWorkspaceSkeleton
-        title="Menyiapkan dashboard"
-        subtitle="Memuat data analitik, tren, dan laporan terbaru"
+        title="Preparing dashboard"
+        subtitle="Loading analytics data, trends, and latest reports"
       />
     ),
   }

@@ -69,9 +69,9 @@ export default function EmployeeOPDashboard() {
     <DivisionReportsPage
       config={{
         code: 'OP',
-        name: 'Laporan Operasi Cabang',
+        name: 'Branch Operations Reports',
         color: '#06b6d4',
-        subtitle: `Monitoring laporan station ${station}`,
+        subtitle: `Station report monitoring ${station}`,
         icon: Plane,
         userRole: 'CABANG',
         basePath: '/dashboard/employee/op',

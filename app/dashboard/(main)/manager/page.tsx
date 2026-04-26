@@ -58,11 +58,11 @@ interface DashboardData {
 const RADIAN = Math.PI / 180;
 
 interface PieLabelProps {
-    cx: number;
-    cy: number;
-    midAngle: number;
-    outerRadius: number;
-    name: string;
+    cx?: number;
+    cy?: number;
+    midAngle?: number;
+    outerRadius?: number;
+    name?: string;
     value: number;
     payload?: { total?: number };
 }
@@ -81,7 +81,7 @@ interface PointLabelProps {
     value?: number | string;
 }
 
-function renderPieLabel({ cx, cy, midAngle, outerRadius, name, value, payload }: PieLabelProps) {
+function renderPieLabel({ cx = 0, cy = 0, midAngle = 0, outerRadius = 0, name = '', value = 0, payload }: PieLabelProps) {
     const total = payload?.total || 0;
     const pct = total > 0 ? ((value / total) * 100).toFixed(0) : '0';
     const radius = outerRadius + 18;

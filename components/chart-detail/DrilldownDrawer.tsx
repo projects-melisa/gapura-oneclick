@@ -284,7 +284,7 @@ export function DrilldownDrawer({ isOpen, onClose, title, data }: DrilldownDrawe
                   >
                     {/* Header: Station, Airline & Flight */}
                     <div className="mb-5 relative z-10">
-                      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+                      <div className="flex flex-col gap-3">
                         <div className="min-w-0 flex-1">
                           <div className="grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
                             <div className="min-w-0">
@@ -337,23 +337,25 @@ export function DrilldownDrawer({ isOpen, onClose, title, data }: DrilldownDrawe
                           </div>
                         </div>
 
-                        <div className="ml-auto flex flex-wrap items-center gap-2 justify-start shrink-0 sm:justify-end">
-                          {evidenceUrls.map((url, uIdx) => (
-                            <a 
-                              key={uIdx}
-                              href={url} 
-                              target="_blank" 
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#6b8e3d]/20 bg-[#6b8e3d]/10 text-[#6b8e3d] hover:bg-[#6b8e3d] hover:text-white transition-all duration-300 shadow-sm group/btn"
-                              title={`View Evidence ${uIdx + 1}`}
-                            >
-                              <LinkIcon size={14} strokeWidth={3} className="group-hover/btn:scale-110 transition-transform" />
-                              <span className="text-[0.65rem] font-black uppercase tracking-wider">
-                                {evidenceUrls.length > 1 ? `Evidence ${uIdx + 1}` : 'Evidence'}
-                              </span>
-                            </a>
-                          ))}
-                        </div>
+                        {evidenceUrls.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {evidenceUrls.map((url, uIdx) => (
+                              <a 
+                                key={uIdx}
+                                href={url} 
+                                target="_blank" 
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#6b8e3d]/20 bg-[#6b8e3d]/10 text-[#6b8e3d] hover:bg-[#6b8e3d] hover:text-white transition-all duration-300 shadow-sm group/btn"
+                                title={`View Evidence ${uIdx + 1}`}
+                              >
+                                <LinkIcon size={14} strokeWidth={3} className="group-hover/btn:scale-110 transition-transform" />
+                                <span className="text-[0.65rem] font-black uppercase tracking-wider">
+                                  {evidenceUrls.length > 1 ? `Evidence ${uIdx + 1}` : 'Evidence'}
+                                </span>
+                              </a>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       <div className="mt-4 flex w-full max-w-[760px] flex-col gap-2.5">

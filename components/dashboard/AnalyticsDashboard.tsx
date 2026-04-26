@@ -378,16 +378,7 @@ export function AnalyticsDashboard({ division, showGenerateFeedback = true }: An
             .slice(0, 8);
     }, [filteredReportsList]);
 
-    const topReportersData = useMemo(() => {
-        const reporterMap: Record<string, { name: string; station: string; count: number }> = {};
-        filteredReportsList.forEach(r => {
-            const name = r.reporter_name || 'Unknown';
-            const station = r.station_code || r.branch || '-';
-            if (!reporterMap[name]) reporterMap[name] = { name, station, count: 0 };
-            reporterMap[name].count++;
-        });
-        return Object.values(reporterMap).sort((a, b) => b.count - a.count).slice(0, 10);
-    }, [filteredReportsList]);
+
 
     const monthlyComparisonData = useMemo(() => {
         const dataMap = new Map<string, { masuk: number; selesai: number; date: Date }>();
@@ -616,7 +607,7 @@ export function AnalyticsDashboard({ division, showGenerateFeedback = true }: An
                         categoryByBranchData={categoryByBranchData}
                         areaSubCategoryData={areaSubCategoryData}
                         categoryByAirlinesData={categoryByAirlinesData}
-                        topReportersData={topReportersData}
+
                         monthlyComparisonData={monthlyComparisonData}
                         hubDistributionData={hubDistributionData}
                         resolutionByBranchData={resolutionByBranchData}

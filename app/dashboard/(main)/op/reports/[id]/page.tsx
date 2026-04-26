@@ -6,7 +6,7 @@ import { ArrowLeft, AlertCircle, Loader2 } from 'lucide-react';
 import { Report, User } from '@/types';
 import { ReportDetailView } from '@/components/dashboard/ReportDetailView';
 
-const DIVISION = { code: 'OP', name: 'Operasi', color: '#06b6d4' };
+const DIVISION = { code: 'OP', name: 'Operations', color: '#06b6d4' };
 
 export default function OPReportDetailPage() {
     const params = useParams();
@@ -68,11 +68,11 @@ export default function OPReportDetailPage() {
             if (res.ok) {
                 await fetchReport();
             } else {
-                alert('Gagal mengubah status');
+                alert('Failed to update status');
             }
         } catch (error) {
             console.error('Error updating status:', error);
-            alert('Terjadi kesalahan sistem');
+            alert('A system error occurred');
         }
     };
 
@@ -91,7 +91,7 @@ export default function OPReportDetailPage() {
                 <h2 className="text-xl font-bold">Error Loading Report</h2>
                 <p className="text-gray-500">{error}</p>
                 <button onClick={() => router.back()} className="flex items-center gap-2 font-bold hover:underline" style={{ color: DIVISION.color }}>
-                    <ArrowLeft size={16} /> Kembali
+                    <ArrowLeft size={16} /> Back
                 </button>
             </div>
         );

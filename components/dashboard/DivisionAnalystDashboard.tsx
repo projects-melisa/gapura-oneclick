@@ -42,8 +42,8 @@ const ReportsTableSection = dynamic(
     ssr: false,
     loading: () => (
       <PresentationSlide
-        title="Laporan Hari Ini"
-        subtitle="Menyiapkan daftar laporan terbaru"
+        title="Today's Reports"
+        subtitle="Loading latest report list"
         className="animate-fade-in-up"
       >
         <div className="space-y-3 rounded-[24px] border border-[var(--surface-3)] bg-[var(--surface-1)] p-4">
@@ -505,7 +505,7 @@ export function DivisionAnalystDashboard({
       }
     } catch (err) {
       console.error('Customer Feedback shortcut error:', err);
-      alert('Gagal membuka Customer Feedback Dashboard. Silakan coba lagi.');
+      alert('Failed to open Customer Feedback Dashboard. Please try again.');
     } finally {
       setCfLoading(false);
     }
@@ -540,7 +540,7 @@ export function DivisionAnalystDashboard({
       }
     } catch (err) {
       console.error('Filter apply error:', err);
-      alert('Gagal menerapkan filter');
+      alert('Failed to apply filter');
     } finally {
       setFilterLoading(false);
       setShowFilterModal(false);
@@ -613,7 +613,7 @@ export function DivisionAnalystDashboard({
         ),
       },
       {
-        label: 'Root Cause Dominan',
+        label: 'Dominant Root Cause',
         href: '/dashboard/op/root-cause-dominant',
         gradientClass: 'bg-gradient-to-br from-violet-500 to-indigo-600',
         shadowClass: 'shadow-violet-500/25 hover:shadow-violet-500/35',
@@ -651,7 +651,7 @@ export function DivisionAnalystDashboard({
         ),
       },
       {
-        label: 'Monitoring Efektivitas',
+        label: 'Effectiveness Monitoring',
         href: '/dashboard/charts/monthly-report/detail?hideFilters=true&sourcePage=uq',
         gradientClass: 'bg-gradient-to-br from-emerald-500 to-teal-600',
         shadowClass: 'shadow-emerald-500/25 hover:shadow-emerald-500/35',
@@ -666,7 +666,7 @@ export function DivisionAnalystDashboard({
         ),
       },
       {
-        label: 'Monitoring Kesesuaian Standar',
+        label: 'Standards Compliance Monitoring',
         href: '/dashboard/charts/category-by-area/detail?hideFilters=true&sourcePage=uq',
         gradientClass: 'bg-gradient-to-br from-violet-500 to-indigo-600',
         shadowClass: 'shadow-violet-500/25 hover:shadow-violet-500/35',
@@ -737,8 +737,8 @@ export function DivisionAnalystDashboard({
             }
             onSwitchDivision={() => router.push('/dashboard/eskalasi/select')}
             variant={isOpDivision ? 'op-executive' : 'default'}
-            title={isOpDivision ? 'Pusat Analytics' : undefined}
-            subtitle={isOpDivision ? 'Ringkasan operasional dan akses cepat Divisi Operasi' : undefined}
+            title={isOpDivision ? 'Analytics Center' : undefined}
+            subtitle={isOpDivision ? 'Operational summary and quick access for Operations Division' : undefined}
             activeView={undefined}
             onViewChange={undefined}
           />
@@ -746,10 +746,10 @@ export function DivisionAnalystDashboard({
             <div className="mt-2 sm:mt-3 flex flex-wrap gap-1.5 sm:gap-2">
               <button
                 onClick={() => setView('reports')}
-                aria-label="Lihat semua laporan"
+                aria-label="View all reports"
                 className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold tracking-wide transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:ring-offset-1 ${view === 'reports' ? 'bg-[var(--brand-primary)] text-[var(--text-on-primary)]' : 'bg-[var(--surface-2)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-3)]'}`}
               >
-                <span className="truncate max-w-[140px] sm:max-w-none">Semua Laporan</span>
+                <span className="truncate max-w-[140px] sm:max-w-none">All Reports</span>
               </button>
             </div>
           )}
@@ -757,7 +757,7 @@ export function DivisionAnalystDashboard({
             <div className="mt-2 sm:mt-3 flex flex-wrap gap-2">
               <button
                 onClick={() => window.open(getLinkUrl(externalLinks, 'analyst-joumpa'), '_blank', 'noopener,noreferrer')}
-                aria-label="Buka JOUMPA Dashboard"
+                aria-label="Open JOUMPA Dashboard"
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
@@ -765,15 +765,15 @@ export function DivisionAnalystDashboard({
               </button>
               <button
                 onClick={() => setShowOSDashboardModal(true)}
-                aria-label="Buka Dashboard OS"
+                aria-label="Open OS Dashboard"
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-slate-700 text-white hover:bg-slate-800 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
               >
                 <LinkIcon size={14} aria-hidden="true" />
-                <span>Dashboard OS</span>
+                <span>OS Dashboard</span>
               </button>
               <button
                 onClick={() => window.open(getLinkUrl(externalLinks, 'analyst-op-weekly'), '_blank')}
-                aria-label="Buka Survey Dashboard"
+                aria-label="Open Survey Dashboard"
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-blue-600 text-white hover:bg-blue-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
@@ -781,7 +781,7 @@ export function DivisionAnalystDashboard({
               </button>
               <button
                 onClick={() => window.open(getLinkUrl(externalLinks, 'analyst-ot-dashboard'), '_blank', 'noopener,noreferrer')}
-                aria-label="Buka SLA Dashboard"
+                aria-label="Open SLA Dashboard"
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-violet-600 text-white hover:bg-violet-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
@@ -789,7 +789,7 @@ export function DivisionAnalystDashboard({
               </button>
               <button
                 onClick={() => router.push('/dashboard/os/wsn')}
-                aria-label="Buka WSN Dashboard"
+                aria-label="Open WSN Dashboard"
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-cyan-600 text-white hover:bg-cyan-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><path d="M14 3h7v5h-7z"/><path d="M14 12h7v9h-7z"/></svg>
@@ -797,11 +797,11 @@ export function DivisionAnalystDashboard({
               </button>
               <button
                 onClick={() => window.open(getLinkUrl(externalLinks, 'analyst-branch-perf'), '_blank')}
-                aria-label="Buka Tentang OS"
+                aria-label="About OS"
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-amber-600 text-white hover:bg-amber-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7h5l2 2h11v9a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7z"/><path d="M3 7V5a2 2 0 0 1 2-2h3.5a2 2 0 0 1 1.4.6L12 5"/></svg>
-                <span>Tentang OS</span>
+                <span>About OS</span>
               </button>
             </div>
           )}
@@ -817,7 +817,7 @@ export function DivisionAnalystDashboard({
               </button>
               <button
                 onClick={() => router.push('/dashboard/ot/risk-severity')}
-                aria-label="Buka Risk & Severity"
+                aria-label="Open Risk & Severity"
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-rose-600 text-white hover:bg-rose-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="m21 18-8-14-8 14Z"/></svg>
@@ -825,7 +825,7 @@ export function DivisionAnalystDashboard({
               </button>
               <button
                 onClick={() => router.push('/dashboard/ot/case-status')}
-                aria-label="Buka Status Case"
+                aria-label="Open Status Case"
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-cyan-600 text-white hover:bg-cyan-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
@@ -833,7 +833,7 @@ export function DivisionAnalystDashboard({
               </button>
               <button
                 onClick={() => router.push('/dashboard/ot/gse')}
-                aria-label="Buka GSE Dashboard"
+                aria-label="Open GSE Dashboard"
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
@@ -871,7 +871,7 @@ export function DivisionAnalystDashboard({
                 onClick={() =>
                   router.push('/dashboard/charts/monthly-report/detail?hideFilters=true&sourcePage=uq')
                 }
-                aria-label="Buka Monitoring Efektivitas"
+                aria-label="Open Effectiveness Monitoring"
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
@@ -881,7 +881,7 @@ export function DivisionAnalystDashboard({
                 onClick={() =>
                   router.push('/dashboard/charts/category-by-area/detail?hideFilters=true&sourcePage=uq')
                 }
-                aria-label="Buka Monitoring Kesesuaian Standar"
+                aria-label="Open Standards Compliance Monitoring"
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-violet-600 text-white hover:bg-violet-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
@@ -935,10 +935,10 @@ export function DivisionAnalystDashboard({
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="h-2 w-2 rounded-full animate-pulse bg-emerald-500" />
-                <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-[var(--text-muted)]">Daftar Laporan</h2>
+                <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-[var(--text-muted)]">Report List</h2>
               </div>
               <p className="text-xs font-bold text-[var(--text-muted)] bg-[var(--surface-3)] px-3 py-1 rounded-full uppercase tracking-tighter">
-                {listReports.length} laporan
+                {listReports.length} reports
               </p>
             </div>
             <ReportsDetailTable
@@ -970,11 +970,11 @@ export function DivisionAnalystDashboard({
             <button
               type="button"
               onClick={handleScrollToTop}
-              aria-label="Kembali ke bagian atas halaman"
+              aria-label="Back to top"
               className="inline-flex items-center gap-2 rounded-2xl border border-[var(--surface-4)] bg-white px-5 py-3 text-sm font-bold text-[var(--text-primary)] shadow-sm transition-all hover:shadow-md hover:bg-[var(--surface-2)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
             >
               <ChevronUp size={18} />
-              <span>Kembali ke Atas</span>
+              <span>Back to Top</span>
             </button>
           </div>
         )}

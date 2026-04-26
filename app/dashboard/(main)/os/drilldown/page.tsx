@@ -6,8 +6,8 @@ import { type Report } from '@/types';
 import { DrilldownDetailView } from '@/components/dashboard/DrilldownDetailView';
 
 const TITLE_MAP: Record<string, string> = {
-    trend_month: 'Laporan berdasarkan Bulan',
-    status: 'Laporan berdasarkan Status',
+    trend_month: 'Reports by Month',
+    status: 'Reports by Status',
 };
 
 export default function OSDrilldownPage() {
@@ -54,7 +54,7 @@ export default function OSDrilldownPage() {
     }, [allReports, type, value]);
 
     const title = useMemo(() => {
-        const base = TITLE_MAP[type] || 'Detail Laporan';
+        const base = TITLE_MAP[type] || 'Report Details';
         return `${base}: ${value}`;
     }, [type, value]);
 

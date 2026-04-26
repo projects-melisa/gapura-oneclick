@@ -76,11 +76,11 @@ export default function OSReportDetailPage() {
             if (res.ok) {
                 await fetchReport();
             } else {
-                alert('Gagal mengubah status');
+                alert('Failed to update status');
             }
         } catch (error) {
             console.error('Error updating status:', error);
-            alert('Terjadi kesalahan sistem');
+            alert('A system error occurred');
         }
     };
 
@@ -102,7 +102,7 @@ export default function OSReportDetailPage() {
                     onClick={() => router.back()}
                     className="flex items-center gap-2 text-[var(--brand-primary)] font-bold hover:underline"
                 >
-                    <ArrowLeft size={16} /> Kembali
+                    <ArrowLeft size={16} /> Back
                 </button>
             </div>
         );
