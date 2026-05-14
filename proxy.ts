@@ -97,6 +97,7 @@ export default async function proxy(request: NextRequest) {
                              path.startsWith('/api/master-data') ||
                              // Public report submission & evidence upload
                              path.startsWith('/api/reports/public') ||
+                             path.startsWith('/api/reports/duplicates/check') ||
                              path.startsWith('/api/uploads/evidence/token') ||
                              path.startsWith('/api/uploads/evidence/public') ||
                              (path === '/api/dashboards' && request.method === 'GET') ||
@@ -158,8 +159,8 @@ export default async function proxy(request: NextRequest) {
             return NextResponse.redirect(new URL('/dashboard/employee', request.url));
         }
 
-        // Analyst Dashboard (ANALYST)
-        if (path.startsWith('/dashboard/analyst') && role !== 'ANALYST') {
+        // Analyst workspace pages are available to Analyst and Super Admin.
+        if (path.startsWith('/dashboard/analyst') && !['ANALYST', 'SUPER_ADMIN'].includes(role)) {
              return NextResponse.redirect(new URL('/dashboard/employee', request.url));
         }
 

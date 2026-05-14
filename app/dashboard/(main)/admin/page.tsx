@@ -77,6 +77,7 @@ export default function AdminDashboard() {
         );
     }
 
+    const severity = stats?.severity ?? { HIGH: 0, MEDIUM: 0, LOW: 0, 'TOP RISK': 0 };
     const maxLocation = Math.max(...(stats?.topLocations.map(l => l.count) || [1]));
 
     return (
@@ -94,7 +95,7 @@ export default function AdminDashboard() {
                         onPeriodChange={(p) => setPeriod(p)}
                     />
 
-                    {stats?.severity.HIGH && stats.severity.HIGH > 0 && (
+                    {severity.HIGH > 0 && (
                         <div
                             className="card-solid flex items-center gap-4 animate-fade-in-up cursor-pointer"
                             style={{
@@ -112,7 +113,7 @@ export default function AdminDashboard() {
                             </div>
                             <div className="flex-1">
                                 <p className="font-bold" style={{ color: 'oklch(0.40 0.18 25)' }}>
-                                    {stats.severity.HIGH} Laporan Prioritas Tinggi
+                                    {severity.HIGH} Laporan Prioritas Tinggi
                                 </p>
                                 <p className="text-sm" style={{ color: 'oklch(0.55 0.15 25)' }}>
                                     Membutuhkan penanganan segera
@@ -148,9 +149,9 @@ export default function AdminDashboard() {
                         </p>
                         <div className="space-y-4">
                             {[
-                                { label: 'High (Accident)', value: stats?.severity.HIGH || 0, color: 'oklch(0.55 0.20 25)', icon: AlertTriangle, filterValue: 'HIGH' },
-                                { label: 'Medium (Incident)', value: stats?.severity.MEDIUM || 0, color: 'oklch(0.65 0.18 75)', icon: AlertCircle, filterValue: 'MEDIUM' },
-                                { label: 'Low (Hazard)', value: stats?.severity.LOW || 0, color: 'oklch(0.55 0.15 160)', icon: Shield, filterValue: 'LOW' },
+                                { label: 'High (Accident)', value: severity.HIGH, color: 'oklch(0.55 0.20 25)', icon: AlertTriangle, filterValue: 'HIGH' },
+                                { label: 'Medium (Incident)', value: severity.MEDIUM, color: 'oklch(0.65 0.18 75)', icon: AlertCircle, filterValue: 'MEDIUM' },
+                                { label: 'Low (Hazard)', value: severity.LOW, color: 'oklch(0.55 0.15 160)', icon: Shield, filterValue: 'LOW' },
                             ].map((item) => {
                                 const Icon = item.icon;
                                 return (

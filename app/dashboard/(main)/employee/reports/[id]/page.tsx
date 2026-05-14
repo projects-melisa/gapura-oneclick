@@ -12,10 +12,14 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
     ArrowLeft, Plane, Wrench,
-    AlertCircle, CheckCircle, Loader2, Send, MessageSquare, Link, ExternalLink
+    AlertCircle, CheckCircle, Loader2, Send, MessageSquare, Link, ExternalLink, FileText
 } from 'lucide-react';
 import Image from 'next/image';
 import { STATUS_CONFIG, canPerformAction, type ReportStatus } from '@/lib/constants/report-status';
+import { DocxEditorModal } from '@/components/dashboard/DocxEditorModal';
+import { canEditReport } from '@/lib/permissions';
+import { generateWord } from '@/lib/utils/document-generator';
+import type { UserRole } from '@/types';
 
 import { supabase } from '@/lib/supabase';
 
@@ -24,6 +28,8 @@ import { supabase } from '@/lib/supabase';
  */
 interface Report {
     id: string;
+    user_id: string;
+    station_id: string;
     title: string;
     description: string;
     status: ReportStatus;
@@ -75,6 +81,7 @@ interface UserSession {
     id: string;
     role: string;
     division?: string;
+    station_id?: string;
 }
 
 /**
@@ -96,6 +103,7 @@ export default function EmployeeReportDetailPage() {
     const [newComment, setNewComment] = useState('');
     const [sendingComment, setSendingComment] = useState(false);
     const commentsEndRef = useRef<HTMLDivElement>(null);
+    const [isDocxModalOpen, setIsDocxModalOpen] = useState(false);
 
     /**
      * Auto-scroll ke bagian komentar terbaru
@@ -113,7 +121,7 @@ export default function EmployeeReportDetailPage() {
             const res = await fetch('/api/auth/me', { signal });
             if (res.ok) {
                 const data = await res.json();
-                setUser({ id: data.id, role: data.role, division: data.division });
+                setUser({ id: data.id, role: data.role, division: data.division, station_id: data.station_id });
             }
         } catch (err) {
             if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -221,6 +229,14 @@ export default function EmployeeReportDetailPage() {
 
     const statusConfig = STATUS_CONFIG[report.status];
     const canComment = user && canPerformAction('comment', report.status, user.role);
+    const canEdit = user && report && canEditReport(
+        user.role as any,
+        user.id,
+        report.user_id,
+        user.station_id,
+        report.station_id
+    );
+    const isClosed = report.status === 'CLOSED';
 
     return (
         <div className="max-w-4xl mx-auto space-y-6 pb-24">
@@ -244,6 +260,15 @@ export default function EmployeeReportDetailPage() {
                 >
                     {statusConfig.label}
                 </div>
+                {canEdit && !isClosed && (
+                    <button
+                        onClick={() => setIsDocxModalOpen(true)}
+                        className="flex items-center gap-2 px-4 py-2 bg-blue-50 text-blue-600 rounded-xl text-sm font-bold hover:bg-blue-100 transition-colors shadow-sm"
+                    >
+                        <FileText className="w-4 h-4" />
+                        Edit DOCX
+                    </button>
+                )}
             </div>
 
             {/* Status Progress */}
@@ -497,6 +522,16 @@ export default function EmployeeReportDetailPage() {
                     </div>
                 )}
             </div>
+
+            {/* Docx Editor Modal */}
+            <DocxEditorModal
+                isOpen={isDocxModalOpen}
+                onClose={() => setIsDocxModalOpen(false)}
+                reportData={report}
+                onSuccess={(updatedReport) => {
+                    setReport(updatedReport);
+                }}
+            />
         </div>
     );
 }

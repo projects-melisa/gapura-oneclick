@@ -10,7 +10,6 @@ import { subWeeks } from 'date-fns/subWeeks';
 import { addDays } from 'date-fns/addDays';
 import { subDays } from 'date-fns/subDays';
 import { ChevronLeft, ChevronRight, Search, Plus, Calendar, List, Clock, X } from 'lucide-react';
-import { PrismButton } from '@/components/ui/PrismButton';
 import { PrismInput } from '@/components/ui/PrismInput';
 import { PrismSelect } from '@/components/ui/PrismSelect';
 import { View } from 'react-big-calendar';
@@ -115,7 +114,7 @@ export function CalendarHeader({
     <div className="space-y-4">
       {/* Row 1: Search + Filter + Add */}
       <div className="flex items-center gap-3 flex-wrap">
-        <div className="flex-1 min-w-[180px] max-w-md relative">
+        <div className="flex-1 min-w-[220px] max-w-xl relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)] pointer-events-none" />
           <PrismInput
             type="text"
@@ -148,15 +147,14 @@ export function CalendarHeader({
         </div>
 
         {canEdit && (
-          <PrismButton
+          <button
             onClick={onAddEvent}
-            className="ml-auto"
-            size="sm"
+            className="ml-auto inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 active:scale-[0.98]"
           >
-            <Plus className="w-4 h-4 mr-1.5" />
+            <Plus className="w-4 h-4" />
             <span className="hidden sm:inline">Tambah Kegiatan</span>
             <span className="sm:hidden">Tambah</span>
-          </PrismButton>
+          </button>
         )}
       </div>
 

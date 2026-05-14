@@ -13,7 +13,7 @@ import { WizardStep } from '@/components/ui/WizardStep';
 import GuestNav from '@/components/GuestNav';
 import { PRIORITY_CONFIG, type ReportPriority } from '@/lib/constants/report-status';
 import { AIRLINES } from '@/lib/constants/airlines';
-import { AlertTriangle, Calendar, CheckCircle, Ship, Plane, Package, MessageSquare, X, ChevronRight, ChevronLeft, ArrowRight, Upload, Loader2, Sparkles, MapPin, QrCode, ClipboardCheck, ExternalLink, BookOpen, Activity, Bot } from 'lucide-react';
+import { AlertTriangle, Calendar, CheckCircle, Ship, Plane, Package, MessageSquare, X, ChevronRight, ChevronLeft, ArrowRight, Upload, Loader2, MapPin, QrCode, ClipboardCheck, ExternalLink, BookOpen, Activity, Bot, PenLine } from 'lucide-react';
 import { LazyMotion, domAnimation, m, AnimatePresence } from 'framer-motion';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { NoiseTexture } from '@/components/ui/NoiseTexture';
@@ -21,6 +21,13 @@ import { PrismButton } from '@/components/ui/PrismButton';
 import { queueOfflineReport } from '@/lib/pwa/offline-queue';
 import { useExternalLinks } from '@/lib/hooks/useExternalLinks';
 import { getLinkUrl } from '@/lib/external-links';
+import { SignaturePad } from '@/components/public-report/SignaturePad';
+import { generatePDF, generateWord } from '@/lib/utils/document-generator';
+import {
+  normalizeFlightNumber,
+  validatePublicReportFlightStation,
+  type PublicReportValidationErrors,
+} from '@/lib/validations/public-report';
 
 const QRCodeWithLogo = dynamic(
   () => import('@/components/ui/QRCodeWithLogo').then((mod) => mod.QRCodeWithLogo),
@@ -176,6 +183,72 @@ type FormData = {
  */
 type CreatedReport = { id?: string } & Record<string, unknown>;
 
+type ChronologyEntry = {
+  time: string;
+  description: string;
+};
+
+type OfficerEntry = {
+  name: string;
+  company: string;
+  function: string;
+};
+
+type DocEdits = {
+  // Header
+  reference_no: string;
+  to: string;
+  from: string;
+  cc: string;
+  subject: string;
+  attachment: string;
+  
+  // Section I: Flight Data
+  incident_date: string;
+  branch: string;
+  flight_number: string;
+  aircraft_reg: string;
+  route: string;
+  std_atd: string;
+  pax: string;
+  bge: string;
+  gate_stand: string;
+  delay: string;
+
+  // Section II: Officers
+  officers: OfficerEntry[];
+
+  // Section III: Chronology
+  chronology: ChronologyEntry[];
+
+  // Sections IV, V, VI
+  root_cause: string;
+  action_taken: string;
+  preventive_action: string;
+  
+  // Signature
+  reporter_name: string;
+  reporter_title: string;
+};
+
+type EvidenceUploadStatus = {
+  status: 'pending' | 'uploading' | 'uploaded' | 'failed';
+  message?: string;
+  url?: string;
+};
+
+type DuplicateCandidate = {
+  id: string;
+  title: string;
+  status: string;
+  date_of_event: string | null;
+  station_id: string | null;
+  airline: string | null;
+  flight_number: string | null;
+  similarity: number;
+};
+
+
 /**
  * Halaman utama untuk pelaporan publik irregularity
  * @returns Komponen React
@@ -216,6 +289,10 @@ export function PublicReportWizard() {
   const [copied, setCopied] = useState<string | null>(null);
   const [stations, setStations] = useState<Array<{ id: string; code: string; name: string }>>([]);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [evidenceUploadStatuses, setEvidenceUploadStatuses] = useState<Record<string, EvidenceUploadStatus>>({});
+  const [duplicateCandidates, setDuplicateCandidates] = useState<DuplicateCandidate[]>([]);
+  const [duplicateCheckLoading, setDuplicateCheckLoading] = useState(false);
+  const [duplicateCheckDone, setDuplicateCheckDone] = useState(false);
   const [uploadToken, setUploadToken] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [createdReport, setCreatedReport] = useState<CreatedReport | null>(null);
@@ -224,6 +301,65 @@ export function PublicReportWizard() {
   const [passwordInput, setPasswordInput] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const externalLinks = useExternalLinks();
+  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
+  const [exportLoading, setExportLoading] = useState<'pdf' | 'docx' | null>(null);
+  const [docEdits, setDocEdits] = useState<DocEdits>({
+    reference_no: '',
+    to: '',
+    from: '',
+    cc: '',
+    subject: '',
+    attachment: '',
+    incident_date: '',
+    branch: '',
+    flight_number: '',
+    aircraft_reg: '',
+    route: '',
+    std_atd: '',
+    pax: '',
+    bge: '',
+    gate_stand: '',
+    delay: '',
+    officers: [],
+    chronology: [],
+    root_cause: '',
+    action_taken: '',
+    preventive_action: '',
+    reporter_name: '',
+    reporter_title: 'Controller Operation Airside',
+  });
+
+  const addChronologyEntry = () => {
+    setDocEdits(prev => ({
+      ...prev,
+      chronology: [...prev.chronology, { 
+        time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }), 
+        description: '' 
+      }]
+    }));
+  };
+
+  const removeChronologyEntry = (index: number) => {
+    setDocEdits(prev => ({
+      ...prev,
+      chronology: prev.chronology.filter((_, i) => i !== index)
+    }));
+  };
+
+  const addOfficerEntry = () => {
+    setDocEdits(prev => ({
+      ...prev,
+      officers: [...prev.officers, { name: '', company: '', function: '' }]
+    }));
+  };
+
+  const removeOfficerEntry = (index: number) => {
+    setDocEdits(prev => ({
+      ...prev,
+      officers: prev.officers.filter((_, i) => i !== index)
+    }));
+  };
+
 
   const CATEGORIES = useMemo<QuickAccessCategory[]>(() => [
     {
@@ -332,6 +468,33 @@ export function PublicReportWizard() {
 
   const [formData, setFormData] = useState<FormData>(initialFormData);
 
+  const formValidationErrors = useMemo<PublicReportValidationErrors>(() => (
+    validatePublicReportFlightStation({
+      airline: formData.airline,
+      flight_number: formData.flight_number,
+      station_id: formData.station_id,
+      route: formData.route,
+    }, stations)
+  ), [formData.airline, formData.flight_number, formData.station_id, formData.route, stations]);
+
+  const selectedStation = useMemo(
+    () => stations.find((station) => station.id === formData.station_id || station.code === formData.station_id),
+    [formData.station_id, stations]
+  );
+
+  useEffect(() => {
+    setDuplicateCandidates([]);
+    setDuplicateCheckDone(false);
+  }, [
+    formData.incident_date,
+    formData.station_id,
+    formData.airline,
+    formData.flight_number,
+    formData.area,
+    formData.area_category,
+    formData.description,
+  ]);
+
   useEffect(() => {
     if (formData.main_category !== 'Irregularity' || stations.length > 0) {
       return;
@@ -412,6 +575,8 @@ export function PublicReportWizard() {
     });
   };
 
+  const evidenceFileKey = (file: File) => `${file.name}:${file.size}:${file.lastModified}`;
+
   /**
    * Menangani file yang dipilih untuk diunggah
    */
@@ -422,10 +587,10 @@ export function PublicReportWizard() {
       return;
     }
     try {
-      const uploadedUrls = await uploadEvidenceFiles(selectedFiles);
+      const { uploadedUrls, failedKeys, successKeys } = await uploadEvidenceFiles(selectedFiles);
       setFormData((prev) => ({ ...prev, evidence_urls: [...prev.evidence_urls, ...uploadedUrls] }));
-      setSelectedFiles([]);
-      setError('');
+      setSelectedFiles((prev) => prev.filter((file) => !successKeys.includes(evidenceFileKey(file))));
+      setError(failedKeys.length > 0 ? 'Sebagian bukti gagal diunggah. Silakan retry file yang gagal.' : '');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Gagal mengunggah bukti';
       setError(message);
@@ -439,28 +604,47 @@ export function PublicReportWizard() {
    */
   const uploadEvidenceFiles = async (files: File[]) => {
     const uploadedUrls: string[] = [];
+    const failedKeys: string[] = [];
+    const successKeys: string[] = [];
     const token = await getUploadToken();
     for (const file of files) {
-      if (!file.type.startsWith('image/')) continue;
-      const compressed = await compressImage(file);
-      const fd = new FormData();
-      fd.append('file', compressed);
-      const res = await fetch('/api/uploads/evidence/public', {
-        method: 'POST',
-        headers: { 'X-Upload-Token': token },
-        body: fd,
-      });
-      if (!res.ok) {
-        if (res.status === 403) {
-          setUploadToken(null);
-        }
-        const data = await res.json().catch(() => null);
-        throw new Error(data?.error || 'Gagal upload bukti');
+      const key = evidenceFileKey(file);
+      if (!file.type.startsWith('image/')) {
+        failedKeys.push(key);
+        setEvidenceUploadStatuses((prev) => ({ ...prev, [key]: { status: 'failed', message: 'File harus berupa gambar.' } }));
+        continue;
       }
-      const data = await res.json();
-      uploadedUrls.push(data.url);
+
+      setEvidenceUploadStatuses((prev) => ({ ...prev, [key]: { status: 'uploading' } }));
+      try {
+        const compressed = await compressImage(file);
+        const fd = new FormData();
+        fd.append('file', compressed);
+        const res = await fetch('/api/uploads/evidence/public', {
+          method: 'POST',
+          headers: { 'X-Upload-Token': token },
+          body: fd,
+        });
+        if (!res.ok) {
+          if (res.status === 403) {
+            setUploadToken(null);
+          }
+          const data = await res.json().catch(() => null);
+          throw new Error(data?.error || 'Gagal upload bukti');
+        }
+        const data = await res.json();
+        uploadedUrls.push(data.url);
+        successKeys.push(key);
+        setEvidenceUploadStatuses((prev) => ({ ...prev, [key]: { status: 'uploaded', url: data.url } }));
+      } catch (err) {
+        failedKeys.push(key);
+        setEvidenceUploadStatuses((prev) => ({
+          ...prev,
+          [key]: { status: 'failed', message: err instanceof Error ? err.message : 'Gagal upload bukti' },
+        }));
+      }
     }
-    return uploadedUrls;
+    return { uploadedUrls, failedKeys, successKeys };
   };
 
   /**
@@ -472,16 +656,72 @@ export function PublicReportWizard() {
   };
 
   const removeSelectedFileAt = (index: number) => {
-    setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
+    setSelectedFiles((prev) => {
+      const target = prev[index];
+      if (target) {
+        const key = evidenceFileKey(target);
+        setEvidenceUploadStatuses((current) => {
+          const next = { ...current };
+          delete next[key];
+          return next;
+        });
+      }
+      return prev.filter((_, i) => i !== index);
+    });
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
+    }
+  };
+
+  const checkPotentialDuplicates = async () => {
+    if (!navigator.onLine) {
+      setDuplicateCandidates([]);
+      setDuplicateCheckDone(false);
+      return;
+    }
+
+    setDuplicateCheckLoading(true);
+    try {
+      const res = await fetch('/api/reports/duplicates/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          incident_date: formData.incident_date,
+          station_id: formData.station_id,
+          airline: formData.airline,
+          flight_number: formData.flight_number,
+          area: formData.area,
+          area_category: formData.area_category,
+          category: formData.main_category,
+          description: formData.description,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      setDuplicateCandidates(Array.isArray(data?.candidates) ? data.candidates : []);
+      setDuplicateCheckDone(true);
+    } catch (err) {
+      console.warn('[PublicReportWizard] Duplicate check failed:', err);
+      setDuplicateCandidates([]);
+      setDuplicateCheckDone(false);
+    } finally {
+      setDuplicateCheckLoading(false);
     }
   };
 
   /**
    * Berpindah ke langkah berikutnya
    */
-  const nextStep = () => setStep((prev) => Math.min(prev + 1, 5));
+  const nextStep = async () => {
+    setError('');
+    if (step === 1 && Object.keys(formValidationErrors).length > 0) {
+      setError(Object.values(formValidationErrors)[0] || 'Mohon periksa data penerbangan dan station.');
+      return;
+    }
+    if (step === 5) {
+      await checkPotentialDuplicates();
+    }
+    setStep((prev) => Math.min(prev + 1, 6));
+  };
 
   /**
    * Berpindah ke langkah sebelumnya
@@ -611,7 +851,15 @@ export function PublicReportWizard() {
   const isStepValid = (): boolean => {
     switch (step) {
       case 1:
-        return !!(formData.incident_date && formData.airline && formData.flight_number && formData.station_id && formData.route && formData.main_category);
+        return !!(
+          formData.incident_date &&
+          formData.airline &&
+          formData.flight_number &&
+          formData.station_id &&
+          formData.route &&
+          formData.main_category &&
+          Object.keys(formValidationErrors).length === 0
+        );
       case 2:
         return !!formData.area;
       case 3:
@@ -624,6 +872,8 @@ export function PublicReportWizard() {
           formData.reporter_email &&
           (formData.evidence_urls.length > 0 || selectedFiles.length > 0)
         );
+      case 6:
+        return true;
       default:
         return false;
     }
@@ -649,16 +899,18 @@ export function PublicReportWizard() {
         throw new Error('Email contact tidak valid');
       }
 
-      const selectedStation = stations.find((s) => s.id === formData.station_id);
       const stationCode = selectedStation?.code || formData.station_id || '';
       const eventDate = new Date(formData.incident_date);
       let evidenceUrls = [...formData.evidence_urls];
 
       if (navigator.onLine && selectedFiles.length > 0) {
-        const uploadedUrls = await uploadEvidenceFiles(selectedFiles);
+        const { uploadedUrls, failedKeys, successKeys } = await uploadEvidenceFiles(selectedFiles);
         evidenceUrls = [...evidenceUrls, ...uploadedUrls];
         setFormData((prev) => ({ ...prev, evidence_urls: [...prev.evidence_urls, ...uploadedUrls] }));
-        setSelectedFiles([]);
+        setSelectedFiles((prev) => prev.filter((file) => !successKeys.includes(evidenceFileKey(file))));
+        if (failedKeys.length > 0) {
+          throw new Error('Sebagian bukti gagal diunggah. Retry file yang gagal sebelum submit final.');
+        }
       }
 
       const payload = {
@@ -722,18 +974,95 @@ export function PublicReportWizard() {
         throw new Error(data?.error || 'Gagal mengirim laporan');
       }
 
-      setSubmissionMode('submitted');
+      const month = new Date(formData.incident_date).toLocaleDateString('id-ID', { month: 'short' }).toUpperCase();
+      const year = new Date(formData.incident_date).getFullYear();
+
+      setDocEdits({
+        reference_no: `CABANG ${stationCode}/LK/       /       / ${month}/${year}`,
+        to: `SQC ${formData.airline} on duty`,
+        from: 'GAPURA OPERATION STAFF',
+        cc: '',
+        subject: `${formData.airline} ${formData.flight_number} - ${formData.area} (${formData.area_category})`,
+        attachment: selectedFiles.length > 0 ? `${selectedFiles.length} Files` : '',
+        incident_date: formData.incident_date,
+        branch: stationCode,
+        flight_number: formData.flight_number,
+        aircraft_reg: '-',
+        route: formData.route,
+        std_atd: '',
+        pax: '',
+        bge: '',
+        gate_stand: '-',
+        delay: `${formData.delay_code || '-'} / ${formData.delay_duration || '-'}`,
+        officers: [
+          { name: formData.reporter_name, company: 'Gapura Angkasa', function: 'Reporter' }
+        ],
+        chronology: [
+          { 
+            time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }), 
+            description: formData.description 
+          }
+        ],
+        root_cause: formData.root_cause,
+        action_taken: formData.action_taken,
+        preventive_action: '',
+        reporter_name: formData.reporter_name,
+        reporter_title: 'Controller Operation Airside',
+      });
       setCreatedReport({
         ...formData,
         ...data.data,
         id: data.data?.id || 'DRAFT',
       });
-      setSuccess(true);
+      setStep(7);
+      // setSuccess(true); // Success now handled by step 7 and final export
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Terjadi kesalahan';
       setError(message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  /**
+   * Menangani ekspor laporan ke format PDF
+   */
+  const handleExportPDF = async () => {
+    if (!createdReport) return;
+    setExportLoading('pdf');
+    try {
+      const reportToExport = {
+        ...createdReport,
+        ...docEdits,
+      };
+      
+      await generatePDF(reportToExport, signatureDataUrl);
+    } catch (err) {
+      console.error('PDF Export failed', err);
+      setError('Gagal membuat PDF. Mohon coba lagi.');
+    } finally {
+      setExportLoading(null);
+    }
+  };
+
+  /**
+   * Menangani ekspor laporan ke format Word (.docx)
+   */
+  const handleExportWord = async () => {
+    if (!createdReport) return;
+    setExportLoading('docx');
+    try {
+      const reportToExport = {
+        ...createdReport,
+        ...docEdits,
+      };
+
+      await generateWord(reportToExport, signatureDataUrl);
+    } catch (err) {
+      console.error('Word Export failed', err);
+      setError('Gagal membuat Word. Mohon coba lagi.');
+    } finally {
+      setExportLoading(null);
     }
   };
 
@@ -755,6 +1084,9 @@ export function PublicReportWizard() {
     setError('');
     setStep(1);
     setSelectedFiles([]);
+    setEvidenceUploadStatuses({});
+    setDuplicateCandidates([]);
+    setDuplicateCheckDone(false);
     setUploadToken(null);
     setCreatedReport(null);
     setSubmissionMode('submitted');
@@ -1033,28 +1365,35 @@ export function PublicReportWizard() {
                         <label className="text-xs font-bold text-[oklch(0.15_0.02_200_/_0.6)] uppercase tracking-widest">Airlines</label>
                         <select
                           className="w-full px-5 py-4 rounded-2xl bg-white border border-[oklch(0.15_0.02_200_/_0.1)] focus:border-emerald-500/50 appearance-none outline-none transition-all text-[oklch(0.15_0.05_200)] font-bold shadow-spatial-sm"
-                          value={formData.airline}
-                          onChange={(e) => setFormData({ ...formData, airline: e.target.value })}
-                        >
+	                          value={formData.airline}
+	                          onChange={(e) => setFormData({ ...formData, airline: e.target.value })}
+	                        >
                           <option value="">Select Airline...</option>
                           {AIRLINES.map((airline) => (
                             <option key={airline.code} value={airline.name}>
                               {airline.name} ({airline.code})
                             </option>
-                          ))}
-                        </select>
-                      </div>
+	                          ))}
+	                        </select>
+	                        {formValidationErrors.airline && (
+	                          <p className="text-xs font-semibold text-red-600">{formValidationErrors.airline}</p>
+	                        )}
+	                      </div>
 
                       <div className="space-y-2">
                         <label className="text-xs font-bold text-[oklch(0.15_0.02_200_/_0.6)] uppercase tracking-widest">Flight Number</label>
                         <input
                           type="text"
                           placeholder="e.g. GA-101"
-                          className="w-full px-5 py-4 rounded-2xl bg-white border border-[oklch(0.15_0.02_200_/_0.1)] focus:border-emerald-500/50 outline-none transition-all uppercase text-[oklch(0.15_0.05_200)] font-bold shadow-spatial-sm placeholder-[oklch(0.15_0.02_200_/_0.3)]"
-                          value={formData.flight_number}
-                          onChange={(e) => setFormData({ ...formData, flight_number: e.target.value })}
-                        />
-                      </div>
+	                          className="w-full px-5 py-4 rounded-2xl bg-white border border-[oklch(0.15_0.02_200_/_0.1)] focus:border-emerald-500/50 outline-none transition-all uppercase text-[oklch(0.15_0.05_200)] font-bold shadow-spatial-sm placeholder-[oklch(0.15_0.02_200_/_0.3)]"
+	                          value={formData.flight_number}
+	                          onChange={(e) => setFormData({ ...formData, flight_number: e.target.value.toUpperCase() })}
+	                          onBlur={(e) => setFormData({ ...formData, flight_number: normalizeFlightNumber(e.target.value) })}
+	                        />
+	                        {formValidationErrors.flight_number && (
+	                          <p className="text-xs font-semibold text-red-600">{formValidationErrors.flight_number}</p>
+	                        )}
+	                      </div>
                     </div>
 
                     <div className="space-y-6">
@@ -1066,24 +1405,30 @@ export function PublicReportWizard() {
                           onChange={(e) => setFormData({ ...formData, station_id: e.target.value })}
                         >
                           <option value="">Select Branch...</option>
-                          {stations.map((s) => (
+	                          {stations.map((s) => (
                             <option key={s.id} value={s.id}>
                               {s.code} - {s.name}
                             </option>
-                          ))}
-                        </select>
-                      </div>
+	                          ))}
+	                        </select>
+	                        {formValidationErrors.station_id && (
+	                          <p className="text-xs font-semibold text-red-600">{formValidationErrors.station_id}</p>
+	                        )}
+	                      </div>
 
                       <div className="space-y-2">
                         <label className="text-xs font-bold text-[oklch(0.15_0.02_200_/_0.6)] uppercase tracking-widest">Route (Sector)</label>
                         <input
                           type="text"
                           placeholder="e.g. CGK-SUB"
-                          className="w-full px-5 py-4 rounded-2xl bg-white border border-[oklch(0.15_0.02_200_/_0.1)] focus:border-emerald-500/50 outline-none transition-all uppercase text-[oklch(0.15_0.05_200)] font-bold shadow-spatial-sm placeholder-[oklch(0.15_0.02_200_/_0.3)]"
-                          value={formData.route}
-                          onChange={(e) => setFormData({ ...formData, route: e.target.value })}
-                        />
-                      </div>
+	                          className="w-full px-5 py-4 rounded-2xl bg-white border border-[oklch(0.15_0.02_200_/_0.1)] focus:border-emerald-500/50 outline-none transition-all uppercase text-[oklch(0.15_0.05_200)] font-bold shadow-spatial-sm placeholder-[oklch(0.15_0.02_200_/_0.3)]"
+	                          value={formData.route}
+	                          onChange={(e) => setFormData({ ...formData, route: e.target.value.toUpperCase() })}
+	                        />
+	                        {formValidationErrors.route && (
+	                          <p className="text-xs font-semibold text-red-600">{formValidationErrors.route}</p>
+	                        )}
+	                      </div>
 
                       <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
@@ -1288,9 +1633,16 @@ export function PublicReportWizard() {
                                           existing.name === file.name &&
                                           existing.size === file.size &&
                                           existing.lastModified === file.lastModified
-                                      );
-                                      if (!duplicate) next.push(file);
-                                    }
+	                                      );
+	                                      if (!duplicate) {
+	                                        next.push(file);
+	                                        const key = evidenceFileKey(file);
+	                                        setEvidenceUploadStatuses((current) => ({
+	                                          ...current,
+	                                          [key]: { status: navigator.onLine ? 'pending' : 'pending', message: navigator.onLine ? undefined : 'Akan dikirim saat online.' },
+	                                        }));
+	                                      }
+	                                    }
                                     return next;
                                   });
                                 }}
@@ -1342,63 +1694,453 @@ export function PublicReportWizard() {
                             Upload Now
                           </PrismButton>
                         </div>
-                        <div className="grid gap-2">
-                          {selectedFiles.map((file, index) => (
-                            <div key={`${file.name}-${file.lastModified}-${index}`} className="flex items-center justify-between rounded-xl border border-blue-200 bg-white px-4 py-3">
-                              <div className="min-w-0">
-                                <p className="truncate text-sm font-semibold text-[oklch(0.15_0.05_200)]">{file.name}</p>
-                                <p className="text-xs text-blue-600">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => removeSelectedFileAt(index)}
-                                className="rounded-lg p-2 text-red-500 transition hover:bg-red-50"
-                                aria-label={`Remove ${file.name}`}
-                              >
-                                <X size={14} />
-                              </button>
-                            </div>
-                          ))}
+	                        <div className="grid gap-2">
+	                          {selectedFiles.map((file, index) => (
+	                            <div key={`${file.name}-${file.lastModified}-${index}`} className="flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3">
+	                              <div className="min-w-0">
+	                                <p className="truncate text-sm font-semibold text-[oklch(0.15_0.05_200)]">{file.name}</p>
+	                                <p className="text-xs text-blue-600">
+	                                  {(file.size / 1024 / 1024).toFixed(2)} MB · {
+	                                    evidenceUploadStatuses[evidenceFileKey(file)]?.status === 'uploading' ? 'Mengunggah...' :
+	                                    evidenceUploadStatuses[evidenceFileKey(file)]?.status === 'uploaded' ? 'Berhasil diunggah' :
+	                                    evidenceUploadStatuses[evidenceFileKey(file)]?.status === 'failed' ? (evidenceUploadStatuses[evidenceFileKey(file)]?.message || 'Gagal') :
+	                                    navigator.onLine ? 'Menunggu upload' : 'Menunggu koneksi'
+	                                  }
+	                                </p>
+	                              </div>
+	                              <div className="flex items-center gap-2">
+	                                {evidenceUploadStatuses[evidenceFileKey(file)]?.status === 'failed' && navigator.onLine && (
+	                                  <button
+	                                    type="button"
+	                                    onClick={async () => {
+	                                      const { uploadedUrls, successKeys } = await uploadEvidenceFiles([file]);
+	                                      if (uploadedUrls.length > 0) {
+	                                        setFormData((prev) => ({ ...prev, evidence_urls: [...prev.evidence_urls, ...uploadedUrls] }));
+	                                        setSelectedFiles((prev) => prev.filter((item) => !successKeys.includes(evidenceFileKey(item))));
+	                                      }
+	                                    }}
+	                                    className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-700"
+	                                  >
+	                                    Retry
+	                                  </button>
+	                                )}
+	                                <button
+	                                  type="button"
+	                                  onClick={() => removeSelectedFileAt(index)}
+	                                  className="rounded-lg p-2 text-red-500 transition hover:bg-red-50"
+	                                  aria-label={`Remove ${file.name}`}
+	                                >
+	                                  <X size={14} />
+	                                </button>
+	                              </div>
+	                            </div>
+	                          ))}
                         </div>
                       </div>
                     )}
-                  </div>
-                </WizardStep>
+	                  </div>
+	                </WizardStep>
 
-                <WizardStep isActive={step === 6}>
-                  <div className="text-center py-12 animate-in fade-in slide-in-from-right-4 duration-500">
-                    <div className="w-20 h-20 bg-emerald-500/10 rounded-full flex items-center justify-center mx-auto mb-6">
-                      <Sparkles className="w-10 h-10 text-emerald-600" />
-                    </div>
-                    <h3 className="text-2xl font-display font-black text-[oklch(0.15_0.05_200)] mb-3">Review Your Report</h3>
-                    <p className="text-[oklch(0.40_0.02_200)] mb-8 font-medium">Please review before submitting</p>
+	                <WizardStep isActive={step === 6}>
+	                  <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-500">
+	                    <div className="text-center space-y-2">
+	                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 text-xs font-bold uppercase tracking-wider">
+	                        <ClipboardCheck className="w-4 h-4" /> Review Before Submit
+	                      </div>
+	                      <h3 className="text-3xl font-display font-black text-[oklch(0.15_0.05_200)]">Periksa Ringkasan Laporan</h3>
+	                      <p className="text-sm font-medium text-[oklch(0.40_0.02_200)]">Pastikan data sudah benar sebelum laporan dikirim final.</p>
+	                    </div>
 
-                    <div className="max-w-xl mx-auto space-y-4 text-left">
-                      <div className="grid grid-cols-2 gap-4 text-sm">
-                        <div className="p-4 rounded-xl bg-white border border-[oklch(0.15_0.02_200_/_0.05)]">
-                          <p className="text-xs font-bold text-[oklch(0.15_0.02_200_/_0.4)] uppercase tracking-widest mb-1">Airline</p>
-                          <p className="font-bold text-[oklch(0.15_0.05_200)]">{formData.airline}</p>
+	                    {duplicateCheckLoading && (
+	                      <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm font-semibold text-blue-700">
+	                        Mengecek kemungkinan duplikasi laporan...
+	                      </div>
+	                    )}
+
+	                    {duplicateCheckDone && duplicateCandidates.length === 0 && (
+	                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-700">
+	                        Tidak ada kandidat laporan duplikat yang kuat.
+	                      </div>
+	                    )}
+
+	                    {duplicateCandidates.length > 0 && (
+	                      <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+	                        <div className="flex items-start gap-3">
+	                          <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-600" />
+	                          <div>
+	                            <p className="text-sm font-black text-amber-800">Kemungkinan laporan duplikat ditemukan</p>
+	                            <p className="text-xs font-medium text-amber-700">Peringatan ini tidak memblokir submit. Periksa kembali jika laporan memang sama.</p>
+	                          </div>
+	                        </div>
+	                        <div className="grid gap-2">
+	                          {duplicateCandidates.map((candidate) => (
+	                            <div key={candidate.id} className="rounded-xl border border-amber-200 bg-white px-4 py-3">
+	                              <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
+	                                <p className="text-sm font-bold text-[oklch(0.15_0.05_200)]">{candidate.title}</p>
+	                                <span className="text-xs font-black uppercase text-amber-700">{Math.round(candidate.similarity * 100)}% mirip</span>
+	                              </div>
+	                              <p className="mt-1 text-xs font-medium text-amber-700">
+	                                {candidate.date_of_event?.slice(0, 10) || '-'} · {candidate.station_id || '-'} · {candidate.airline || '-'} {candidate.flight_number || ''} · {candidate.status}
+	                              </p>
+	                            </div>
+	                          ))}
+	                        </div>
+	                      </div>
+	                    )}
+
+	                    <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+	                      {[
+	                        ['Tanggal Kejadian', formData.incident_date],
+	                        ['Station/Branch', selectedStation ? `${selectedStation.code} - ${selectedStation.name}` : formData.station_id],
+	                        ['Maskapai', formData.airline],
+	                        ['Flight Number', formData.flight_number],
+	                        ['Route', formData.route],
+	                        ['Kategori', `${formData.main_category} / ${formData.area} / ${formData.area_category}`],
+	                        ['Severity', formData.severity.toUpperCase()],
+	                        ['Pelapor', `${formData.reporter_name} (${formData.reporter_email})`],
+	                      ].map(([label, value]) => (
+	                        <div key={label} className="rounded-2xl border border-[oklch(0.15_0.02_200_/_0.08)] bg-white p-4 shadow-spatial-sm">
+	                          <p className="text-[10px] font-black uppercase tracking-widest text-[oklch(0.15_0.02_200_/_0.45)]">{label}</p>
+	                          <p className="mt-1 break-words text-sm font-bold text-[oklch(0.15_0.05_200)]">{value || '-'}</p>
+	                        </div>
+	                      ))}
+	                    </div>
+
+	                    <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+	                      {[
+	                        ['Chronology', formData.description],
+	                        ['Root Cause', formData.root_cause],
+	                        ['Corrective Action', formData.action_taken],
+	                      ].map(([label, value]) => (
+	                        <div key={label} className="rounded-2xl border border-[oklch(0.15_0.02_200_/_0.08)] bg-white p-4 shadow-spatial-sm">
+	                          <p className="text-[10px] font-black uppercase tracking-widest text-[oklch(0.15_0.02_200_/_0.45)]">{label}</p>
+	                          <p className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-sm font-medium leading-relaxed text-[oklch(0.25_0.03_200)]">{value || '-'}</p>
+	                        </div>
+	                      ))}
+	                    </div>
+
+	                    <div className="rounded-2xl border border-[oklch(0.15_0.02_200_/_0.08)] bg-white p-5 shadow-spatial-sm">
+	                      <p className="text-[10px] font-black uppercase tracking-widest text-[oklch(0.15_0.02_200_/_0.45)]">Evidence</p>
+	                      <p className="mt-1 text-sm font-bold text-[oklch(0.15_0.05_200)]">
+	                        {formData.evidence_urls.length} sudah terunggah · {selectedFiles.length} menunggu upload
+	                      </p>
+	                      {selectedFiles.length > 0 && (
+	                        <p className="mt-2 text-xs font-medium text-blue-700">
+	                          File yang belum diunggah akan diproses saat submit final. Jika offline, file masuk antrean offline bersama laporan.
+	                        </p>
+	                      )}
+	                    </div>
+	                  </div>
+	                </WizardStep>
+
+	                <WizardStep isActive={step === 7}>
+	                  <div className="py-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+                    <div className="flex flex-col items-center space-y-8">
+                      <div className="text-center space-y-2">
+                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 text-xs font-bold uppercase tracking-wider mb-2">
+                          <span aria-hidden="true">DOC</span> Live Preview & Editor
                         </div>
-                        <div className="p-4 rounded-xl bg-white border border-[oklch(0.15_0.02_200_/_0.05)]">
-                          <p className="text-xs font-bold text-[oklch(0.15_0.02_200_/_0.4)] uppercase tracking-widest mb-1">Flight</p>
-                          <p className="font-bold text-[oklch(0.15_0.05_200)]">{formData.flight_number}</p>
+                        <h3 className="text-3xl font-display font-black text-[oklch(0.15_0.05_200)]">Finalize Report</h3>
+                        <p className="text-[oklch(0.40_0.02_200)] font-medium max-w-md">Laporan Anda telah terkirim. Anda dapat mengedit detail di bawah ini dan membubuhkan tanda tangan elektronik sebelum mengunduh file PDF/Word.</p>
+                      </div>
+
+                      {/* A4-like Document Container */}
+                      <div className="w-full max-w-[850px] bg-white shadow-2xl rounded-sm border border-slate-200 p-8 md:p-16 min-h-[1200px] text-slate-800 font-sans leading-relaxed relative group overflow-x-auto">
+                        {/* Silk Ribbon / Watermark for "Digital Document" */}
+                        <div className="absolute top-0 right-0 p-4 opacity-10 pointer-events-none select-none">
+                          <p className="text-[60px] font-black -rotate-12">DIGITAL</p>
                         </div>
-                        <div className="p-4 rounded-xl bg-white border border-[oklch(0.15_0.02_200_/_0.05)]">
-                          <p className="text-xs font-bold text-[oklch(0.15_0.02_200_/_0.4)] uppercase tracking-widest mb-1">Station</p>
-                          <p className="font-bold text-[oklch(0.15_0.05_200)]">{stations.find(s => s.id === formData.station_id)?.code || '-'}</p>
+
+                        {/* Logo & Title */}
+                        <div className="flex justify-between items-start mb-12 border-b-2 border-slate-100 pb-8">
+                          <div className="relative w-32 h-16 grayscale">
+                            <Image src="/logo.png" alt="Logo" fill className="object-contain" />
+                          </div>
+                          <div className="text-right">
+                            <h1 className="text-xl font-bold tracking-tighter uppercase mb-1">Irregularity Report Form</h1>
+                            <p className="text-[10px] font-mono text-slate-400 uppercase tracking-widest">Digital Generated Doc • {createdReport?.id || 'DRAFT'}</p>
+                          </div>
                         </div>
-                        <div className="p-4 rounded-xl bg-white border border-[oklch(0.15_0.02_200_/_0.05)]">
-                          <p className="text-xs font-bold text-[oklch(0.15_0.02_200_/_0.4)] uppercase tracking-widest mb-1">Date</p>
-                          <p className="font-bold text-[oklch(0.15_0.05_200)]">{formData.incident_date}</p>
+
+                        {/* Header Info */}
+                        <div className="grid grid-cols-[140px_1fr] gap-y-3 text-sm mb-12">
+                          {[
+                            { label: 'Reference No', key: 'reference_no' as const },
+                            { label: 'To', key: 'to' as const },
+                            { label: 'From', key: 'from' as const },
+                            { label: 'CC', key: 'cc' as const },
+                            { label: 'Subject', key: 'subject' as const },
+                            { label: 'Attachment', key: 'attachment' as const },
+                          ].map((field) => (
+                            <div key={field.key} className="contents group/edit">
+                              <div className="font-bold text-slate-400 uppercase text-[10px] tracking-wider self-center">{field.label}</div>
+                              <div className="relative">
+                                <input 
+                                  className="w-full font-bold text-slate-900 bg-transparent hover:bg-slate-50 border-b border-dashed border-transparent hover:border-slate-300 focus:border-emerald-500 focus:bg-emerald-50/30 outline-none py-1 px-2 transition-all rounded"
+                                  value={docEdits[field.key]}
+                                  onChange={(e) => setDocEdits({...docEdits, [field.key]: e.target.value})}
+                                />
+                                <PenLine className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-300 opacity-0 group-hover/edit:opacity-100 pointer-events-none" />
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                        <div className="col-span-2 p-4 rounded-xl bg-white border border-[oklch(0.15_0.02_200_/_0.05)]">
-                          <p className="text-xs font-bold text-[oklch(0.15_0.02_200_/_0.4)] uppercase tracking-widest mb-1">Category</p>
-                          <p className="font-bold text-[oklch(0.15_0.05_200)]">{formData.area} - {formData.area_category}</p>
+
+                        {/* Section I: Flight Data */}
+                        <div className="mb-10">
+                          <h4 className="font-black text-xs uppercase tracking-[0.2em] mb-4 text-emerald-800 border-l-4 border-emerald-500 pl-3">I. Flight Data</h4>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 bg-slate-50/50 p-6 rounded-xl border border-slate-100">
+                            {[
+                              { label: 'Date Of Occurrence', key: 'incident_date' as const },
+                              { label: 'Branch', key: 'branch' as const },
+                              { label: 'Flight Number', key: 'flight_number' as const },
+                              { label: 'Aircraft Registration', key: 'aircraft_reg' as const },
+                              { label: 'Route', key: 'route' as const },
+                              { label: 'STD/ATD', key: 'std_atd' as const },
+                              { label: 'PAX', key: 'pax' as const },
+                              { label: 'BGE', key: 'bge' as const },
+                              { label: 'Gate/Parking Stand', key: 'gate_stand' as const },
+                              { label: 'Delay (Code/Duration)*', key: 'delay' as const },
+                            ].map((field) => (
+                              <div key={field.key} className="flex flex-col gap-1 group/edit relative">
+                                <span className="text-[10px] font-bold text-slate-400 uppercase">{field.label}</span>
+                                <input 
+                                  className="text-xs font-black text-slate-700 bg-transparent hover:bg-white border-b border-dashed border-transparent hover:border-slate-300 focus:border-emerald-500 outline-none py-1 px-1 transition-all rounded"
+                                  value={docEdits[field.key]}
+                                  onChange={(e) => setDocEdits({...docEdits, [field.key]: e.target.value})}
+                                />
+                                <PenLine className="absolute right-1 bottom-2 w-3 h-3 text-slate-200 opacity-0 group-hover/edit:opacity-100 pointer-events-none" />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Section II: Officers */}
+                        <div className="mb-10">
+                          <div className="flex justify-between items-center mb-4">
+                            <h4 className="font-black text-xs uppercase tracking-[0.2em] text-emerald-800 border-l-4 border-emerald-500 pl-3">II. Officer(s) on Duty</h4>
+                            <button 
+                              onClick={addOfficerEntry}
+                              className="text-[10px] font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-1 transition-colors bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-100"
+                            >
+                              <span aria-hidden="true">+</span> Add Officer
+                            </button>
+                          </div>
+                          <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                            <table className="w-full text-xs">
+                              <thead className="bg-slate-50 border-b border-slate-200">
+                                <tr>
+                                  <th className="px-3 py-2 text-left font-bold text-slate-400 uppercase tracking-wider w-12">NO</th>
+                                  <th className="px-3 py-2 text-left font-bold text-slate-400 uppercase tracking-wider">NAME</th>
+                                  <th className="px-3 py-2 text-left font-bold text-slate-400 uppercase tracking-wider">COMPANY</th>
+                                  <th className="px-3 py-2 text-left font-bold text-slate-400 uppercase tracking-wider">FUNCTION</th>
+                                  <th className="px-3 py-2 w-8"></th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {docEdits.officers.map((officer, idx) => (
+                                  <tr key={idx} className="group/row hover:bg-slate-50/50 transition-colors">
+                                    <td className="px-3 py-2 text-slate-400 font-mono">{idx + 1}</td>
+                                    <td className="px-2 py-1">
+                                      <input 
+                                        className="w-full bg-transparent border-none focus:ring-1 focus:ring-emerald-500/30 rounded px-1 py-1 font-bold text-slate-800"
+                                        value={officer.name}
+                                        onChange={(e) => {
+                                          const newOfficers = [...docEdits.officers];
+                                          newOfficers[idx].name = e.target.value;
+                                          setDocEdits({...docEdits, officers: newOfficers});
+                                        }}
+                                      />
+                                    </td>
+                                    <td className="px-2 py-1">
+                                      <input 
+                                        className="w-full bg-transparent border-none focus:ring-1 focus:ring-emerald-500/30 rounded px-1 py-1 text-slate-600"
+                                        value={officer.company}
+                                        onChange={(e) => {
+                                          const newOfficers = [...docEdits.officers];
+                                          newOfficers[idx].company = e.target.value;
+                                          setDocEdits({...docEdits, officers: newOfficers});
+                                        }}
+                                      />
+                                    </td>
+                                    <td className="px-2 py-1">
+                                      <input 
+                                        className="w-full bg-transparent border-none focus:ring-1 focus:ring-emerald-500/30 rounded px-1 py-1 text-slate-600"
+                                        value={officer.function}
+                                        onChange={(e) => {
+                                          const newOfficers = [...docEdits.officers];
+                                          newOfficers[idx].function = e.target.value;
+                                          setDocEdits({...docEdits, officers: newOfficers});
+                                        }}
+                                      />
+                                    </td>
+                                    <td className="px-2 py-1">
+                                      <button 
+                                        onClick={() => removeOfficerEntry(idx)}
+                                        className="p-1 text-slate-300 hover:text-red-500 opacity-0 group-hover/row:opacity-100 transition-all"
+                                        aria-label={`Remove officer ${idx + 1}`}
+                                      >
+                                        <span aria-hidden="true">×</span>
+                                      </button>
+                                    </td>
+                                  </tr>
+                                ))}
+                                {docEdits.officers.length === 0 && (
+                                  <tr>
+                                    <td colSpan={5} className="px-4 py-8 text-center text-slate-400 italic">No officers added. Click Add Officer to list personnel on duty.</td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+
+                        {/* Section III: Chronology */}
+                        <div className="mb-10">
+                          <div className="flex justify-between items-center mb-4">
+                            <h4 className="font-black text-xs uppercase tracking-[0.2em] text-emerald-800 border-l-4 border-emerald-500 pl-3">III. Chronology of Event</h4>
+                            <button 
+                              onClick={addChronologyEntry}
+                              className="text-[10px] font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-1 transition-colors bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-100"
+                            >
+                              <span aria-hidden="true">+</span> Add Entry
+                            </button>
+                          </div>
+                          
+                          <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                            <table className="w-full text-xs">
+                              <thead className="bg-slate-50 border-b border-slate-200">
+                                <tr>
+                                  <th className="px-3 py-2 text-left font-bold text-slate-400 uppercase tracking-wider w-32">TIME (LOCAL)</th>
+                                  <th className="px-3 py-2 text-left font-bold text-slate-400 uppercase tracking-wider">DESCRIPTION/REMARK</th>
+                                  <th className="px-3 py-2 w-8"></th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {docEdits.chronology.map((entry, idx) => (
+                                  <tr key={idx} className="group/row hover:bg-slate-50/50 transition-colors">
+                                    <td className="px-2 py-1 align-top">
+                                      <input 
+                                        className="w-full bg-transparent border-none focus:ring-1 focus:ring-emerald-500/30 rounded px-2 py-2 font-mono font-bold text-emerald-600"
+                                        value={entry.time}
+                                        onChange={(e) => {
+                                          const newChron = [...docEdits.chronology];
+                                          newChron[idx].time = e.target.value;
+                                          setDocEdits({...docEdits, chronology: newChron});
+                                        }}
+                                      />
+                                    </td>
+                                    <td className="px-2 py-1">
+                                      <textarea 
+                                        className="w-full bg-transparent border-none focus:ring-1 focus:ring-emerald-500/30 rounded px-2 py-2 font-medium text-slate-800 min-h-[60px] resize-none"
+                                        value={entry.description}
+                                        onChange={(e) => {
+                                          const newChron = [...docEdits.chronology];
+                                          newChron[idx].description = e.target.value;
+                                          setDocEdits({...docEdits, chronology: newChron});
+                                        }}
+                                      />
+                                    </td>
+                                    <td className="px-2 py-1 align-top pt-3">
+                                      <button 
+                                        onClick={() => removeChronologyEntry(idx)}
+                                        className="p-1 text-slate-300 hover:text-red-500 opacity-0 group-hover/row:opacity-100 transition-all"
+                                        aria-label={`Remove chronology ${idx + 1}`}
+                                      >
+                                        <span aria-hidden="true">×</span>
+                                      </button>
+                                    </td>
+                                  </tr>
+                                ))}
+                                {docEdits.chronology.length === 0 && (
+                                  <tr>
+                                    <td colSpan={3} className="px-4 py-8 text-center text-slate-400 italic">No chronology entries. Click Add Entry to document events.</td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+
+                        {/* Sections IV, V, VI */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-16">
+                          {[
+                            { title: 'IV. Potential/Root Cause(s)', key: 'root_cause' as const },
+                            { title: 'V. Corrective Action(s)', key: 'action_taken' as const },
+                            { title: 'VI. Preventive Action(s)', key: 'preventive_action' as const },
+                          ].map((sec, idx) => (
+                            <div key={idx} className={idx === 2 ? 'md:col-span-2' : ''}>
+                              <h4 className="font-black text-xs uppercase tracking-[0.2em] mb-3 text-emerald-800 border-l-4 border-emerald-500 pl-3">{sec.title}</h4>
+                              <div className="relative group/edit">
+                                <textarea 
+                                  className="w-full text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-100 hover:border-slate-300 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/5 outline-none py-3 px-4 transition-all rounded-xl min-h-[100px] resize-none shadow-sm"
+                                  value={docEdits[sec.key]}
+                                  onChange={(e) => setDocEdits({...docEdits, [sec.key]: e.target.value})}
+                                  placeholder={`Input ${sec.title.toLowerCase()}...`}
+                                />
+                                <PenLine className="absolute right-3 top-3 w-3 h-3 text-slate-300 opacity-0 group-hover/edit:opacity-100 pointer-events-none" />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Signature Area */}
+                        <div className="grid grid-cols-2 gap-12 pt-12 border-t border-slate-100">
+                          <div className="space-y-6">
+                            <div className="flex flex-col gap-1">
+                                <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Location</span>
+                                <input 
+                                  className="text-sm font-bold text-slate-900 bg-slate-50 px-2 py-1 rounded border border-slate-200/50 w-full"
+                                  value={docEdits.branch}
+                                  onChange={(e) => setDocEdits({...docEdits, branch: e.target.value})}
+                                />
+                            </div>
+                            <div className="flex flex-col gap-1">
+                                <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Date of Prepared</span>
+                                <input 
+                                  type="date"
+                                  className="text-sm font-bold text-slate-900 bg-slate-50 px-2 py-1 rounded border border-slate-200/50 w-full"
+                                  value={docEdits.incident_date}
+                                  onChange={(e) => setDocEdits({...docEdits, incident_date: e.target.value})}
+                                />
+                            </div>
+                            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest pt-4">Prepared by,</p>
+                            <div className="w-full h-32 bg-slate-50 rounded-xl border border-slate-200/50 p-2 overflow-hidden">
+                              <SignaturePad 
+                                onChange={setSignatureDataUrl} 
+                                height={100}
+                                className="w-full h-full"
+                              />
+                            </div>
+                            <div>
+                              <input 
+                                className="w-full text-sm font-black text-slate-900 border-b border-slate-900 pb-1 bg-transparent focus:bg-emerald-50 transition-all outline-none"
+                                value={docEdits.reporter_name}
+                                onChange={(e) => setDocEdits({...docEdits, reporter_name: e.target.value})}
+                              />
+                              <input 
+                                className="w-full text-[10px] text-slate-400 uppercase font-bold mt-1 bg-transparent focus:bg-slate-50 transition-all outline-none"
+                                value={docEdits.reporter_title}
+                                onChange={(e) => setDocEdits({...docEdits, reporter_title: e.target.value})}
+                              />
+                            </div>
+                          </div>
+                          
+                          <div className="text-right space-y-6 opacity-30 select-none grayscale">
+                            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Acknowledged by,</p>
+                            <div className="w-full h-32 flex items-center justify-center border-2 border-dashed border-slate-200 rounded-xl">
+                              <span className="text-[10px] font-black uppercase text-slate-300">Manager Signature Area</span>
+                            </div>
+                            <div>
+                              <p className="text-sm font-black text-slate-400 border-b border-slate-200 pb-1 inline-block min-w-[200px]">...................</p>
+                              <p className="text-[10px] text-slate-400 uppercase font-bold mt-1">Manager of Airside Service</p>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>
                   </div>
-	                </WizardStep>
+                </WizardStep>
 	              </>
 	            )}
 	              </div>
@@ -1409,7 +2151,7 @@ export function PublicReportWizard() {
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-[oklch(0.15_0.02_200_/_0.4)] uppercase tracking-widest">Step</span>
                     <div className="flex gap-1.5">
-                      {[1, 2, 3, 4, 5].map((s) => (
+	                      {[1, 2, 3, 4, 5, 6, 7].map((s) => (
                         <div
                           key={s}
                           className={`w-6 h-1.5 rounded-full transition-all duration-300 ${
@@ -1420,7 +2162,7 @@ export function PublicReportWizard() {
                     </div>
                   </div>
                   <div className="flex gap-3">
-                    {step > 1 && (
+	                    {step > 1 && step < 7 && (
                       <PrismButton
                         onClick={prevStep}
                         className="bg-white text-[oklch(0.15_0.05_200)] px-6 py-3 rounded-2xl text-sm font-bold border border-[oklch(0.15_0.02_200_/_0.1)] hover:border-emerald-500/30 transition-all shadow-spatial-sm"
@@ -1429,6 +2171,17 @@ export function PublicReportWizard() {
                         Back
                       </PrismButton>
                     )}
+                    
+	                    {step === 7 && (
+	                      <PrismButton
+	                        onClick={() => setStep(5)}
+                        className="bg-white text-[oklch(0.15_0.05_200)] px-6 py-3 rounded-2xl text-sm font-bold border border-[oklch(0.15_0.02_200_/_0.1)] hover:border-emerald-500/30 transition-all shadow-spatial-sm"
+                      >
+                        <ChevronLeft size={16} className="mr-1" />
+                        Edit Form
+                      </PrismButton>
+                    )}
+
                     {step < 5 ? (
                       <PrismButton
                         onClick={nextStep}
@@ -1438,24 +2191,61 @@ export function PublicReportWizard() {
                         Next
                         <ChevronRight size={16} className="ml-1" />
                       </PrismButton>
-                    ) : (
-                      <PrismButton
-                        onClick={(e) => handleSubmit(e)}
-                        disabled={!isStepValid() || loading}
-                        className="bg-emerald-600 text-white px-8 py-3 rounded-2xl text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed shadow-spatial-sm active:scale-95 transition-all flex items-center gap-2"
-                      >
-                        {loading ? (
-                          <>
-                            <Loader2 size={16} className="animate-spin" />
-                            Submitting...
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle size={16} />
-                            Submit Report
-                          </>
-                        )}
-                      </PrismButton>
+	                    ) : step === 5 ? (
+	                      <PrismButton
+	                        onClick={nextStep}
+	                        disabled={!isStepValid() || duplicateCheckLoading}
+	                        className="bg-emerald-600 text-white px-8 py-3 rounded-2xl text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed shadow-spatial-sm active:scale-95 transition-all flex items-center gap-2"
+	                      >
+	                        {duplicateCheckLoading ? (
+	                          <>
+	                            <Loader2 size={16} className="animate-spin" />
+	                            Checking...
+	                          </>
+	                        ) : (
+	                          <>
+	                            <ClipboardCheck size={16} />
+	                            Review
+	                          </>
+	                        )}
+	                      </PrismButton>
+	                    ) : step === 6 ? (
+	                      <PrismButton
+	                        onClick={(e) => handleSubmit(e)}
+	                        disabled={!isStepValid() || loading}
+	                        className="bg-emerald-600 text-white px-8 py-3 rounded-2xl text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed shadow-spatial-sm active:scale-95 transition-all flex items-center gap-2"
+	                      >
+	                        {loading ? (
+	                          <>
+	                            <Loader2 size={16} className="animate-spin" />
+	                            Submitting...
+	                          </>
+	                        ) : (
+	                          <>
+	                            <CheckCircle size={16} />
+	                            Submit Final
+	                          </>
+	                        )}
+	                      </PrismButton>
+	                    ) : (
+                      <div className="flex gap-3">
+                        <PrismButton
+                          onClick={handleExportWord}
+                          disabled={exportLoading !== null}
+                          className="bg-white text-blue-600 border border-blue-100 px-6 py-3 rounded-2xl text-sm font-bold shadow-spatial-sm active:scale-95 transition-all flex items-center gap-2"
+                        >
+                          {exportLoading === 'docx' ? <Loader2 size={16} className="animate-spin" /> : <span aria-hidden="true">↓</span>}
+                          Word
+                        </PrismButton>
+                        <PrismButton
+                          onClick={handleExportPDF}
+                          disabled={exportLoading !== null}
+                          className="bg-emerald-600 text-white px-8 py-3 rounded-2xl text-sm font-bold shadow-spatial-sm active:scale-95 transition-all flex items-center gap-2"
+                        >
+                          {exportLoading === 'pdf' ? <Loader2 size={16} className="animate-spin" /> : <span aria-hidden="true">↓</span>}
+                          PDF
+                        </PrismButton>
+                      </div>
                     )}
                   </div>
                 </div>

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { X, Trash2, FileText, Repeat, CalendarRange, AlertTriangle } from 'lucide-react';
+import { X, Trash2, FileText, Repeat, CalendarRange, AlertTriangle, Plus, Save } from 'lucide-react';
 import { CalendarEvent, CreateCalendarEventInput, RecurrencePattern, CalendarType } from '@/types';
 import { PrismInput } from '@/components/ui/PrismInput';
 import { PrismButton } from '@/components/ui/PrismButton';
@@ -421,13 +421,25 @@ export function EventModal({
                   Batal
                 </PrismButton>
               </Dialog.Close>
-              <PrismButton
+              <button
                 onClick={handleSave}
                 disabled={saving || !title.trim() || !eventDate}
-                size="sm"
+                className="inline-flex h-10 min-w-[9.5rem] items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {saving ? 'Menyimpan...' : event ? 'Simpan Perubahan' : `Buat ${typeLabel}`}
-              </PrismButton>
+                {saving ? (
+                  'Menyimpan...'
+                ) : event ? (
+                  <>
+                    <Save className="h-4 w-4" />
+                    Simpan Perubahan
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4" />
+                    Buat {typeLabel}
+                  </>
+                )}
+              </button>
             </div>
           </div>
           </Dialog.Content>

@@ -316,14 +316,14 @@ function reportBranch(report: Partial<Report>): string {
 function sourceLabel(source: NewRecordNotificationSource): string {
     switch (source) {
         case 'public':
-            return 'Form public';
+            return 'Public form';
         case 'batch':
             return 'Batch import';
         case 'sheets-sync':
-            return 'Sync Google Sheets';
+            return 'Google Sheets sync';
         case 'internal':
         default:
-            return 'Input sistem';
+            return 'System input';
     }
 }
 
@@ -353,7 +353,7 @@ export async function notifyNewRecordEmail(
     }
 
     const severityPrefix = (report.severity || '').toLowerCase() === 'high' ? ' [URGENT]' : '';
-    const subject = `[OneClick]${severityPrefix} Record baru: ${report.title || report.report || 'Tanpa Judul'}`;
+    const subject = `[OneClick]${severityPrefix} New record: ${report.title || report.report || 'Untitled'}`;
     const branchName = reportBranch(report);
     const reporter = report.reporter_name || report.reporter_email || '-';
     const severityLabel = report.severity ? String(report.severity).toUpperCase() : '-';
@@ -361,19 +361,19 @@ export async function notifyNewRecordEmail(
     console.log(`[NOTIFICATIONS] Preparing new record notification for: ${report.title || report.report} (Source: ${source}, Severity: ${severityLabel})`);
 
     const text = [
-        'Terdapat record baru pada OneClick.',
+        'A new record has been found on OneClick.',
         '',
-        `Judul: ${report.title || report.report || '-'}`,
-        `Kategori: ${category || '-'}`,
+        `Title: ${report.title || report.report || '-'}`,
+        `Category: ${category || '-'}`,
         `Severity: ${severityLabel}`,
-        `Cabang: ${branchName}`,
-        `Pelapor: ${reporter}`,
-        `Sumber: ${sourceLabel(source)}`,
+        `Branch: ${branchName}`,
+        `Reporter: ${reporter}`,
+        `Source: ${sourceLabel(source)}`,
         `Sheet: ${report.source_sheet || '-'}`,
         `Sheet ID: ${report.original_id || report.id || '-'}`,
         '',
         '---',
-        'Notifikasi Otomatis OneClick IRRS'
+        'Automatic Notification OneClick IRRS'
     ].join('\n');
 
     const sourceFingerprint = String(report.source_fingerprint || buildReportFingerprint(report));
@@ -392,6 +392,60 @@ export async function notifyNewRecordEmail(
             category,
             branch: branchName,
             source_sheet: report.source_sheet || null,
+        },
+    });
+}
+
+/**
+ * Mengirim notifikasi ke pelapor saat laporan ditutup.
+ * Deduplikasi memakai fingerprint report + recipient agar status CLOSED berulang tidak mengirim email ganda.
+ */
+export async function notifyReportClosedEmail(report: Partial<Report>) {
+    const recipient = String(report.reporter_email || '').trim();
+    if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+        console.info('[NOTIFICATIONS] Report closed notification skipped: reporter_email missing/invalid.');
+        return;
+    }
+
+    const reportId = String(report.id || report.original_id || report.sheet_id || 'unknown');
+    const title = report.title || report.report || report.description || 'OneClick Report';
+    const closedAt = new Date().toLocaleString('en-GB', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'Asia/Jakarta',
+    });
+    const resolutionNotes = report.action_taken || report.gapura_kps_action_taken || report.preventive_action || report.remarks_gapura_kps || '-';
+
+    const subject = `[OneClick] Report closed: ${title}`;
+    const text = [
+        'Your report has been closed in OneClick.',
+        '',
+        `Report ID: ${reportId}`,
+        `Title: ${title}`,
+        `Status: CLOSED`,
+        `Closure Date: ${closedAt}`,
+        `Branch: ${reportBranch(report)}`,
+        `Flight: ${report.flight_number || '-'}`,
+        '',
+        'Resolution Summary:',
+        String(resolutionNotes),
+        '',
+        '---',
+        'Automatic Notification OneClick IRRS'
+    ].join('\n');
+
+    await sendEmail({
+        entity: 'IRRS_REPORT_CLOSED',
+        recipients: [recipient],
+        subject,
+        text,
+        fingerprintBase: `irrs-report-closed:${reportId}`,
+        payload: {
+            report_id: report.id || null,
+            sheet_id: report.original_id || report.sheet_id || null,
+            title,
+            status: 'CLOSED',
+            branch: reportBranch(report),
         },
     });
 }
@@ -418,10 +472,10 @@ export async function sendTestEmail(options: TestEmailOptions) {
 
     const subject = options.subject || '[OneClick] SMTP Gmail test';
     const text = options.text || [
-        'Email test berhasil dikirim dari OneClick.',
+        'Test email successfully sent from OneClick.',
         '',
         'Transport: Gmail SMTP',
-        `Waktu: ${new Date().toISOString()}`,
+        `Time: ${new Date().toISOString()}`,
         `Requested By: ${options.requestedBy || '-'}`,
     ].join('\n');
 

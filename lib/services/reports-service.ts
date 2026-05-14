@@ -83,7 +83,7 @@ const PROP_TO_HEADER: Partial<Record<keyof Report, string[]>> = {
   reporter_email: ['Reporter Email', 'Email'],
   specific_location: ['Location of Incident', 'Location_of_Incident', 'Specific Location', 'Location'],
   evidence_url: ['Upload_Irregularity_Photo', 'Upload Irregularity Photo', 'Evidence', 'Bukti'],
-  evidence_urls: ['Upload_Irregularity_Photo', 'Upload Irregularity Photo', 'Evidence', 'Bukti', 'Lampiran'],
+  evidence_urls: ['Upload_Irregularity_Photo', 'Upload Irregularity Photo', 'Supporting Evidence', 'Supporting_Evidence', 'Evidence', 'Bukti', 'Lampiran'],
   video_url: ['Upload_Irregularity_Photo', 'Upload Irregularity Photo', 'Evidence', 'Bukti'],
   video_urls: ['Upload_Irregularity_Photo', 'Upload Irregularity Photo', 'Evidence', 'Bukti'],
   area: ['Area', 'Wilayah'],
@@ -108,6 +108,8 @@ const PROP_TO_HEADER: Partial<Record<keyof Report, string[]>> = {
   gse_available_requirement: ['GSE Available & Requirement', 'GSE Available Requirement', 'GSE_Available_Requirement'],
   gse_requirement: ['GSE Requirement', 'GSE_Requirement'],
   case_category: ['Case Category', 'Case_Category'],
+  service_business_type: ['Service Business Type', 'Service_Business_Type', 'Jenis Layanan'],
+  severity_level: ['Severity Level', 'Severity_Level'],
   
   // Triage Columns
   primary_tag: ['Primary Tag', 'Primary_Tag', 'Area Category', 'Area_Category'],
@@ -125,7 +127,6 @@ const PROP_TO_HEADER: Partial<Record<keyof Report, string[]>> = {
   created_at: ['Created_At', 'Created At'],
   updated_at: ['Updated_At', 'Updated At'],
   report: ['Report', 'Judul Laporan'],
-  service_business_type: ['Service Business Type'],
   // Add other fields as needed
 };
 
@@ -604,6 +605,7 @@ export class ReportsService {
         'CRITICAL': 'CRITICAL', 'Critical': 'CRITICAL', 'critical': 'CRITICAL',
         'TOP RISK': 'CRITICAL', 'Top Risk': 'CRITICAL', 'top risk': 'CRITICAL',
         'HIGH': 'HIGH', 'High': 'HIGH', 'high': 'HIGH',
+        'HIGH RISK': 'HIGH',
         'MEDIUM': 'MEDIUM', 'Medium': 'MEDIUM', 'medium': 'MEDIUM',
         'LOW': 'LOW', 'Low': 'LOW', 'low': 'LOW',
         'URGENT': 'CRITICAL', 'Urgent': 'CRITICAL', 'urgent': 'CRITICAL',
@@ -739,6 +741,11 @@ export class ReportsService {
 
     report.source_sheet = targetSheet;
     report.source_fingerprint = buildReportFingerprint(report);
+    
+    if (report.id && report.original_id) {
+        setCache(`uuid_to_original:${report.id}`, report.original_id);
+    }
+    
     return report;
   }
 
@@ -1196,6 +1203,7 @@ export class ReportsService {
       spreadsheetId: SPREADSHEET_ID,
       range: `${targetSheet}!A1`,
       valueInputOption: 'USER_ENTERED',
+      insertDataOption: 'INSERT_ROWS',
       requestBody: { values: [row] },
     });
     
@@ -1214,42 +1222,141 @@ export class ReportsService {
     if (!updatedRowNumber) {
         try {
             // Fallback: read first column to infer last non-empty row (includes header)
+            // We use COLUMNS dimension to get just the first column efficiently
             const colA = await sheets.spreadsheets.values.get({
                 spreadsheetId: SPREADSHEET_ID,
                 range: `${targetSheet}!A:A`,
+                majorDimension: 'COLUMNS',
             });
-            const totalRows = (colA.data.values || []).length;
+            const totalRows = (colA.data.values?.[0] || []).length;
             if (totalRows && totalRows > 1) {
                 updatedRowNumber = String(totalRows);
             }
-    } catch (err) {
-      console.warn('[ReportsService] Stations DB fetch failed, falling back to reports:', err);
+        } catch (err) {
+            console.warn('[ReportsService] Row count fallback failed:', err);
+        }
     }
+
+    // CRITICAL: If we STILL don't have a row number, we MUST use a random UUID to avoid overwriting 
+    // a previous "rowNumber=null" entry in Supabase (which would happen if we use the same temp_ prefix).
+    if (!updatedRowNumber) {
+        return this.assignSheetIdentity(newReport, targetSheet, null);
     }
-    return this.assignSheetIdentity(newReport, targetSheet, updatedRowNumber ? parseInt(updatedRowNumber, 10) : null);
+
+    return this.assignSheetIdentity(newReport, targetSheet, parseInt(updatedRowNumber, 10));
   }
 
   async getReportById(id: string): Promise<Report | null> {
-    const { data, error } = await supabaseAdmin
-      .from('reports_sync')
-      .select('*')
-      .or(`id.eq.${id},original_id.eq.${id}`)
-      .limit(1);
+    const safeId = `"${id.replace(/"/g, '""')}"`;
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+    
+    let query = supabaseAdmin.from('reports_sync').select('*').limit(1);
+    
+    if (isUuid) {
+        query = query.or(`id.eq.${safeId},original_id.eq.${safeId},sheet_id.eq.${safeId}`);
+    } else {
+        query = query.or(`original_id.eq.${safeId},sheet_id.eq.${safeId}`);
+    }
+    
+    const { data, error } = await query;
     if (error || !data || data.length === 0) return null;
-    const row = data[0];
+    const dbRow = data[0];
+
+    // Attempt to fetch LIVE data from Google Sheets if we have a valid sheet identity
+    const originalId = dbRow.sheet_id || dbRow.original_id;
+    if (originalId && originalId.includes('!row_')) {
+        try {
+            const liveData = await this.fetchLiveFromSheet(originalId);
+            if (liveData) {
+                // Merge live data with DB metadata (like comments, user_id, etc)
+                return syncEscalationDivisionAliases({
+                    ...dbRow,
+                    ...liveData,
+                    id: dbRow.id, // Preserve UUID
+                    sheet_id: originalId,
+                    source_fingerprint: dbRow.source_fingerprint || buildReportFingerprint(dbRow),
+                } as Report);
+            }
+        } catch (err) {
+            console.warn(`[ReportsService] Failed to fetch live data for ${originalId}, falling back to DB:`, err);
+        }
+    }
+
     return syncEscalationDivisionAliases({
-      ...row,
-      id: row.id,
-      sheet_id: row.sheet_id,
-      source_fingerprint: row.source_fingerprint || buildReportFingerprint(row),
-      evidence_urls: row.evidence_urls || (row.evidence_url ? [row.evidence_url] : []),
-      status: row.status || 'OPEN',
-      severity: row.severity || 'low',
-      priority: row.priority || 'low',
-      date_of_event: row.date_of_event || row.incident_date || row.created_at,
-      created_at: row.created_at || new Date().toISOString(),
-      stations: row.station_id ? { code: row.station_id, name: row.station_id } : undefined,
+      ...dbRow,
+      id: dbRow.id,
+      sheet_id: dbRow.sheet_id,
+      source_fingerprint: dbRow.source_fingerprint || buildReportFingerprint(dbRow),
+      evidence_urls: dbRow.evidence_urls || (dbRow.evidence_url ? [dbRow.evidence_url] : []),
+      status: dbRow.status || 'OPEN',
+      severity: dbRow.severity || 'low',
+      priority: dbRow.priority || 'low',
+      date_of_event: dbRow.date_of_event || dbRow.incident_date || dbRow.created_at,
+      created_at: dbRow.created_at || new Date().toISOString(),
+      stations: dbRow.station_id ? { code: dbRow.station_id, name: dbRow.station_id } : undefined,
     } as Report);
+  }
+
+  /**
+   * Fetches a specific row directly from Google Sheets
+   */
+  private async fetchLiveFromSheet(originalId: string): Promise<Partial<Report> | null> {
+    const info = this.parseId(originalId);
+    if (!info) return null;
+
+    const sheets = await this.getSheets();
+    const response = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_ID,
+        range: `${info.sheetName}!${info.rowIndex}:${info.rowIndex}`,
+    });
+
+    const rows = response.data.values;
+    if (!rows || rows.length === 0) return null;
+
+    // Fetch headers to map correctly
+    const headerResponse = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_ID,
+        range: `${info.sheetName}!1:1`,
+    });
+    const headers = headerResponse.data.values?.[0] || [];
+
+    return this.mapLiveRowToReport(rows[0], headers);
+  }
+
+  /**
+   * Maps a Google Sheets row array to a Partial<Report> object based on headers
+   */
+  private mapLiveRowToReport(row: any[], headers: string[]): Partial<Report> {
+    const report: any = {};
+    
+    // Invert the PROP_TO_HEADER map for efficient lookup
+    const headerToProp: Record<string, keyof Report> = {};
+    Object.entries(PROP_TO_HEADER).forEach(([prop, hList]) => {
+        hList!.forEach(h => {
+            headerToProp[h.toLowerCase()] = prop as keyof Report;
+        });
+    });
+
+    headers.forEach((header, index) => {
+        const prop = headerToProp[header.toLowerCase()];
+        if (prop) {
+            let value = row[index];
+            // Basic normalization for date
+            if (prop === 'date_of_event' && value) {
+                try {
+                    const d = new Date(value);
+                    if (!isNaN(d.getTime())) value = d.toISOString().split('T')[0];
+                } catch {}
+            }
+            report[prop] = value;
+        }
+    });
+
+    // Special handling for legacy fields if needed
+    if (report.root_caused && !report.root_cause) report.root_cause = report.root_caused;
+    if (report.root_cause && !report.root_caused) report.root_caused = report.root_cause;
+    
+    return report;
   }
 
   private parseId(id: string): { sheetName: string, rowIndex: number } | null {
@@ -1262,6 +1369,12 @@ export class ReportsService {
 
   private async resolveIdToOriginal(id: string): Promise<string | null> {
     if (id.includes('!row_')) return id;
+    
+    // Fallback 1: Check in-memory cache (useful immediately after report creation)
+    const cached = getCache<string>(`uuid_to_original:${id}`, 1000 * 60 * 5);
+    if (cached) return cached;
+    
+    // Fallback 2: Check database
     const report = await this.getReportById(id);
     return report?.original_id || null;
   }
@@ -1334,7 +1447,21 @@ export class ReportsService {
                 ...(Array.isArray(effectiveUpdates.video_urls) ? effectiveUpdates.video_urls : []),
                 ...(effectiveUpdates.video_url ? [effectiveUpdates.video_url] : [])
             ];
-            effectiveUpdates.evidence_urls = [...new Set([...existingUrls, ...newUrls])].filter(Boolean);
+            
+            const hasNewEditedDocx = newUrls.some(u => {
+                const dec = decodeURIComponent(String(u||'')).toUpperCase();
+                return dec.includes('IRREGULARITY_REPORT_EDITED') && dec.includes('.DOCX');
+            });
+            
+            let filteredExisting = existingUrls;
+            if (hasNewEditedDocx) {
+                 filteredExisting = existingUrls.filter(u => {
+                    const dec = decodeURIComponent(String(u||'')).toUpperCase();
+                    return !(dec.includes('IRREGULARITY_REPORT_EDITED') && dec.includes('.DOCX'));
+                 });
+            }
+            
+            effectiveUpdates.evidence_urls = [...new Set([...filteredExisting, ...newUrls])].filter(Boolean);
         }
     }
 
@@ -1386,9 +1513,18 @@ export class ReportsService {
 
     this.invalidateCache();
     const existing = await this.getReportById(id);
-    return existing
-      ? syncEscalationDivisionAliases({ ...existing, ...effectiveUpdates })
-      : null;
+    if (existing) {
+        return syncEscalationDivisionAliases({ ...existing, ...effectiveUpdates });
+    }
+
+    // Fallback: If report is not in reports_sync yet but update succeeded, return a synthetic object
+    // This allows the caller (route.ts) to proceed and persist the metadata.
+    return {
+        id: id,
+        original_id: originalId,
+        sheet_id: originalId,
+        ...effectiveUpdates
+    } as Report;
   }
 
   async deleteReport(id: string): Promise<boolean> {

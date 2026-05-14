@@ -48,7 +48,7 @@ export function MobileBottomNav({ role }: MobileBottomNavProps) {
                 const latest = window.scrollY;
                 const diff = latest - lastScrollY.current;
 
-                if (latest < 50) {
+                if (latest < 50 || pathname.includes('/new')) {
                     setIsVisible(true);
                 } else if (diff > 24) {
                     setIsVisible(false);
@@ -78,23 +78,39 @@ export function MobileBottomNav({ role }: MobileBottomNavProps) {
         
         return {
             main: mainItems,
-            all: [...allItems, { href: '#logout', label: 'Keluar', icon: LogOut, isDanger: true }]
+            all: [...allItems, { href: '#logout', label: 'Logout', icon: LogOut, isDanger: true }]
         };
     }, [role]);
 
     const navItems: NavItem[] = useMemo(() => {
-        const dashboard = navData.main.find(i => i.label === 'Dashboard') || navData.main[0];
-        const reports = navData.main.find(i => i.label === 'Laporan Divisi' || i.label === 'Laporan Saya') || navData.main[1];
-        const ai = navData.main.find(i => i.label === 'AI Reports' || i.label === 'AI Analytics') || navData.main[2];
+        const isStaff = role === 'STAFF_CABANG' || role === 'EMPLOYEE' || role.includes('CABANG');
         
-        return [
-            dashboard || { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-            reports || { href: '/dashboard/reports', label: 'Docs', icon: FileText },
-            { href: '/dashboard/employee/new', label: 'Add', icon: PlusCircle, isPrimary: true },
-            ai || { href: '/dashboard/ai-reports', label: 'AI', icon: Brain },
-            { href: '#menu', label: 'Menu', icon: Menu }
-        ];
-    }, [navData]);
+        const items: NavItem[] = [];
+
+        if (isStaff) {
+            // SYMMETRICAL 3-ITEM LAYOUT: Cleanest for Staff
+            items.push({ href: '/dashboard/employee', label: 'Reports', icon: FileText });
+            items.push({ href: '/dashboard/employee/new', label: 'Create', icon: PlusCircle, isPrimary: true });
+            items.push({ href: '#menu', label: 'Menu', icon: Menu });
+        } else {
+            // Slot 1: Home/Dashboard
+            items.push({ href: '/dashboard', label: 'Home', icon: LayoutDashboard });
+
+            // Slot 2: Docs/Reports
+            items.push({ href: '/dashboard/employee', label: 'Reports', icon: FileText });
+
+            // Slot 3: Center Action (Primary)
+            items.push({ href: '/dashboard/employee/new', label: 'Create', icon: PlusCircle, isPrimary: true });
+
+            // Slot 4: AI
+            items.push({ href: '/dashboard/ai-reports', label: 'AI', icon: Brain });
+
+            // Slot 5: Menu
+            items.push({ href: '#menu', label: 'Menu', icon: Menu });
+        }
+
+        return items;
+    }, [role]);
 
     return (
         <>

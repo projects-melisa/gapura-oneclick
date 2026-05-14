@@ -1,7 +1,7 @@
 /**
  * @file
  * Dibuat oleh Claude
- * 
+ *
  * File ini berisi fungsi-fungsi untuk generate dokumen PDF dan Word dari data report
  * Digunakan untuk membuat laporan irregularity dalam format PDF dan DOCX
  */
@@ -9,9 +9,147 @@
 import { saveAs } from 'file-saver';
 import { Report } from '@/types';
 
+export const EDITED_IRREGULARITY_DOCX_MARKER = 'IRREGULARITY_REPORT_EDITED';
+
+interface GenerateWordOptions {
+    download?: boolean;
+    filename?: string;
+}
+
+const getWordFilename = (report: any) => `Irregularity_Report_${report.flight_number || 'Ref'}.docx`;
+
+const normalizeUrlList = (value: unknown): string[] => {
+    if (Array.isArray(value)) return value.filter(Boolean).map(String);
+    if (typeof value === 'string' && value.trim()) return [value.trim()];
+    return [];
+};
+
+export function findSavedEditedWordUrl(report: any): string | null {
+    const urls = [
+        ...normalizeUrlList(report?.evidence_urls),
+        ...normalizeUrlList(report?.evidence_url),
+    ];
+
+    return [...urls].reverse().find((url) => {
+        const decoded = decodeURIComponent(url).toUpperCase();
+        return decoded.includes(EDITED_IRREGULARITY_DOCX_MARKER) && decoded.includes('.DOCX');
+    }) || null;
+}
+
+export async function persistEditedWordDocument(reportId: string, blob: Blob, filename: string): Promise<string> {
+    const form = new FormData();
+    form.append('file', new File([blob], filename, {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    }));
+
+    const uploadResponse = await fetch('/api/uploads/document', {
+        method: 'POST',
+        body: form,
+    });
+
+    const uploadResult = await uploadResponse.json().catch(() => ({}));
+    if (!uploadResponse.ok || !uploadResult?.url) {
+        throw new Error(uploadResult?.error || 'Gagal menyimpan dokumen Word');
+    }
+
+    // Fetch existing report to get current evidence_urls so we don't overwrite them
+    let existingEvidenceUrls: string[] = [];
+    try {
+        const existingRes = await fetch(`/api/reports/${encodeURIComponent(reportId)}`, {
+            cache: 'no-store',
+        });
+        if (existingRes.ok) {
+            const existingData = await existingRes.json().catch(() => ({}));
+            existingEvidenceUrls = normalizeUrlList(existingData?.evidence_urls)
+                .concat(normalizeUrlList(existingData?.evidence_url));
+        }
+    } catch {
+        // Non-blocking: if we can't fetch existing, just use new url only
+    }
+
+    // Merge: remove old edited docx urls (replace with latest), keep all other evidence
+    const filteredExisting = existingEvidenceUrls.filter((url) => {
+        const decoded = decodeURIComponent(String(url || '')).toUpperCase();
+        return !(decoded.includes('IRREGULARITY_REPORT_EDITED') && decoded.includes('.DOCX'));
+    });
+    const mergedUrls = [...new Set([...filteredExisting, uploadResult.url])].filter(Boolean);
+
+    const patchResponse = await fetch(`/api/reports/${encodeURIComponent(reportId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ evidence_urls: mergedUrls }),
+    });
+
+    const patchResult = await patchResponse.json().catch(() => ({}));
+    if (!patchResponse.ok) {
+        throw new Error(patchResult?.error || 'Gagal menghubungkan dokumen Word ke laporan');
+    }
+
+    return uploadResult.url;
+}
+
+export async function downloadSavedWordOrGenerate(report: any, signatureDataUrl?: string | null) {
+    const savedUrl = findSavedEditedWordUrl(report);
+    if (savedUrl) {
+        try {
+            // Use a longer timeout for large documents
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 seconds
+            
+            // Try to fetch the file to ensure the download is triggered properly
+            const response = await fetch(savedUrl, { mode: 'cors', signal: controller.signal });
+            clearTimeout(timeoutId);
+            
+            if (response.ok) {
+                const blob = await response.blob();
+                saveAs(blob, getWordFilename(report));
+                return;
+            }
+        } catch (error: any) {
+            console.warn('[DOCX] Download fetch failed or timed out:', error);
+            // Fallback: direct download via link if fetch fails
+        }
+        
+        // Final Fallback: try direct download via <a> tag if fetch is restricted or fails
+        const link = document.createElement('a');
+        link.href = savedUrl;
+        link.download = getWordFilename(report);
+        link.target = '_blank';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        return;
+    }
+
+    await generateWord(report, signatureDataUrl);
+}
+
+export async function downloadLatestSavedWordOrGenerate(report: any, signatureDataUrl?: string | null) {
+    const reportId = report?.id;
+    if (!reportId) {
+        await downloadSavedWordOrGenerate(report, signatureDataUrl);
+        return;
+    }
+
+    try {
+        const response = await fetch(`/api/reports/${encodeURIComponent(String(reportId))}?_=${Date.now()}`, {
+            cache: 'no-store',
+        });
+        if (response.ok) {
+            const latestReport = await response.json();
+            await downloadSavedWordOrGenerate({ ...report, ...latestReport }, signatureDataUrl);
+            return;
+        }
+    } catch (error) {
+        console.warn('[DOCX] Failed to fetch latest report before Word download:', error);
+    }
+
+    await downloadSavedWordOrGenerate(report, signatureDataUrl);
+}
+
 /**
  * Fungsi helper untuk memformat tanggal ke format Indonesia
- * 
+ *
  * @param dateString - String tanggal yang akan diformat (ISO format)
  * @returns String tanggal yang diformat dalam format Indonesia (DD MMM YYYY)
  * @example
@@ -30,7 +168,7 @@ const formatDate = (dateString?: string) => {
 
 /**
  * Fungsi helper untuk mendapatkan nama bulan dalam format singkat Indonesia
- * 
+ *
  * @param date - Objek Date
  * @returns String nama bulan dalam format 3 huruf (JAN, FEB, MAR, dll)
  * @example
@@ -47,7 +185,7 @@ const getMonthName = (date: Date) => {
 /**
  * Fungsi helper untuk menghasilkan nomor referensi laporan
  * Format: CABANG {branch}/LK/       /       / {month}/{year}
- * 
+ *
  * @param report - Object data report
  * @returns String nomor referensi
  * @example
@@ -61,14 +199,86 @@ const generateRefNo = (report: Report) => {
     const branch = report.branch || report.station_code || 'CGK';
     const month = getMonthName(date);
     const year = date.getFullYear();
-    
+
     return `CABANG ${branch}/LK/       /       / ${month}/${year}`;
+};
+
+const firstValue = (...values: unknown[]) => {
+    for (const value of values) {
+        if (value !== null && value !== undefined && String(value).trim() !== '') {
+            return String(value);
+        }
+    }
+    return '';
+};
+
+const toDateOnlyString = (value: string) => {
+    if (!value) return '';
+    if (/^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toISOString().slice(0, 10);
+};
+
+const normalizeWordReport = (report: any) => {
+    const eventDate = toDateOnlyString(firstValue(report.incident_date, report.date_of_event, report.created_at));
+    const branch = firstValue(report.branch, report.station_code, report.stations?.code, report.location);
+    const airline = firstValue(report.airline, report.airlines);
+    const category = firstValue(report.main_category, report.category, report.primary_tag);
+    const evidenceUrls = Array.isArray(report.evidence_urls)
+        ? report.evidence_urls.filter(Boolean)
+        : (report.evidence_url ? [report.evidence_url] : []);
+
+    const delay = firstValue(
+        report.delay,
+        (report.delay_code || report.delay_duration)
+            ? `${report.delay_code || '-'} / ${report.delay_duration || '-'}`
+            : ''
+    );
+
+    const officers = Array.isArray(report.officers) && report.officers.length > 0
+        ? report.officers
+        : (report.reporter_name ? [{ name: report.reporter_name, company: 'Gapura Angkasa', function: 'Reporter' }] : []);
+
+    const chronology = Array.isArray(report.chronology) && report.chronology.length > 0
+        ? report.chronology
+        : (firstValue(report.description, report.report) ? [{ time: '', description: firstValue(report.description, report.report) }] : []);
+
+    return {
+        reference_no: firstValue(report.reference_no, generateRefNo({ ...report, date_of_event: eventDate, branch } as Report)),
+        to: firstValue(report.to, airline ? `SQC ${airline} on duty` : ''),
+        from: firstValue(report.from, 'GAPURA OPERATION STAFF'),
+        cc: firstValue(report.cc),
+        subject: firstValue(
+            report.subject,
+            `${[airline, report.flight_number].filter(Boolean).join(' ')}${category ? ` - ${category}` : ''}`,
+            report.title
+        ),
+        attachment: firstValue(report.attachment, evidenceUrls.length ? `${evidenceUrls.length} Files` : ''),
+        incident_date: eventDate,
+        branch,
+        flight_number: firstValue(report.flight_number),
+        aircraft_reg: firstValue(report.aircraft_reg, '-'),
+        route: firstValue(report.route, '-'),
+        std_atd: firstValue(report.std_atd),
+        pax: firstValue(report.pax),
+        bge: firstValue(report.bge),
+        gate_stand: firstValue(report.gate_stand, report.location, '-'),
+        delay,
+        officers,
+        chronology,
+        root_cause: firstValue(report.root_cause, report.root_caused),
+        action_taken: firstValue(report.action_taken),
+        preventive_action: firstValue(report.preventive_action),
+        reporter_name: firstValue(report.reporter_name),
+        reporter_title: firstValue(report.reporter_title, 'Controller Operation Airside'),
+    };
 };
 
 /**
  * Menghasilkan dokumen PDF dari data report
  * PDF berisi formulir laporan irregularity lengkap dengan signature
- * 
+ *
  * @param report - Object data report yang akan dijadikan PDF
  * @param signatureDataUrl - Data URL untuk gambar tanda tangan (optional)
  * @returns Promise yang resolve setelah PDF dibuat dan di-download
@@ -78,11 +288,11 @@ const generateRefNo = (report: Report) => {
  * await generatePDF(report, signatureDataUrl);
  * ```
  */
-export const generatePDF = async (report: Report, signatureDataUrl?: string | null) => {
+export const generatePDF = async (report: any, signatureDataUrl?: string | null) => {
     const { default: jsPDF } = await import('jspdf');
     const { default: autoTable } = await import('jspdf-autotable');
     const doc = new jsPDF();
-    
+
     const marginX = 14;
     let currentY = 14;
     const pageWidth = doc.internal.pageSize.getWidth();
@@ -98,23 +308,23 @@ export const generatePDF = async (report: Report, signatureDataUrl?: string | nu
     } catch (error) {
         console.error("Failed to load logo", error);
     }
-    
+
     doc.setFontSize(14);
     doc.setFont('helvetica', 'bold');
     doc.text('IRREGULARITY REPORT FORM', marginX + 45, currentY + 12);
-    
+
     currentY += 28;
 
     // Header Table
     autoTable(doc, {
         startY: currentY,
         body: [
-            ['REFERENCE NO', ':', generateRefNo(report)],
-            ['TO', ':', `SQC ${report.airlines || report.airline || ''} on duty`],
-            ['FROM', ':', 'GAPURA OPERATION STAFF'],
-            ['CC', ':', 'STATION MANAGER'],
-            ['SUBJECT', ':', report.title || 'Irregularity Report'],
-            ['ATTACHMENT', ':', report.evidence_urls?.length || report.evidence_url ? `${report.evidence_urls?.length || 1} Files` : '-']
+            ['REFERENCE NO', ':', report.reference_no || '-'],
+            ['TO', ':', report.to || '-'],
+            ['FROM', ':', report.from || '-'],
+            ['CC', ':', report.cc || '-'],
+            ['SUBJECT', ':', report.subject || '-'],
+            ['ATTACHMENT', ':', report.attachment || '-']
         ],
         theme: 'grid',
         styles: { fontSize: 10, cellPadding: 2, font: 'helvetica', lineColor: [0, 0, 0], lineWidth: 0.5 },
@@ -138,16 +348,16 @@ export const generatePDF = async (report: Report, signatureDataUrl?: string | nu
     autoTable(doc, {
         startY: currentY,
         body: [
-            ['Date Of Occurrence', ':', formatDate(report.date_of_event || report.created_at)],
-            ['Branch', ':', report.branch || report.station_code || '-'],
+            ['Date Of Occurrence', ':', formatDate(report.incident_date)],
+            ['Branch', ':', report.branch || '-'],
             ['Flight Number', ':', report.flight_number || '-'],
             ['Aircraft Registration', ':', report.aircraft_reg || '-'],
             ['Route', ':', report.route || '-'],
-            ['STD/ATD', ':', '-'],
-            ['PAX', ':', '-'],
-            ['BGE', ':', '-'],
-            ['Gate/Parking Stand', ':', report.location || '-'],
-            ['Delay (Code/Duration)', ':', (report.delay_code || report.delay_duration) ? `${report.delay_code || '-'} / ${report.delay_duration || '-'}` : '-']
+            ['STD/ATD', ':', report.std_atd || '-'],
+            ['PAX', ':', report.pax || '-'],
+            ['BGE', ':', report.bge || '-'],
+            ['Gate/Parking Stand', ':', report.gate_stand || '-'],
+            ['Delay (Code/Duration)*', ':', report.delay || '-']
         ],
         theme: 'grid',
         styles: { fontSize: 10, cellPadding: 2, font: 'helvetica', lineColor: [0, 0, 0], lineWidth: 0.5 },
@@ -168,10 +378,14 @@ export const generatePDF = async (report: Report, signatureDataUrl?: string | nu
     doc.text('II. OFFICER(S) ON DUTY', marginX, currentY);
     currentY += 4;
 
-    const officersData = [];
-    if (report.reporter_name) {
-        officersData.push(['1', report.reporter_name, '', '']);
-    }
+    const officersData = (report.officers || []).map((o: any, i: number) => [
+        (i + 1).toString(),
+        o.name || '',
+        o.company || '',
+        o.function || ''
+    ]);
+
+    // Fill up to 10 rows if needed
     for (let i = officersData.length + 1; i <= 10; i++) {
         officersData.push([i.toString(), '', '', '']);
     }
@@ -201,11 +415,13 @@ export const generatePDF = async (report: Report, signatureDataUrl?: string | nu
     doc.text('III. CHRONOLOGY OF EVENT', marginX, currentY);
     currentY += 4;
 
-    const chronologyData = [];
-    if (report.description) {
-        chronologyData.push(['', report.description]);
-    }
-    for (let i = 0; i < 8; i++) {
+    const chronologyData = (report.chronology || []).map((c: any) => [
+        c.time || '',
+        c.description || ''
+    ]);
+
+    // Fill up to 8 rows if needed
+    for (let i = chronologyData.length; i < 8; i++) {
         chronologyData.push(['', '']);
     }
 
@@ -226,14 +442,14 @@ export const generatePDF = async (report: Report, signatureDataUrl?: string | nu
     // @ts-ignore
     currentY = doc.lastAutoTable.finalY + 8;
 
-    // Helper for Sections IV and V
-    const addBoxSection = (title, content) => {
+    // Helper for Sections IV, V, VI
+    const addBoxSection = (title: string, content: string) => {
         // @ts-ignore
-        if (currentY > doc.internal.pageSize.getHeight() - 40) {
+        if (currentY > doc.internal.pageSize.getHeight() - 60) {
             doc.addPage();
             currentY = marginX;
         }
-        
+
         doc.setFontSize(10);
         doc.setFont('helvetica', 'bold');
         doc.text(title, marginX, currentY);
@@ -246,12 +462,12 @@ export const generatePDF = async (report: Report, signatureDataUrl?: string | nu
             styles: { fontSize: 10, cellPadding: 3, minCellHeight: 20, font: 'helvetica', lineColor: [0, 0, 0], lineWidth: 0.5 },
             margin: { left: marginX, right: marginX }
         });
-        
+
         // @ts-ignore
         currentY = doc.lastAutoTable.finalY + 8;
     };
 
-    addBoxSection('IV. POTENTIAL/ROOT CAUSE(S)', report.root_caused || report.root_cause || '');
+    addBoxSection('IV. POTENTIAL/ROOT CAUSE(S)', report.root_cause || '');
     addBoxSection('V. CORRECTIVE ACTION(S)', report.action_taken || '');
     addBoxSection('VI. PREVENTIVE ACTION(S)', report.preventive_action || '');
 
@@ -262,53 +478,46 @@ export const generatePDF = async (report: Report, signatureDataUrl?: string | nu
         currentY = marginX;
     }
 
-    doc.setLineWidth(0.5);
-    doc.rect(marginX, currentY, contentWidth, 50); // Outer box for signatures
+    const startSignatureY = currentY;
 
-    // Inner line for top section
-    doc.line(marginX, currentY + 15, marginX + contentWidth, currentY + 15);
-    
-    // Middle vertical line
-    doc.line(marginX + (contentWidth / 2), currentY + 15, marginX + (contentWidth / 2), currentY + 50);
+    // Bottom border box for signature area
+    doc.setLineWidth(0.5);
+    doc.rect(marginX, startSignatureY, contentWidth, 50);
 
     doc.setFontSize(10);
-    
-    // Top Section
     doc.setFont('helvetica', 'bold');
-    doc.text('Location: ', marginX + 5, currentY + 6);
+    doc.text('Location: ', marginX + 5, startSignatureY + 6);
     doc.setFont('helvetica', 'normal');
-    doc.text(report.location || report.branch || '.........................', marginX + 25, currentY + 6);
+    doc.text(report.branch || '-', marginX + 25, startSignatureY + 6);
 
     doc.setFont('helvetica', 'bold');
-    doc.text('Date of Prepared: ', marginX + (contentWidth / 2) + 5, currentY + 6);
+    doc.text('Date of Prepared: ', marginX + (contentWidth / 2) + 5, startSignatureY + 6);
     doc.setFont('helvetica', 'normal');
-    doc.text(formatDate(report.date_of_event || new Date().toISOString()), marginX + (contentWidth / 2) + 38, currentY + 6);
+    doc.text(formatDate(report.incident_date), marginX + (contentWidth / 2) + 38, startSignatureY + 6);
 
-    // Bottom Left (Prepared by)
-    doc.text('Prepared by,', marginX + 5, currentY + 22);
-    doc.text('Controller Operation Airside ', marginX + 5, currentY + 30);
-    doc.setLineWidth(0.2);
-    doc.line(marginX + 45, currentY + 31, marginX + 85, currentY + 31);
-    
+    doc.line(marginX, startSignatureY + 15, marginX + contentWidth, startSignatureY + 15);
+    doc.line(marginX + (contentWidth / 2), startSignatureY + 15, marginX + (contentWidth / 2), startSignatureY + 50);
+
+    // Columns headers
+    doc.text('Prepared by,', marginX + (contentWidth / 4), startSignatureY + 22, { align: 'center' });
+    doc.text(report.reporter_title || 'Controller Operation Airside', marginX + (contentWidth / 4), startSignatureY + 30, { align: 'center' });
+
     if (signatureDataUrl) {
-        doc.addImage(signatureDataUrl, 'PNG', marginX + 35, currentY + 32, 30, 10);
+        doc.addImage(signatureDataUrl, 'PNG', marginX + (contentWidth / 4) - 15, startSignatureY + 31, 30, 10);
     }
-    doc.setFont('helvetica', 'bold');
-    doc.text('(' + (report.reporter_name || '...................') + ')', marginX + 5, currentY + 45);
 
-    // Bottom Right (Acknowledged by)
-    const rightMargin = marginX + (contentWidth / 2) + 5;
+    doc.setFont('helvetica', 'bold');
+    doc.text(`( ${report.reporter_name || '...................'} )`, marginX + (contentWidth / 4), startSignatureY + 46, { align: 'center' });
 
     doc.setFont('helvetica', 'normal');
-    // For right alignment calculations
-    doc.text('Acknowlegde by,', marginX + contentWidth - 5, currentY + 22, { align: 'right' });
-    doc.text('Manager of Airside Service', marginX + contentWidth - 5, currentY + 30, { align: 'right' });
-    
-    doc.setFont('helvetica', 'bold');
-    doc.text('( ........................ )', marginX + contentWidth - 5, currentY + 45, { align: 'right' });
+    doc.text('Acknowledge by,', marginX + contentWidth - (contentWidth / 4), startSignatureY + 22, { align: 'center' });
+    doc.text('Manager of Airside Service', marginX + contentWidth - (contentWidth / 4), startSignatureY + 30, { align: 'center' });
 
-    currentY += 55;
-    
+    doc.setFont('helvetica', 'bold');
+    doc.text('( ........................ )', marginX + contentWidth - (contentWidth / 4), startSignatureY + 46, { align: 'center' });
+
+    currentY = startSignatureY + 55;
+
     doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
     doc.text('*) Additional Information (if required/if existing)', marginX, currentY);
@@ -324,7 +533,7 @@ export const generatePDF = async (report: Report, signatureDataUrl?: string | nu
 /**
  * Menghasilkan dokumen Word (.docx) dari data report
  * Word berisi formulir laporan irregularity lengkap dengan signature
- * 
+ *
  * @param report - Object data report yang akan dijadikan Word
  * @param signatureDataUrl - Data URL untuk gambar tanda tangan (optional)
  * @returns Promise yang resolve setelah Word dibuat dan di-download
@@ -334,10 +543,10 @@ export const generatePDF = async (report: Report, signatureDataUrl?: string | nu
  * await generateWord(report, signatureDataUrl);
  * ```
  */
-export const generateWord = async (report: Report, signatureDataUrl?: string | null) => {
-    const { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, WidthType, HeadingLevel, AlignmentType, BorderStyle, ImageRun } = await import('docx');
-    const refNo = generateRefNo(report);
-    
+export const generateWord = async (report: any, signatureDataUrl?: string | null, options: GenerateWordOptions = {}) => {
+    const { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, WidthType, AlignmentType, BorderStyle, ImageRun } = await import('docx');
+    const docData = normalizeWordReport(report);
+
     const createBoldText = (text: string) => new TextRun({ text, bold: true });
 
     // Custom function to create a cell with consistent margins
@@ -352,7 +561,7 @@ export const generateWord = async (report: Report, signatureDataUrl?: string | n
             ...options
         });
     };
-    
+
     // Title Section
     const titleSection = [];
 
@@ -383,9 +592,8 @@ export const generateWord = async (report: Report, signatureDataUrl?: string | n
 
     titleSection.push(
         new Paragraph({
-            children: [createBoldText('IRREGULARITY REPORT FORM')],
+            children: [new TextRun({ text: 'IRREGULARITY REPORT FORM', bold: true, color: '111827', size: 32 })],
             alignment: AlignmentType.CENTER,
-            heading: HeadingLevel.HEADING_2,
             spacing: { after: 100 }
         })
     );
@@ -397,37 +605,37 @@ export const generateWord = async (report: Report, signatureDataUrl?: string | n
             new TableRow({
                 children: [
                     createTextCell("REFERENCE NO", true, { width: { size: 25, type: WidthType.PERCENTAGE } }),
-                    createTextCell(refNo, false, { width: { size: 75, type: WidthType.PERCENTAGE } }),
+                    createTextCell(docData.reference_no || "-", false, { width: { size: 75, type: WidthType.PERCENTAGE } }),
                 ]
             }),
             new TableRow({
                 children: [
                     createTextCell("TO", true),
-                    createTextCell(`SQC ${report.airlines || report.airline || ''} on duty`),
+                    createTextCell(docData.to || "-"),
                 ]
             }),
             new TableRow({
                 children: [
                     createTextCell("FROM", true),
-                    createTextCell("GAPURA OPERATION STAFF"),
+                    createTextCell(docData.from || "-"),
                 ]
             }),
             new TableRow({
                 children: [
                     createTextCell("CC", true),
-                    createTextCell(""),
+                    createTextCell(docData.cc || ""),
                 ]
             }),
             new TableRow({
                 children: [
                     createTextCell("SUBJECT", true),
-                    createTextCell(report.title || ""),
+                    createTextCell(docData.subject || ""),
                 ]
             }),
             new TableRow({
                 children: [
                     createTextCell("ATTACHMENT", true),
-                    createTextCell((report.evidence_urls?.length || (report.evidence_url ? 1 : 0)) ? `${report.evidence_urls?.length || (report.evidence_url ? 1 : 0)} Files` : ""),
+                    createTextCell(docData.attachment || ""),
                 ]
             }),
         ],
@@ -442,25 +650,22 @@ export const generateWord = async (report: Report, signatureDataUrl?: string | n
     ];
 
     const flightDataRows = [
-        ['Date Of Occurrence', formatDate(report.date_of_event || report.created_at)],
-        ['Branch', report.branch || report.station_code || '-'],
-        ['Flight Number', report.flight_number || '-'],
-        ['Aircraft Registration', report.aircraft_reg || '-'],
-        ['Route', report.route || '-'],
-        ['STD/ATD', ''],
-        ['PAX', ''],
-        ['BGE', ''],
-        ['Gate/Parking Stand', report.location || '-'],
-        ['Delay (Code/Duration)*', (report.delay_code || report.delay_duration) ? `${report.delay_code || '-'} / ${report.delay_duration || '-'}` : '-']
+        ['Date Of Occurrence', docData.incident_date || '-', 'STD/ATD', docData.std_atd || ''],
+        ['Branch', docData.branch || '-', 'PAX', docData.pax || ''],
+        ['Flight Number', docData.flight_number || '-', 'BGE', docData.bge || ''],
+        ['Aircraft Registration', docData.aircraft_reg || '-', 'Gate/Parking Stand', docData.gate_stand || '-'],
+        ['Route', docData.route || '-', 'Delay (Code/Duration)*', docData.delay || '-'],
     ];
 
     const flightTable = new Table({
         width: { size: 100, type: WidthType.PERCENTAGE },
-        rows: flightDataRows.map(([label, value]) => 
+        rows: flightDataRows.map(([leftLabel, leftValue, rightLabel, rightValue]) =>
             new TableRow({
                 children: [
-                    createTextCell(label, false, { width: { size: 30, type: WidthType.PERCENTAGE } }),
-                    createTextCell(value, false, { width: { size: 70, type: WidthType.PERCENTAGE } }),
+                    createTextCell(leftLabel, true, { width: { size: 25, type: WidthType.PERCENTAGE } }),
+                    createTextCell(leftValue, false, { width: { size: 25, type: WidthType.PERCENTAGE } }),
+                    createTextCell(rightLabel, true, { width: { size: 25, type: WidthType.PERCENTAGE } }),
+                    createTextCell(rightValue, false, { width: { size: 25, type: WidthType.PERCENTAGE } }),
                 ]
             })
         )
@@ -484,21 +689,23 @@ export const generateWord = async (report: Report, signatureDataUrl?: string | n
         ]
     }));
 
-    officerRows.push(new TableRow({
-        children: [
-            createTextCell("1", false, { alignment: AlignmentType.CENTER }),
-            createTextCell(report.reporter_name || "-"),
-            createTextCell("..................."),
-            createTextCell("..................."),
-        ]
-    }));
+    docData.officers.forEach((officer: any, idx: number) => {
+        officerRows.push(new TableRow({
+            children: [
+                createTextCell(`${idx + 1}`, false, { alignment: AlignmentType.CENTER }),
+                createTextCell(officer.name || "-"),
+                createTextCell(officer.company || ""),
+                createTextCell(officer.function || ""),
+            ]
+        }));
+    });
 
-    for (let i = 2; i <= 10; i++) {
+    for (let i = officerRows.length; i <= 10; i++) {
         officerRows.push(new TableRow({
             children: [
                  createTextCell(`${i}`, false, { alignment: AlignmentType.CENTER }),
                  createTextCell(""),
-                 createTextCell("..................."),
+                 createTextCell(""),
                  createTextCell(""),
             ]
         }));
@@ -531,15 +738,17 @@ export const generateWord = async (report: Report, signatureDataUrl?: string | n
             createTextCell("DESCRIPTION/REMARK", true, { width: { size: 75, type: WidthType.PERCENTAGE }, alignment: AlignmentType.CENTER }),
         ]
     }));
-    
-    chronologyRows.push(new TableRow({
-        children: [
-            createTextCell(""),
-            createTextCell(report.description || ""), 
-        ]
-    }));
 
-    for (let i=0; i<8; i++) {
+    docData.chronology.forEach((entry: any) => {
+        chronologyRows.push(new TableRow({
+            children: [
+                createTextCell(entry.time || "", false, { alignment: AlignmentType.CENTER }),
+                createTextCell(entry.description || ""),
+            ]
+        }));
+    });
+
+    for (let i = chronologyRows.length; i <= 8; i++) {
         chronologyRows.push(new TableRow({
             children: [
                 createTextCell(""),
@@ -566,7 +775,7 @@ export const generateWord = async (report: Report, signatureDataUrl?: string | n
         rows: [
             new TableRow({
                 children: [
-                    createTextCell(report.root_caused || report.root_cause || "\n\n", false)
+                    createTextCell(docData.root_cause || "\n\n", false)
                 ]
             })
         ]
@@ -585,15 +794,7 @@ export const generateWord = async (report: Report, signatureDataUrl?: string | n
         rows: [
             new TableRow({
                 children: [
-                   new TableCell({
-                        children: [
-                            new Paragraph({
-                                children: [new TextRun({ text: report.action_taken ? `1. ${report.action_taken}` : "\n\n" })],
-                                spacing: { before: 40, after: 40 }
-                            })
-                        ],
-                        margins: { top: 50, bottom: 50, left: 100, right: 100 }
-                    })
+                    createTextCell(docData.action_taken || "\n\n", false)
                 ]
             })
         ]
@@ -612,15 +813,7 @@ export const generateWord = async (report: Report, signatureDataUrl?: string | n
         rows: [
             new TableRow({
                 children: [
-                   new TableCell({
-                        children: [
-                            new Paragraph({
-                                children: [new TextRun({ text: report.preventive_action ? `1. ${report.preventive_action}` : "\n\n" })],
-                                spacing: { before: 40, after: 40 }
-                            })
-                        ],
-                        margins: { top: 50, bottom: 50, left: 100, right: 100 }
-                    })
+                    createTextCell(docData.preventive_action || "\n\n", false)
                 ]
             })
         ]
@@ -658,14 +851,14 @@ export const generateWord = async (report: Report, signatureDataUrl?: string | n
                             new Paragraph({
                                 children: [
                                     new TextRun({ text: "Location: ", bold: true, font: "Arial", size: 24 }),
-                                    new TextRun({ text: report.location || report.branch || '.........................', font: "Arial", size: 24 })
+                                    new TextRun({ text: docData.branch || '.........................', font: "Arial", size: 24 })
                                 ],
                                 spacing: { after: 100 }
                             }),
                             new Paragraph({
                                 children: [
                                     new TextRun({ text: "Date of Prepared: ", bold: true, font: "Arial", size: 24 }),
-                                    new TextRun({ text: formatDate(report.date_of_event || new Date().toISOString()), font: "Arial", size: 24 })
+                                    new TextRun({ text: docData.incident_date || '-', font: "Arial", size: 24 })
                                 ],
                                 spacing: { after: 200 }
                             }),
@@ -683,7 +876,7 @@ export const generateWord = async (report: Report, signatureDataUrl?: string | n
                             new Paragraph({ text: "Prepared by,", spacing: { after: 50 }, alignment: AlignmentType.CENTER }),
                             new Paragraph({
                                 children: [
-                                    new TextRun({ text: "Controller Operation Airside", font: "Arial", size: 24 }),
+                                    new TextRun({ text: docData.reporter_title || "Controller Operation Airside", font: "Arial", size: 24 }),
                                 ],
                                 alignment: AlignmentType.CENTER
                             }),
@@ -695,7 +888,7 @@ export const generateWord = async (report: Report, signatureDataUrl?: string | n
                             new Paragraph({
                                 children: [
                                     new TextRun({ text: "(  ", bold: true, font: "Arial", size: 24 }),
-                                    new TextRun({ text: `${report.reporter_name || '...................' }`, bold: true, underline: { type: "single" }, font: "Arial", size: 24 }),
+                                    new TextRun({ text: `${docData.reporter_name || '...................'}`, bold: true, underline: { type: "single" }, font: "Arial", size: 24 }),
                                     new TextRun({ text: "  )", bold: true, font: "Arial", size: 24 }),
                                 ],
                                 alignment: AlignmentType.CENTER
@@ -781,18 +974,21 @@ export const generateWord = async (report: Report, signatureDataUrl?: string | n
                 preventiveActionTable,
                 new Paragraph({ text: "", spacing: { before: 200, after: 200 } }),
                 signatureTable,
-                new Paragraph({ 
+                new Paragraph({
                     children: [new TextRun({ text: "*) Additional Information (if required/if existing)", font: "Arial", size: 20 })],
                     spacing: { before: 100 }
                 }),
-                new Paragraph({ 
+                new Paragraph({
                     children: [new TextRun({ text: "F-OP-02", font: "Arial", size: 20, bold: true })],
-                    spacing: { before: 800 } 
+                    spacing: { before: 800 }
                 })
             ],
         }],
     });
 
     const blob = await Packer.toBlob(doc);
-    saveAs(blob, `Irregularity_Report_${report.flight_number || 'Ref'}.docx`);
+    if (options.download !== false) {
+        saveAs(blob, options.filename || getWordFilename(report));
+    }
+    return blob;
 };

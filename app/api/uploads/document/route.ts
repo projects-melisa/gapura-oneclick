@@ -54,7 +54,9 @@ export async function POST(request: Request) {
 
     const ext = extension || 'tmp';
     const folder = `documents/${payload.id || 'anonymous'}/${randomUUID()}`;
-    const fileName = `${Date.now()}.${ext}`;
+    const rawBaseName = file.name.replace(/\.[^.]+$/, '') || 'document';
+    const safeBaseName = rawBaseName.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 90);
+    const fileName = `${Date.now()}-${safeBaseName}.${ext}`;
     const path = `${folder}/${fileName}`;
 
     // Upload directly to 'evidence' bucket (as general storage for reports)

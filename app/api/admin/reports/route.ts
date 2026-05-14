@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { verifySession } from '@/lib/auth-utils';
 import { validateStatusTransition, getTimestampFieldForStatus, getUserFieldForStatus } from '@/lib/utils/validate-transition';
 import { reportsService } from '@/lib/services/reports-service';
+import { notifyReportClosedEmail } from '@/lib/notifications';
 
 // Ensure Turbopack doesn't expect static manifests for this route
 export const dynamic = 'force-dynamic';
@@ -135,7 +136,7 @@ export async function PATCH(request: Request) {
         }
 
         const newStatus = validation.newStatus!;
-        const updateData: any = {
+        const updateData: Record<string, unknown> = {
             status: newStatus,
             updated_at: new Date().toISOString(),
         };
@@ -178,6 +179,15 @@ export async function PATCH(request: Request) {
 
         if (!updatedReport) {
              return NextResponse.json({ error: 'Gagal mengupdate laporan' }, { status: 500 });
+        }
+
+        if (
+            newStatus === 'CLOSED' &&
+            String(report.status || '').toUpperCase() !== 'CLOSED'
+        ) {
+            notifyReportClosedEmail(updatedReport).catch((notificationError) => {
+                console.warn('[ADMIN_REPORTS] Report closed notification failed:', notificationError);
+            });
         }
 
         return NextResponse.json({ success: true, newStatus });

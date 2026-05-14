@@ -60,7 +60,7 @@ export const STATUS_CONFIG: Record<ReportStatus, {
         color: 'oklch(0.65 0.20 240)',     // Blue
         bgColor: 'oklch(0.65 0.20 240 / 0.1)',
         icon: AlertCircle,
-        description: 'Laporan baru atau terbuka',
+        description: 'New or open report',
         bgClass: 'bg-blue-50',
         textClass: 'text-blue-700',
         borderClass: 'border-blue-200',
@@ -70,7 +70,7 @@ export const STATUS_CONFIG: Record<ReportStatus, {
         color: 'oklch(0.65 0.18 85)',      // Amber
         bgColor: 'oklch(0.65 0.18 85 / 0.1)',
         icon: Clock,
-        description: 'Sedang ditangani analyst',
+        description: 'Being handled by analyst',
         bgClass: 'bg-amber-50',
         textClass: 'text-amber-700',
         borderClass: 'border-amber-200',
@@ -80,7 +80,7 @@ export const STATUS_CONFIG: Record<ReportStatus, {
         color: 'oklch(0.55 0.18 145)',     // Green
         bgColor: 'oklch(0.55 0.18 145 / 0.1)',
         icon: CheckCircle2,
-        description: 'Kasus telah diselesaikan',
+        description: 'Case has been resolved',
         bgClass: 'bg-green-50',
         textClass: 'text-green-700',
         borderClass: 'border-green-200',
@@ -110,7 +110,7 @@ export const PRIORITY_CONFIG: Record<ReportPriority, {
     description: string;
 }> = {
     low: {
-        label: 'Rendah',
+        label: 'Low',
         labelShort: 'Low',
         color: 'oklch(0.55 0.18 145)',
         bgColor: 'oklch(0.55 0.18 145 / 0.1)',
@@ -118,7 +118,7 @@ export const PRIORITY_CONFIG: Record<ReportPriority, {
         description: 'Non-urgent, standard handling',
     },
     medium: {
-        label: 'Sedang',
+        label: 'Medium',
         labelShort: 'Med',
         color: 'oklch(0.65 0.18 85)',
         bgColor: 'oklch(0.65 0.18 85 / 0.1)',
@@ -126,7 +126,7 @@ export const PRIORITY_CONFIG: Record<ReportPriority, {
         description: 'Requires attention within 3 days',
     },
     high: {
-        label: 'Tinggi',
+        label: 'High',
         labelShort: 'High',
         color: 'oklch(0.60 0.18 45)',
         bgColor: 'oklch(0.60 0.18 45 / 0.1)',
@@ -134,7 +134,7 @@ export const PRIORITY_CONFIG: Record<ReportPriority, {
         description: 'Urgent action required within 24 hours',
     },
     urgent: {
-        label: 'Kritis',
+        label: 'Critical',
         labelShort: 'URGENT',
         color: 'oklch(0.55 0.22 25)',
         bgColor: 'oklch(0.55 0.22 25 / 0.1)',
@@ -236,7 +236,7 @@ export function getSlaStatus(slaDeadline: Date | string | null): {
     return {
         isBreached,
         remainingMs,
-        remainingText: isBreached ? `Lewat ${remainingText}` : remainingText,
+        remainingText: isBreached ? `Overdue ${remainingText}` : remainingText,
     };
 }
 

@@ -56,19 +56,19 @@ interface NavContentProps {
 const ROLE_DISPLAY: Record<string, string> = {
     DIVISI_OS: 'Unit Service',
     PARTNER_OS: 'Unit Service',
-    DIVISI_UQ: 'Divisi UQ',
-    PARTNER_UQ: 'Divisi UQ',
+    DIVISI_UQ: 'UQ Division',
+    PARTNER_UQ: 'UQ Division',
     DIVISI_OP: 'Operational Service',
     PARTNER_OP: 'Operational Service',
-    DIVISI_OT: 'Divisi OT',
-    PARTNER_OT: 'Divisi OT',
-    DIVISI_HT: 'Divisi HT',
-    PARTNER_HT: 'Divisi HT',
+    DIVISI_OT: 'OT Division',
+    PARTNER_OT: 'OT Division',
+    DIVISI_HT: 'HT Division',
+    PARTNER_HT: 'HT Division',
     DIVISI_HC: 'Employee',
     PARTNER_HC: 'Employee',
-    DIVISI_ESKALASI: 'Eskalasi',
-    MANAGER_CABANG: 'Manager Cabang',
-    STAFF_CABANG: 'Staff Cabang',
+    DIVISI_ESKALASI: 'Escalation',
+    MANAGER_CABANG: 'Branch Manager',
+    STAFF_CABANG: 'Branch Staff',
     SUPER_ADMIN: 'Super Admin',
     ANALYST: 'Analyst',
 };
@@ -230,7 +230,7 @@ const NavContent = memo(function NavContent({
                         className="w-full flex items-center justify-center gap-1.5 md:gap-2 py-1.5 mb-1.5 rounded-lg text-[9px] md:text-[10px] font-bold uppercase tracking-wide text-[var(--brand-primary)] hover:bg-emerald-50 active:bg-emerald-100 transition-colors"
                     >
                         <Undo2 size={12} />
-                        {switchingOrigin ? '...' : 'Kembali ke Eskalasi'}
+                        {switchingOrigin ? '...' : 'Back to Escalation'}
                     </button>
                 )}
 
@@ -300,7 +300,7 @@ export default function Sidebar({ role }: { role: string }) {
 
             if (!res.ok) {
                 const data = await res.json().catch(() => ({}));
-                throw new Error(data?.error || 'Gagal kembali ke akun eskalasi');
+                throw new Error(data?.error || 'Failed to switch back to escalation');
             }
 
             router.push('/dashboard/eskalasi/select');
@@ -308,7 +308,7 @@ export default function Sidebar({ role }: { role: string }) {
         } catch (error) {
             console.error('Failed to switch back to eskalasi:', error);
             setSwitchingOrigin(false);
-            window.alert(error instanceof Error ? error.message : 'Gagal kembali ke akun eskalasi');
+            window.alert(error instanceof Error ? error.message : 'Failed to switch back to escalation');
         }
     }, [bundleInfo?.origin, router]);
 

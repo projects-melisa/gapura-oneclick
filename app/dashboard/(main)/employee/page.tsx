@@ -36,8 +36,8 @@ async function getPDFExporter() {
 }
 
 async function getWordExporter() {
-    const { generateWord } = await import('@/lib/utils/document-generator');
-    return generateWord;
+    const { downloadLatestSavedWordOrGenerate } = await import('@/lib/utils/document-generator');
+    return downloadLatestSavedWordOrGenerate;
 }
 
 /**
@@ -55,16 +55,15 @@ export default function EmployeeDashboard() {
     const { data: rawData, mutate: refreshReports } = useData<Report[] | { reports: Report[] }>('/api/reports');
     const reports = useMemo(() => {
         if (Array.isArray(rawData)) return rawData;
-        if (rawData && Array.isArray((rawData as any).reports)) return (rawData as any).reports;
+        if (rawData && !Array.isArray(rawData) && Array.isArray(rawData.reports)) return rawData.reports;
         return [];
     }, [rawData]);
 
     const greeting = useMemo(() => {
         const hour = new Date().getHours();
-        if (hour < 12) return 'Selamat Pagi';
-        if (hour < 15) return 'Selamat Siang';
-        if (hour < 18) return 'Selamat Sore';
-        return 'Selamat Malam';
+        if (hour < 12) return 'Good Morning';
+        if (hour < 17) return 'Good Afternoon';
+        return 'Good Evening';
     }, []);
 
     const handleReportClick = useCallback((report: Report) => {
@@ -108,247 +107,232 @@ export default function EmployeeDashboard() {
     return (
         <div className="space-y-8 stagger-children p-6 md:p-8 pb-24">
 
-            {/* 1. KINETIC HEADER */}
-            <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 animate-fade-in-up">
-                <div className="space-y-1">
-                    <div className="flex items-center gap-2 mb-3">
-                        <span className="w-2 h-2 rounded-full bg-[var(--brand-primary)] animate-pulse" />
-                        <p className="text-[10px] font-mono font-bold tracking-[0.2em] uppercase text-[var(--brand-primary)]">
-                            Operasional Bandara
-                        </p>
-                    </div>
-                    <h1 className="text-4xl md:text-5xl font-extrabold tracking-tight text-[var(--text-primary)] font-display">
-                        {greeting}, <span className="bg-clip-text text-transparent bg-gradient-to-r from-[var(--brand-gradient-start)] to-[var(--brand-gradient-end)]">Petugas</span>
+            {/* 1. EDITORIAL HEADER */}
+            <header className="flex flex-col md:flex-row md:items-end justify-between gap-8 border-b border-slate-100 pb-10">
+                <div className="space-y-4 max-w-2xl">
+
+                    <h1 className="text-5xl md:text-6xl font-light tracking-tight text-slate-900 leading-[1.1]">
+                        {greeting}, <span className="italic font-medium text-slate-600">Staff.</span>
                     </h1>
-                    <p className="text-sm font-medium text-[var(--text-secondary)] mt-2">
-                        Kendali Bandara &bull; Dasbor Operasional
+                    <p className="text-[15px] font-medium text-slate-700 mt-4 leading-relaxed">
+                        Welcome to your operational overview. Monitor real-time activities and manage irregularity reports with editorial precision.
                     </p>
                 </div>
 
-                {/* New Report Action — CSS-only animation, no framer-motion */}
-                <div className="hidden md:flex relative group perspective-1000">
-                    <div className="absolute -inset-1 bg-gradient-to-r from-[var(--aurora-1)] to-[var(--aurora-3)] rounded-2xl blur-md opacity-20 group-hover:opacity-60 transition-opacity" />
+                <div className="flex items-center gap-4">
                     <button
                         onClick={() => setShowCreateModal(true)}
-                        className="relative w-full md:w-auto bg-white text-[var(--text-primary)] px-6 py-3 rounded-2xl font-bold text-[11px] tracking-widest uppercase shadow-sm hover:shadow-xl hover:shadow-[var(--brand-primary)]/10 hover:-translate-y-0.5 hover:scale-[1.02] active:scale-[0.98] border border-gray-100 flex items-center gap-3 overflow-hidden transition-all duration-200"
+                        className="group relative px-8 py-4 bg-slate-900 text-white rounded-full font-bold text-[12px] tracking-widest uppercase shadow-xl shadow-slate-200 hover:shadow-indigo-100 hover:-translate-y-1 transition-all duration-300 flex items-center gap-3"
                     >
-                        <div className="absolute inset-0 bg-gradient-to-r from-gray-50/0 via-gray-50/50 to-gray-50/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000 ease-out" />
-                        <div className="bg-gray-50 p-1.5 rounded-xl border border-gray-100">
-                            <Plus size={16} className="text-[var(--brand-primary)]" strokeWidth={2.5} />
-                        </div>
-                        <span className="relative z-10 font-display">
-                            Buat Laporan
-                        </span>
+                        <Plus size={18} strokeWidth={2.5} />
+                        <span>Create Report</span>
                     </button>
                 </div>
             </header>
 
             {/* 2. ASYMMETRIC BENTO GRID — CSS animations replace motion.div */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 md:gap-6">
-
-                {/* Hero Stat: Total - Span 2 */}
-                <div className="md:col-span-2 bg-white rounded-[2rem] p-8 border border-gray-100 shadow-sm relative overflow-hidden group flex flex-col justify-between animate-fade-in-up">
-                    <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-[var(--aurora-1)] to-transparent opacity-5 rounded-full blur-3xl group-hover:opacity-10 transition-opacity duration-1000" />
-
-                    <div className="flex justify-between items-start relative z-10">
-                        <p className="text-[10px] font-mono font-bold text-[var(--text-secondary)] tracking-[0.2em] uppercase">
-                            Semua Laporan
-                        </p>
-                        <div className="p-3 bg-gray-50 rounded-2xl group-hover:bg-white group-hover:shadow-sm transition-all">
-                            <FileText size={20} className="text-[var(--brand-primary)]" />
+            {/* 2. ANALYTIC BENTO GRID */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                {/* Total Reports */}
+                <div className="bg-white p-8 rounded-3xl border border-slate-100 shadow-sm group hover:border-indigo-100 transition-all">
+                    <div className="flex justify-between items-start mb-6">
+                        <div className="p-3 bg-indigo-50 rounded-2xl text-indigo-600">
+                            <FileText size={20} />
                         </div>
+                        <span className="text-[10px] font-bold text-slate-600 uppercase tracking-widest">Total Lifecycle</span>
                     </div>
-                    <div className="mt-8 relative z-10">
-                        <p className="text-6xl font-display font-bold text-[var(--text-primary)] tracking-tighter">
-                            {stats.total}
-                        </p>
-                        <p className="text-sm font-medium text-[var(--text-muted)] mt-2">
-                            Total laporan masuk sistem
-                        </p>
+                    <div className="space-y-1">
+                        <p className="text-5xl font-light text-slate-900 tracking-tighter">{stats.total}</p>
+                        <p className="text-[13px] font-medium text-slate-700">Total active reports in system</p>
                     </div>
                 </div>
 
-                {/* Stat: In Progress */}
-                <div className="md:col-span-1 bg-white rounded-[2rem] p-6 border border-gray-100 shadow-sm relative overflow-hidden group flex flex-col justify-between animate-fade-in-up" style={{ animationDelay: '100ms' }}>
-                    <div className="flex justify-between items-start">
-                        <p className="text-[10px] font-mono font-bold text-[var(--text-secondary)] tracking-[0.2em] uppercase">
-                            Proses
-                        </p>
-                        <div className="p-2.5 bg-amber-50 rounded-xl">
-                            <History size={18} className="text-amber-500" />
+                {/* In Progress */}
+                <div className="bg-white p-8 rounded-3xl border border-slate-100 shadow-sm group hover:border-amber-100 transition-all">
+                    <div className="flex justify-between items-start mb-6">
+                        <div className="p-3 bg-amber-50 rounded-2xl text-amber-600">
+                            <History size={20} />
                         </div>
+                        <span className="text-[10px] font-bold text-slate-600 uppercase tracking-widest">On Progress</span>
                     </div>
-                    <div className="mt-6">
-                        <p className="text-4xl font-display font-extrabold text-[var(--text-primary)]">
-                            {stats.inProgress}
-                        </p>
-                        <div className="h-1.5 w-full bg-gray-50 rounded-full mt-4 overflow-hidden">
+                    <div className="space-y-4">
+                        <p className="text-5xl font-light text-slate-900 tracking-tighter">{stats.inProgress}</p>
+                        <div className="h-1 w-full bg-slate-50 rounded-full overflow-hidden">
                             <div
-                                className="h-full bg-gradient-to-r from-amber-400 to-orange-400 rounded-full transition-all duration-1000 ease-out"
+                                className="h-full bg-amber-500 rounded-full transition-all duration-1000 ease-out"
                                 style={{ width: `${progressWidth}%` }}
                             />
                         </div>
                     </div>
                 </div>
 
-                {/* Stat: Resolved */}
-                <div className="md:col-span-1 bg-white rounded-[2rem] p-6 border border-gray-100 shadow-sm relative overflow-hidden group flex flex-col justify-between animate-fade-in-up" style={{ animationDelay: '200ms' }}>
-                    <div className="flex justify-between items-start">
-                        <p className="text-[10px] font-mono font-bold text-[var(--text-secondary)] tracking-[0.2em] uppercase">
-                            Selesai
-                        </p>
-                        <div className="p-2.5 bg-emerald-50 rounded-xl">
-                            <CheckCircle2 size={18} className="text-emerald-500" />
+                {/* Resolved */}
+                <div className="bg-white p-8 rounded-3xl border border-slate-100 shadow-sm group hover:border-emerald-100 transition-all">
+                    <div className="flex justify-between items-start mb-6">
+                        <div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600">
+                            <CheckCircle2 size={20} />
                         </div>
+                        <span className="text-[10px] font-bold text-slate-600 uppercase tracking-widest">Resolved</span>
                     </div>
-                    <div className="mt-6">
-                        <p className="text-4xl font-display font-extrabold text-[var(--text-primary)]">
-                            {stats.resolved}
-                        </p>
-                        <p className="text-xs font-medium text-[var(--text-muted)] mt-2">
-                            Berhasil diselesaikan
-                        </p>
+                    <div className="space-y-1">
+                        <p className="text-5xl font-light text-slate-900 tracking-tighter">{stats.resolved}</p>
+                        <p className="text-[13px] font-medium text-slate-700">Cases successfully archived</p>
                     </div>
                 </div>
             </div>
 
-            {/* 3. KINETIC DATA NODES (TABLE REDESIGN) */}
-            <div className="space-y-6">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2">
+            {/* 3. REPORT ARCHIVE */}
+            <div className="space-y-8">
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-slate-50">
                     <div>
-                        <h3 className="text-xl font-display font-extrabold flex items-center gap-2 text-[var(--text-primary)]">
-                            <LayoutDashboard size={20} className="text-[var(--brand-primary)]" />
-                            Daftar Laporan
+                        <h3 className="text-2xl font-light text-slate-900 tracking-tight">
+                            Report Archive
                         </h3>
-                        <p className="text-xs text-[var(--text-muted)] mt-1 font-medium ml-7">
-                            Aktivitas dan status laporan terkini
+                        <p className="text-[13px] text-slate-600 mt-1 font-medium">
+                            Manage and track recent irregularity records
                         </p>
                     </div>
 
-                    {/* Floating Toolbar */}
-                    <div className="flex items-center gap-4 bg-white px-4 py-2.5 rounded-2xl border border-gray-100 shadow-sm relative overflow-hidden group">
-                        <div className="flex items-center gap-2 pr-4 border-r border-gray-100">
-                            <div className="h-2 w-2 rounded-full bg-[var(--brand-primary)] animate-pulse"/>
-                            <span className="text-[10px] font-mono font-bold text-[var(--text-secondary)] uppercase tracking-[0.2em]">Live</span>
-                        </div>
-                        <div className="relative flex-1">
-                            <div className="absolute inset-y-0 left-0 flex items-center pointer-events-none text-gray-400 group-focus-within:text-[var(--brand-primary)] transition-colors">
-                                <Search size={14} strokeWidth={3} />
-                            </div>
-                            <input
-                                type="text"
-                                placeholder="Cari ID, Lokasi..."
-                                className="pl-6 w-full sm:w-48 bg-transparent text-sm font-medium focus:outline-none placeholder:text-gray-300 transition-all"
-                            />
-                        </div>
+                    <div className="flex items-center gap-4 bg-slate-50 px-5 py-3 rounded-2xl border border-slate-100 shadow-none group">
+                        <Search size={16} className="text-slate-300 group-focus-within:text-indigo-500 transition-colors" />
+                        <input
+                            type="text"
+                            placeholder="Search records..."
+                            className="bg-transparent text-[13px] font-medium focus:outline-none placeholder:text-slate-300 w-full sm:w-48"
+                        />
                     </div>
                 </div>
 
-                {/* Data Nodes Container */}
-                <div className="flex flex-col gap-3">
-                    {reports.length === 0 ? (
-                         <div className="bg-white rounded-3xl p-12 text-center border border-gray-100 shadow-sm flex flex-col items-center gap-4">
-                            <div className="w-16 h-16 bg-gray-50 rounded-2xl flex items-center justify-center">
-                                <History size={24} className="text-gray-300" />
+                {/* Data Nodes Container — Tabular Ledger Design */}
+                <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm overflow-hidden transition-all duration-500">
+                    {/* Header Row (Desktop Only) */}
+                    <div className="hidden md:grid grid-cols-12 gap-4 px-8 py-5 bg-slate-50/50 border-b border-slate-100">
+                        <div className="col-span-2 text-[10px] font-bold text-slate-600 uppercase tracking-[0.2em]">Reference</div>
+                        <div className="col-span-5 text-[10px] font-bold text-slate-600 uppercase tracking-[0.2em]">Issue Description</div>
+                        <div className="col-span-2 text-[10px] font-bold text-slate-600 uppercase tracking-[0.2em]">Operations</div>
+                        <div className="col-span-2 text-[10px] font-bold text-slate-600 uppercase tracking-[0.2em]">Status</div>
+                        <div className="col-span-1 text-right text-[10px] font-bold text-slate-600 uppercase tracking-[0.2em]">Actions</div>
+                    </div>
+
+                    <div className="divide-y divide-slate-50">
+                        {reports.length === 0 ? (
+                            <div className="p-20 text-center flex flex-col items-center gap-6">
+                                <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-200">
+                                    <History size={28} />
+                                </div>
+                                <div className="space-y-1">
+                                    <p className="text-base font-medium text-slate-800">Archive Empty</p>
+                                    <p className="text-xs text-slate-400">No irregularity records found in your branch.</p>
+                                </div>
                             </div>
-                            <p className="font-display font-bold text-gray-400">Belum ada laporan yang diajukan</p>
-                        </div>
-                    ) : (
-                        reports.map((report, idx) => {
-                            const statusConfig = STATUS_CONFIG[report.status as ReportStatus] || STATUS_CONFIG.OPEN;
-                            const severityKey = report.severity || 'medium';
-
-                            const priorityColor =
-                                severityKey === 'urgent' ? 'text-[var(--accent-coral)] bg-[var(--accent-coral)]/10 ring-[var(--accent-coral)]/20' :
-                                severityKey === 'high' ? 'text-[var(--accent-amber)] bg-[var(--accent-amber)]/10 ring-[var(--accent-amber)]/20' :
-                                severityKey === 'medium' ? 'text-[var(--brand-primary)] bg-[var(--brand-primary)]/10 ring-[var(--brand-primary)]/20' :
-                                'text-emerald-600 bg-emerald-50 ring-emerald-100';
-
-                            return (
-                                <div
-                                    key={report.id}
-                                    onClick={() => handleReportClick(report)}
-                                    className="group relative bg-white hover:bg-gray-50/50 p-4 md:p-5 rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-all duration-300 cursor-pointer flex flex-col md:flex-row md:items-center gap-4 md:gap-6 overflow-hidden animate-fade-in-up"
-                                    style={{ animationDelay: `${idx * 50}ms` }}
-                                >
-                                    {/* Hover Indicator Line */}
-                                    <div className="absolute left-0 top-0 bottom-0 w-1 bg-[var(--brand-primary)] transform scale-y-0 group-hover:scale-y-100 transition-transform origin-center duration-300 rounded-r-full" />
-
-                                    {/* Column 1: ID & Status */}
-                                    <div className="flex items-center gap-4 md:w-1/4 shrink-0 min-w-0">
-                                        <div className={cn("w-2 h-2 rounded-full shadow-[0_0_8px]", statusConfig.textClass?.replace('text-', 'bg-').replace('500', '400'))} />
-                                        <div>
-                                            <span className="font-mono text-xs font-bold text-[var(--text-secondary)] group-hover:text-[var(--brand-primary)] transition-colors">
+                        ) : (
+                            reports.map((report, idx) => {
+                                const statusConfig = STATUS_CONFIG[report.status as ReportStatus] || STATUS_CONFIG.OPEN;
+                                const dateObj = new Date(report.date_of_event || report.event_date || report.created_at);
+                                
+                                return (
+                                    <div
+                                        key={report.id}
+                                        onClick={() => handleReportClick(report)}
+                                        className="group grid grid-cols-1 md:grid-cols-12 gap-4 px-6 md:px-8 py-6 md:py-5 hover:bg-slate-50/80 transition-all duration-300 cursor-pointer items-center relative"
+                                    >
+                                        {/* Column 1: Reference */}
+                                        <div className="col-span-2 flex flex-row md:flex-col items-center md:items-start justify-between md:justify-center gap-2">
+                                            <span className="text-[11px] font-bold text-indigo-500 tracking-wider font-mono">
                                                 #{report.id.slice(0, 8).toUpperCase()}
                                             </span>
-                                            <div className="mt-1.5 flex flex-wrap gap-2">
-                                                <span className={cn(
-                                                    "px-2 py-0.5 rounded border text-[9px] font-extrabold uppercase tracking-widest",
-                                                    statusConfig.bgClass, statusConfig.textClass, statusConfig.borderClass
-                                                )}>
-                                                    {statusConfig.label}
+                                            <div className="text-[11px] md:text-[12px] font-semibold text-slate-600 flex items-center gap-2">
+                                                <span>{dateObj.toLocaleDateString('en-GB', {day: '2-digit', month: 'short'})}</span>
+                                                <span className="md:hidden opacity-50">|</span>
+                                                <span className="md:text-[10px] md:opacity-80">{dateObj.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'})}</span>
+                                            </div>
+                                        </div>
+
+                                        {/* Column 2: Issue Description */}
+                                        <div className="col-span-5 space-y-1.5 min-w-0">
+                                            <div className="flex items-center gap-2">
+                                                {(() => {
+                                                    const cat = (report.category || 'General').toUpperCase();
+                                                    let style = "bg-slate-700 text-white";
+                                                    if (cat.includes('IRREGULARITY')) style = "bg-amber-600 text-white";
+                                                    else if (cat.includes('COMPLAINT')) style = "bg-rose-700 text-white";
+                                                    else if (cat.includes('COMPLIMENT')) style = "bg-emerald-700 text-white";
+                                                    
+                                                    return (
+                                                        <span className={cn(
+                                                            "text-[9px] font-black uppercase tracking-[0.1em] px-2 py-0.5 rounded-md shadow-sm",
+                                                            style
+                                                        )}>
+                                                            {cat}
+                                                        </span>
+                                                    );
+                                                })()}
+                                                {report.flight_number && (
+                                                    <span className="text-[10px] font-bold text-indigo-700 uppercase tracking-widest">
+                                                        &bull; {report.flight_number}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <h4 className="text-[14px] md:text-[15px] font-bold text-slate-800 leading-snug truncate group-hover:text-indigo-600 transition-colors">
+                                                {report.title || report.report || 'Untitled Report'}
+                                            </h4>
+                                        </div>
+
+                                        {/* Column 3: Operations */}
+                                        <div className="col-span-2 hidden md:flex flex-col gap-1">
+                                            <div className="flex items-center gap-1.5 text-[12px] font-bold text-slate-800">
+                                                <MapPin size={12} className="text-indigo-600" />
+                                                <span className="truncate">{report.location || report.branch || '-'}</span>
+                                            </div>
+                                            {report.airline && (
+                                                <span className="text-[10px] text-slate-600 font-bold ml-4 uppercase tracking-tighter truncate">
+                                                    {report.airline}
                                                 </span>
-                                            </div>
+                                            )}
                                         </div>
-                                    </div>
 
-                                    {/* Column 2: Details */}
-                                    <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-2 mb-1">
-                                            <div className={cn("text-[9px] font-bold px-1.5 py-0.5 rounded-md uppercase tracking-wide flex items-center gap-1 ring-1 inset-ring", priorityColor)}>
-                                                <AlertCircle size={8} strokeWidth={3} />
-                                                {severityKey}
-                                            </div>
-                                        </div>
-                                        <p className="font-display font-bold text-[var(--text-primary)] group-hover:text-[var(--brand-primary)] transition-colors truncate text-sm md:text-base">
-                                            {report.title}
-                                        </p>
-                                        <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] mt-1">
-                                            <MapPin size={12} className="shrink-0" />
-                                            <span className="truncate">{report.location || report.stations?.name}</span>
-                                        </div>
-                                    </div>
-
-                                    {/* Column 3: Time & Actions */}
-                                    <div className="flex items-center justify-between md:justify-end gap-4 sm:gap-6 md:w-1/4 shrink-0 min-w-0 border-t md:border-t-0 border-gray-50 pt-3 md:pt-0 mt-2 md:mt-0">
-                                        <div className="flex flex-col text-left md:text-right">
-                                            <span className="font-mono text-xs font-bold text-[var(--text-secondary)]">
-                                                {new Date(report.created_at).toLocaleDateString('id-ID', {day: '2-digit', month: 'short', year: 'numeric'})}
-                                            </span>
-                                            <span className="text-[10px] font-medium text-[var(--text-muted)] mt-0.5 uppercase tracking-widest">
-                                                {new Date(report.created_at).toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit'})}
+                                        {/* Column 4: Status */}
+                                        <div className="col-span-2 flex items-center">
+                                            <span className={cn(
+                                                "px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border transition-all duration-300 group-hover:shadow-sm",
+                                                statusConfig.bgClass, statusConfig.textClass, statusConfig.borderClass
+                                            )}>
+                                                {statusConfig.label}
                                             </span>
                                         </div>
 
-                                        <div className="relative" onClick={(e) => e.stopPropagation()}>
-                                            <DropdownMenu>
-                                                <DropdownMenuTrigger asChild>
-                                                    <button className="w-8 h-8 rounded-xl bg-gray-50 flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--brand-primary)] hover:text-white transition-all duration-300" disabled={exportingId === report.id}>
-                                                        {exportingId === report.id ? <div className="w-4 h-4 border-2 border-gray-300 border-t-[var(--brand-primary)] rounded-full animate-spin" /> : <MoreHorizontal size={16} />}
-                                                    </button>
-                                                </DropdownMenuTrigger>
-                                                <DropdownMenuContent align="end" className="w-48 rounded-xl p-1 shadow-xl border-gray-100">
-                                                    <DropdownMenuItem onClick={() => handleReportClick(report)} className="rounded-lg text-xs font-medium cursor-pointer focus:bg-gray-50">
-                                                        <Eye className="mr-2 h-4 w-4 text-[var(--text-secondary)]" />
-                                                        <span>Lihat Detail</span>
-                                                    </DropdownMenuItem>
-                                                    <div className="h-px bg-gray-100 my-1 mx-2" />
-                                                    <DropdownMenuItem onClick={() => handleExportPDF(report)} className="rounded-lg text-xs font-medium cursor-pointer focus:bg-red-50 text-red-600" disabled={exportingId === report.id}>
-                                                        <FileType className="mr-2 h-4 w-4" />
-                                                        <span>{exportingId === report.id ? 'Memuat...' : 'Download PDF'}</span>
-                                                    </DropdownMenuItem>
-                                                    <DropdownMenuItem onClick={() => handleExportWord(report)} className="rounded-lg text-xs font-medium cursor-pointer focus:bg-blue-50 text-blue-600" disabled={exportingId === report.id}>
-                                                        <FileText className="mr-2 h-4 w-4" />
-                                                        <span>{exportingId === report.id ? 'Memuat...' : 'Download Word'}</span>
-                                                    </DropdownMenuItem>
-                                                </DropdownMenuContent>
-                                            </DropdownMenu>
+                                        {/* Column 5: Actions */}
+                                        <div className="col-span-1 flex justify-end items-center gap-3">
+                                            <button 
+                                                onClick={(e) => { e.stopPropagation(); handleReportClick(report); }}
+                                                className="hidden md:flex w-8 h-8 rounded-full bg-white border border-slate-100 text-slate-400 items-center justify-center hover:bg-slate-900 hover:text-white hover:border-slate-900 transition-all duration-300"
+                                            >
+                                                <Eye size={14} />
+                                            </button>
+                                            
+                                            <div onClick={(e) => e.stopPropagation()}>
+                                                <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild>
+                                                        <button className="w-8 h-8 rounded-full bg-white border border-slate-100 flex items-center justify-center text-slate-400 hover:border-indigo-200 hover:text-indigo-600 transition-all duration-300 shadow-sm">
+                                                            <MoreHorizontal size={14} />
+                                                        </button>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end" className="w-48 rounded-2xl p-2 shadow-xl border-slate-100">
+                                                        <DropdownMenuItem onClick={() => handleExportPDF(report)} className="rounded-xl p-3 text-xs font-bold uppercase tracking-widest text-rose-600 focus:bg-rose-50">
+                                                            <FileType className="mr-3 h-4 w-4" /> Export PDF
+                                                        </DropdownMenuItem>
+                                                        <DropdownMenuItem onClick={() => handleExportWord(report)} className="rounded-xl p-3 text-xs font-bold uppercase tracking-widest text-indigo-600 focus:bg-indigo-50">
+                                                            <FileText className="mr-3 h-4 w-4" /> Export DOCX
+                                                        </DropdownMenuItem>
+                                                    </DropdownMenuContent>
+                                                </DropdownMenu>
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
-                            );
-                        })
-                    )}
+                                );
+                            })
+                        )}
+                    </div>
                 </div>
             </div>
 

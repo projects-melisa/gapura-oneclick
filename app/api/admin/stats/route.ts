@@ -3,7 +3,6 @@ import { cookies } from 'next/headers';
 import { verifySession } from '@/lib/auth-utils';
 import { supabase } from '@/lib/supabase';
 import { reportsService } from '@/lib/services/reports-service';
-import { Report } from '@/types';
 import { REPORT_STATUS } from '@/lib/constants/report-status';
 
 export async function GET(request: Request) {
@@ -52,8 +51,9 @@ export async function GET(request: Request) {
         const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7);
         const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-        // Fetch reports from Google Sheets (cached)
-        const reports = await reportsService.getReports();
+        // Fetch directly from the live Google Sheets source so admin stats match
+        // the current spreadsheet schema and values.
+        const reports = await reportsService.getReports({ source: 'sheets' });
 
         // Filter reports by date
         let filteredReports = reports;
@@ -157,6 +157,12 @@ export async function GET(request: Request) {
                 activeUsers: activeUsers || 0,
                 resolutionRate,
                 slaBreachCount,
+            },
+            severity: {
+                'TOP RISK': criticalSeverity,
+                HIGH: highSeverity,
+                MEDIUM: mediumSeverity,
+                LOW: lowSeverity,
             },
             severityBreakdown: {
                 critical: criticalSeverity,

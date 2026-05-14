@@ -79,7 +79,7 @@ export default function LoginPage() {
                         <em>&quot;One Click&quot;</em> Irregularity Report
                     </h1>
                     <p className="text-white/80 text-base xl:text-lg max-w-md">
-                        Sistem pelaporan terintegrasi untuk pelaporan, pelacakan, dan penyelesaian masalah operasional penerbangan.
+                        Integrated system for reporting, tracking, and resolving aviation operational irregularities.
                     </p>
                 </div>
 
@@ -99,16 +99,16 @@ export default function LoginPage() {
                             className="object-contain w-[132px] h-auto"
                         />
                         <div className="mt-5">
-                            <h1 className="text-[1.9rem] font-bold tracking-[-0.04em] text-slate-900">Selamat Datang</h1>
+                            <h1 className="text-[1.9rem] font-bold tracking-[-0.04em] text-slate-900">Welcome Back</h1>
                             <p className="mt-2 text-sm leading-6 text-slate-600">
-                                Masuk ke OneClick untuk pelaporan dan tindak lanjut irregularity report.
+                                Sign in to OneClick for irregularity reporting and follow-up actions.
                             </p>
                         </div>
                     </div>
 
                     <div className="mb-6 hidden lg:block sm:mb-8">
-                        <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Selamat Datang</h1>
-                        <p className="text-gray-500 mt-1.5 sm:mt-2 text-sm sm:text-base">Masuk ke platform OneClick Anda</p>
+                        <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Welcome Back</h1>
+                        <p className="text-gray-500 mt-1.5 sm:mt-2 text-sm sm:text-base">Sign in to your OneClick platform</p>
                     </div>
 
                     <LoginFormLoader />

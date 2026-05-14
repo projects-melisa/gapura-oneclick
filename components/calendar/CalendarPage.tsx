@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
-import { GlassCard } from '@/components/ui/GlassCard';
 import { CalendarHeader } from './CalendarHeader';
 import { QuickEditPopover } from './QuickEditPopover';
 import { EventModal } from './EventModal';
@@ -243,8 +242,8 @@ export function CalendarPage({
     : 'Jadwal bersama untuk kegiatan dan koordinasi');
 
   return (
-    <div className="min-h-screen p-4 md:p-6">
-      <div className="max-w-7xl mx-auto space-y-5 md:space-y-6 stagger-children">
+    <div className="min-h-screen w-full p-4 md:p-6">
+      <div className="w-full max-w-none space-y-5 md:space-y-6 stagger-children">
         {/* Page header */}
         <div className="animate-fade-in-up">
           <h1 className="text-2xl md:text-3xl font-bold font-display tracking-tight text-[var(--text-primary)]">
@@ -274,7 +273,7 @@ export function CalendarPage({
         )}
 
         {/* Calendar card */}
-        <GlassCard className="p-4 md:p-6 animate-fade-in-up" hover={false}>
+        <section className="animate-fade-in-up w-full rounded-2xl border border-[var(--surface-4)] bg-[var(--surface-1)] p-4 shadow-sm md:p-6">
           <CalendarHeader
             currentDate={currentDate}
             currentView={currentView}
@@ -301,7 +300,7 @@ export function CalendarPage({
               loading={loading}
             />
           </div>
-        </GlassCard>
+        </section>
       </div>
 
       {/* Modals */}

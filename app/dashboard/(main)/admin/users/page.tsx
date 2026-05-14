@@ -1,12 +1,36 @@
 'use client';
-import { useEffect, useState, useCallback } from 'react';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-    Users, Search, RefreshCw, Check, X, Shield, User,
-    Filter, ChevronDown, Mail, Building2,
-    Eye, Wrench, Star, Edit2, Save, Plus, Layers
+    AlertCircle,
+    Building2,
+    Check,
+    ChevronDown,
+    Clock3,
+    Edit2,
+    Eye,
+    Filter,
+    Mail,
+    MapPin,
+    Phone,
+    Plus,
+    RefreshCw,
+    Save,
+    Search,
+    Shield,
+    SlidersHorizontal,
+    User,
+    UserCheck,
+    UserX,
+    Users,
+    Wrench,
+    X,
+    Zap,
 } from 'lucide-react';
-import type { UserRole, DivisionType } from '@/types';
+import type { DivisionType, UserRole } from '@/types';
+
+type AccountStatus = 'pending' | 'active' | 'rejected' | 'suspended';
 
 interface UserData {
     id: string;
@@ -16,107 +40,132 @@ interface UserData {
     phone: string;
     role: UserRole;
     division: DivisionType;
-    status: 'pending' | 'active' | 'rejected';
+    status: AccountStatus;
+    station_id: string | null;
+    unit_id: string | null;
+    position_id: string | null;
+    avatar_url: string | null;
     created_at: string;
-    stations: { code: string; name: string } | null;
+    updated_at: string;
+    stations: { id: string; code: string; name: string } | null;
     units: { name: string } | null;
-    positions: { name: string } | null;
+    positions: { name: string; level?: number | null } | null;
 }
 
-const statusConfig = {
-    pending: { label: 'Pending', color: 'bg-amber-100 text-amber-700 border-amber-200' },
-    active: { label: 'Aktif', color: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
-    rejected: { label: 'Ditolak', color: 'bg-red-100 text-red-700 border-red-200' },
-};
+interface MasterOption {
+    id: string;
+    code?: string;
+    name: string;
+    level?: number;
+}
 
-const roleConfig: Record<UserRole, { label: string; color: string; icon: typeof User }> = {
-    DIVISI_OS: { label: 'Divisi OS', color: 'bg-blue-100 text-blue-700', icon: Eye },
-    DIVISI_OT: { label: 'Divisi OT', color: 'bg-orange-100 text-orange-700', icon: Wrench },
-    DIVISI_OP: { label: 'Divisi OP', color: 'bg-teal-100 text-teal-700', icon: User },
-    DIVISI_UQ: { label: 'Divisi UQ', color: 'bg-pink-100 text-pink-700', icon: Shield },
-    DIVISI_HC: { label: 'Divisi HC (legacy)', color: 'bg-violet-100 text-violet-700', icon: Building2 },
-    DIVISI_HT: { label: 'Divisi HT', color: 'bg-sky-100 text-sky-700', icon: User },
-    DIVISI_ESKALASI: { label: 'Divisi Eskalasi', color: 'bg-indigo-100 text-indigo-700', icon: Layers },
-    ANALYST: { label: 'Analyst', color: 'bg-indigo-100 text-indigo-700', icon: Star },
-    SUPER_ADMIN: { label: 'Super Admin', color: 'bg-purple-100 text-purple-700', icon: Shield },
-    MANAGER_CABANG: { label: 'Manager Cabang', color: 'bg-emerald-100 text-emerald-700', icon: Shield },
-    STAFF_CABANG: { label: 'Staff Cabang', color: 'bg-gray-100 text-gray-700', icon: User },
+const roleConfig: Record<UserRole, { label: string; tone: string; icon: typeof User }> = {
+    SUPER_ADMIN: { label: 'Super Admin', tone: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: Shield },
+    ANALYST: { label: 'Analyst', tone: 'bg-indigo-50 text-indigo-700 border-indigo-100', icon: Zap },
+    DIVISI_OS: { label: 'Divisi OS', tone: 'bg-sky-50 text-sky-700 border-sky-100', icon: Eye },
+    DIVISI_OT: { label: 'Divisi OT', tone: 'bg-orange-50 text-orange-700 border-orange-100', icon: Wrench },
+    DIVISI_OP: { label: 'Divisi OP', tone: 'bg-teal-50 text-teal-700 border-teal-100', icon: UserCheck },
+    DIVISI_UQ: { label: 'Divisi UQ', tone: 'bg-rose-50 text-rose-700 border-rose-100', icon: Shield },
+    DIVISI_HC: { label: 'Divisi HC', tone: 'bg-violet-50 text-violet-700 border-violet-100', icon: Building2 },
+    DIVISI_HT: { label: 'Divisi HT', tone: 'bg-cyan-50 text-cyan-700 border-cyan-100', icon: User },
+    DIVISI_ESKALASI: { label: 'Divisi Eskalasi', tone: 'bg-indigo-50 text-indigo-700 border-indigo-100', icon: AlertCircle },
+    MANAGER_CABANG: { label: 'Manager Cabang', tone: 'bg-emerald-50 text-emerald-700 border-emerald-100', icon: Shield },
+    STAFF_CABANG: { label: 'Staff Cabang', tone: 'bg-slate-100 text-slate-700 border-slate-200', icon: User },
 };
 
 const divisionConfig: Record<DivisionType, string> = {
-    GENERAL: 'Umum',
+    GENERAL: 'General',
     OS: 'Operational Services',
-    OT: 'Teknik (GSE)',
+    OT: 'Teknik / GSE',
     OP: 'Operasi',
     UQ: 'Quality',
-    HC: 'HC (legacy)',
+    HC: 'Human Capital',
     HT: 'Human Training',
 };
 
-// --- Edit User Modal Component ---
-function EditUserModal({ user, onClose, onSave, isLoading }: { 
-    user: UserData, 
-    onClose: () => void, 
-    onSave: (data: { role: UserRole, division: DivisionType }) => void,
-    isLoading: boolean
+const statusConfig: Record<AccountStatus, { label: string; tone: string; icon: typeof Clock3 }> = {
+    pending: { label: 'Pending Approval', tone: 'bg-amber-50 text-amber-700 border-amber-200', icon: Clock3 },
+    active: { label: 'Aktif', tone: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: UserCheck },
+    rejected: { label: 'Ditolak', tone: 'bg-red-50 text-red-700 border-red-200', icon: UserX },
+    suspended: { label: 'Suspended', tone: 'bg-zinc-100 text-zinc-700 border-zinc-200', icon: Shield },
+};
+
+const roleOptions = Object.keys(roleConfig) as UserRole[];
+const divisionOptions = Object.keys(divisionConfig) as DivisionType[];
+
+function formatDate(value?: string | null) {
+    if (!value) return '-';
+    return new Intl.DateTimeFormat('id-ID', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'Asia/Jakarta',
+    }).format(new Date(value));
+}
+
+function Badge({ children, className }: { children: React.ReactNode; className: string }) {
+    return <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${className}`}>{children}</span>;
+}
+
+function InfoLine({ icon: Icon, label, value }: { icon: typeof User; label: string; value?: string | number | null }) {
+    return (
+        <div className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2">
+            <Icon className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+            <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
+                <p className="break-words text-sm font-semibold text-slate-800">{value || '-'}</p>
+            </div>
+        </div>
+    );
+}
+
+function EditUserModal({
+    user,
+    onClose,
+    onSave,
+    isLoading,
+}: {
+    user: UserData;
+    onClose: () => void;
+    onSave: (data: { role: UserRole; division: DivisionType }) => void;
+    isLoading: boolean;
 }) {
     const [role, setRole] = useState<UserRole>(user.role);
     const [division, setDivision] = useState<DivisionType>(user.division || 'GENERAL');
 
     return (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 animate-scale-in">
-                <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-lg font-bold text-gray-900">Edit User</h3>
-                    <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg transition-colors">
-                        <X size={20} />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-500/30 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+                <div className="mb-6 flex items-start justify-between gap-4">
+                    <div>
+                        <p className="text-xs font-bold uppercase tracking-[0.22em] text-slate-400">Edit akun</p>
+                        <h3 className="text-xl font-bold text-slate-900">{user.full_name}</h3>
+                    </div>
+                    <button onClick={onClose} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100">
+                        <X size={18} />
                     </button>
                 </div>
 
                 <div className="space-y-4">
+                    <InfoLine icon={Mail} label="Email" value={user.email} />
                     <div>
-                        <label className="block text-xs font-bold uppercase text-gray-500 mb-1">Nama Lengkap</label>
-                        <p className="font-semibold text-gray-900">{user.full_name}</p>
+                        <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">Role</label>
+                        <select value={role} onChange={(e) => setRole(e.target.value as UserRole)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-semibold outline-none focus:border-emerald-500">
+                            {roleOptions.map((item) => <option key={item} value={item}>{roleConfig[item].label}</option>)}
+                        </select>
                     </div>
-
                     <div>
-                         <label className="block text-xs font-bold uppercase text-gray-500 mb-2">Role</label>
-                         <select 
-                            value={role} 
-                            onChange={(e) => setRole(e.target.value as UserRole)}
-                            className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 font-medium focus:ring-2 focus:ring-blue-500/20 outline-none"
-                        >
-                            {Object.entries(roleConfig).map(([key, config]) => (
-                                <option key={key} value={key}>{config.label}</option>
-                            ))}
-                         </select>
-                    </div>
-
-                    <div>
-                         <label className="block text-xs font-bold uppercase text-gray-500 mb-2">Divisi</label>
-                         <select 
-                            value={division} 
-                            onChange={(e) => setDivision(e.target.value as DivisionType)}
-                            className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 font-medium focus:ring-2 focus:ring-blue-500/20 outline-none"
-                        >
-                            {Object.entries(divisionConfig).map(([key, label]) => (
-                                <option key={key} value={key}>{label}</option>
-                            ))}
-                         </select>
+                        <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">Divisi</label>
+                        <select value={division} onChange={(e) => setDivision(e.target.value as DivisionType)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-semibold outline-none focus:border-emerald-500">
+                            {divisionOptions.map((item) => <option key={item} value={item}>{divisionConfig[item]}</option>)}
+                        </select>
                     </div>
                 </div>
 
-                <div className="flex gap-3 mt-8">
-                    <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-600 font-semibold hover:bg-gray-50">
-                        Batal
-                    </button>
-                    <button 
-                        onClick={() => onSave({ role, division })}
-                        disabled={isLoading}
-                        className="flex-1 py-2.5 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 flex items-center justify-center gap-2"
-                    >
-                        {isLoading ? <RefreshCw className="animate-spin" size={18} /> : <Save size={18} />}
-                        Simpan Perubahan
+                <div className="mt-7 flex gap-3">
+                    <button onClick={onClose} className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50">Batal</button>
+                    <button onClick={() => onSave({ role, division })} disabled={isLoading} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60">
+                        {isLoading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                        Simpan
                     </button>
                 </div>
             </div>
@@ -124,53 +173,55 @@ function EditUserModal({ user, onClose, onSave, isLoading }: {
     );
 }
 
-// --- Add Staff Modal (Manager & Super Admin) ---
-function AddStaffModal({
+function AddUserModal({
     onClose,
     onCreated,
-    isManager,
+    isSuperAdmin,
 }: {
     onClose: () => void;
-    onCreated: (pwd: string) => void;
-    isManager: boolean;
+    onCreated: () => void;
+    isSuperAdmin: boolean;
 }) {
-    const [email, setEmail] = useState('');
-    const [fullName, setFullName] = useState('');
-    const [nik, setNik] = useState('');
-    const [phone, setPhone] = useState('');
-    const [positionId, setPositionId] = useState('');
-    const [unitId, setUnitId] = useState<string | null>(null);
-    const [positions, setPositions] = useState<{ id: string; name: string }[]>([]);
-    const [units, setUnits] = useState<{ id: string; name: string }[]>([]);
-    const [activate, setActivate] = useState(false);
+    const [form, setForm] = useState({
+        email: '',
+        full_name: '',
+        nik: '',
+        phone: '',
+        station_id: '',
+        unit_id: '',
+        position_id: '',
+        role: 'STAFF_CABANG' as UserRole,
+        division: 'GENERAL' as DivisionType,
+        activate: false,
+    });
+    const [stations, setStations] = useState<MasterOption[]>([]);
+    const [positions, setPositions] = useState<MasterOption[]>([]);
+    const [units, setUnits] = useState<MasterOption[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         const controller = new AbortController();
-        const { signal } = controller;
-
         const load = async () => {
-            try {
-                const [pos, un] = await Promise.all([
-                    fetch('/api/master-data?type=positions', { signal }).then(r => r.json()).catch(() => []),
-                    fetch('/api/master-data?type=units', { signal }).then(r => r.json()).catch(() => []),
-                ]);
-                setPositions(Array.isArray(pos) ? pos : []);
-                setUnits(Array.isArray(un) ? un : []);
-            } catch (err) {
-                if (err instanceof DOMException && err.name === 'AbortError') return;
-            }
+            const [stationRows, positionRows, unitRows] = await Promise.all([
+                fetch('/api/master-data?type=stations', { signal: controller.signal }).then((r) => r.json()).catch(() => []),
+                fetch('/api/master-data?type=positions', { signal: controller.signal }).then((r) => r.json()).catch(() => []),
+                fetch('/api/master-data?type=units', { signal: controller.signal }).then((r) => r.json()).catch(() => []),
+            ]);
+            setStations(Array.isArray(stationRows) ? stationRows : []);
+            setPositions(Array.isArray(positionRows) ? positionRows : []);
+            setUnits(Array.isArray(unitRows) ? unitRows : []);
         };
         load();
-
         return () => controller.abort();
     }, []);
 
+    const update = (key: keyof typeof form, value: string | boolean) => setForm((prev) => ({ ...prev, [key]: value }));
+
     const handleCreate = async () => {
         setError(null);
-        if (!email || !fullName || !nik || !phone || !positionId) {
-            setError('Lengkapi semua field wajib');
+        if (!form.email || !form.full_name || !form.nik || !form.phone || !form.position_id || (isSuperAdmin && !form.station_id)) {
+            setError('Lengkapi semua field wajib.');
             return;
         }
         setLoading(true);
@@ -179,87 +230,100 @@ function AddStaffModal({
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    email,
-                    full_name: fullName,
-                    nik,
-                    phone,
-                    position_id: positionId,
-                    unit_id: unitId,
-                    activate,
+                    ...form,
+                    unit_id: form.unit_id || null,
+                    station_id: form.station_id || undefined,
                 }),
             });
             const data = await res.json();
-            if (!res.ok) {
-                setError(data.error || 'Gagal membuat staff');
-            } else {
-                onCreated(data.temporaryPassword || '-');
-            }
-        } catch {
-            setError('Kesalahan jaringan');
+            if (!res.ok) throw new Error(data.error || 'Gagal membuat user');
+            onCreated();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Kesalahan jaringan');
         } finally {
             setLoading(false);
         }
     };
 
     return (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6">
-                <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-lg font-bold text-gray-900">{isManager ? 'Tambah Staff Cabang' : 'Tambah User'}</h3>
-                    <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-500/30 p-4 backdrop-blur-sm">
+            <div className="my-8 w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+                <div className="mb-5 flex items-start justify-between gap-4">
+                    <div>
+                        <p className="text-xs font-bold uppercase tracking-[0.22em] text-emerald-600">Tambah akun</p>
+                        <h3 className="text-xl font-bold text-slate-900">{isSuperAdmin ? 'Tambah user sistem' : 'Tambah staff cabang'}</h3>
+                    </div>
+                    <button onClick={onClose} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100">
                         <X size={18} />
                     </button>
                 </div>
-                {error && (
-                    <div className="mb-4 p-3 rounded-xl bg-red-50 text-red-700 border border-red-200 text-sm">{error}</div>
-                )}
-                <div className="grid grid-cols-1 gap-4">
-                    <div>
-                        <label className="block text-xs font-bold uppercase text-gray-500 mb-1">Nama Lengkap</label>
-                        <input className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:ring-2 focus:ring-blue-500/20 outline-none" value={fullName} onChange={e => setFullName(e.target.value)} />
-                    </div>
-                    <div>
-                        <label className="block text-xs font-bold uppercase text-gray-500 mb-1">Email</label>
-                        <input className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:ring-2 focus:ring-blue-500/20 outline-none" value={email} onChange={e => setEmail(e.target.value)} />
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                        <div>
-                            <label className="block text-xs font-bold uppercase text-gray-500 mb-1">NIK</label>
-                            <input className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:ring-2 focus:ring-blue-500/20 outline-none" value={nik} onChange={e => setNik(e.target.value)} />
-                        </div>
-                        <div>
-                            <label className="block text-xs font-bold uppercase text-gray-500 mb-1">HP</label>
-                            <input className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:ring-2 focus:ring-blue-500/20 outline-none" value={phone} onChange={e => setPhone(e.target.value)} />
-                        </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                        <div>
-                            <label className="block text-xs font-bold uppercase text-gray-500 mb-1">Posisi</label>
-                            <select className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:ring-2 focus:ring-blue-500/20 outline-none" value={positionId} onChange={e => setPositionId(e.target.value)}>
-                                <option value="">Pilih posisi</option>
-                                {positions.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {error && <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</div>}
+                <div className="grid gap-4 md:grid-cols-2">
+                    <label className="space-y-1.5">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Nama lengkap</span>
+                        <input value={form.full_name} onChange={(e) => update('full_name', e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-emerald-500" />
+                    </label>
+                    <label className="space-y-1.5">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Email</span>
+                        <input value={form.email} onChange={(e) => update('email', e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-emerald-500" />
+                    </label>
+                    <label className="space-y-1.5">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-500">NIK</span>
+                        <input value={form.nik} onChange={(e) => update('nik', e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-emerald-500" />
+                    </label>
+                    <label className="space-y-1.5">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Nomor HP</span>
+                        <input value={form.phone} onChange={(e) => update('phone', e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-emerald-500" />
+                    </label>
+                    {isSuperAdmin && (
+                        <>
+                            <label className="space-y-1.5">
+                                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Cabang</span>
+                                <select value={form.station_id} onChange={(e) => update('station_id', e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-emerald-500">
+                                    <option value="">Pilih cabang</option>
+                                    {stations.map((station) => <option key={station.id} value={station.id}>{station.code ? `${station.code} - ` : ''}{station.name}</option>)}
+                                </select>
+                            </label>
+                            <label className="space-y-1.5">
+                                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Role</span>
+                                <select value={form.role} onChange={(e) => update('role', e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-emerald-500">
+                                    {roleOptions.map((role) => <option key={role} value={role}>{roleConfig[role].label}</option>)}
+                                </select>
+                            </label>
+                        </>
+                    )}
+                    <label className="space-y-1.5">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Posisi</span>
+                        <select value={form.position_id} onChange={(e) => update('position_id', e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-emerald-500">
+                            <option value="">Pilih posisi</option>
+                            {positions.map((position) => <option key={position.id} value={position.id}>{position.name}</option>)}
+                        </select>
+                    </label>
+                    <label className="space-y-1.5">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Unit</span>
+                        <select value={form.unit_id} onChange={(e) => update('unit_id', e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-emerald-500">
+                            <option value="">Tidak ada / GPS</option>
+                            {units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+                        </select>
+                    </label>
+                    {isSuperAdmin && (
+                        <label className="space-y-1.5">
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Divisi</span>
+                            <select value={form.division} onChange={(e) => update('division', e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-emerald-500">
+                                {divisionOptions.map((division) => <option key={division} value={division}>{divisionConfig[division]}</option>)}
                             </select>
-                        </div>
-                        <div>
-                            <label className="block text-xs font-bold uppercase text-gray-500 mb-1">Unit (opsional)</label>
-                            <select className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:ring-2 focus:ring-blue-500/20 outline-none" value={unitId || ''} onChange={e => setUnitId(e.target.value || null)}>
-                                <option value="">-</option>
-                                {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-                            </select>
-                        </div>
-                    </div>
-                    <label className="inline-flex items-center gap-2 mt-1 select-none">
-                        <input type="checkbox" checked={activate} onChange={e => setActivate(e.target.checked)} />
-                        <span className="text-sm">Aktifkan langsung</span>
+                        </label>
+                    )}
+                    <label className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                        <input type="checkbox" checked={form.activate} onChange={(e) => update('activate', e.target.checked)} />
+                        <span className="text-sm font-semibold text-slate-700">Aktifkan langsung tanpa approval</span>
                     </label>
                 </div>
-                <div className="flex gap-3 mt-6">
-                    <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-600 font-semibold hover:bg-gray-50">
-                        Batal
-                    </button>
-                    <button onClick={handleCreate} disabled={loading} className="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold hover:bg-emerald-700 flex items-center justify-center gap-2">
-                        {loading ? <RefreshCw className="animate-spin" size={18} /> : <Plus size={18} />}
-                        Buat
+                <div className="mt-6 flex gap-3">
+                    <button onClick={onClose} className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50">Batal</button>
+                    <button onClick={handleCreate} disabled={loading} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60">
+                        {loading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                        Buat user
                     </button>
                 </div>
             </div>
@@ -267,36 +331,36 @@ function AddStaffModal({
     );
 }
 
-
 export default function AdminUsersPage() {
     const router = useRouter();
     const [users, setUsers] = useState<UserData[]>([]);
     const [loading, setLoading] = useState(true);
-    const [filter, setFilter] = useState('all');
-    const [search, setSearch] = useState('');
-    const [actionLoading, setActionLoading] = useState<string | null>(null);
-    const [editingUser, setEditingUser] = useState<UserData | null>(null);
     const [authorized, setAuthorized] = useState<boolean | null>(null);
     const [userRole, setUserRole] = useState<UserRole | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [activeTab, setActiveTab] = useState<'all' | 'pending'>('all');
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const [search, setSearch] = useState('');
+    const [statusFilter, setStatusFilter] = useState<'all' | AccountStatus>('all');
+    const [roleFilter, setRoleFilter] = useState<'all' | UserRole>('all');
+    const [stationFilter, setStationFilter] = useState('all');
+    const [actionLoading, setActionLoading] = useState<string | null>(null);
+    const [editingUser, setEditingUser] = useState<UserData | null>(null);
+    const [detailUser, setDetailUser] = useState<UserData | null>(null);
     const [showAdd, setShowAdd] = useState(false);
-    const [lastTempPwd, setLastTempPwd] = useState<string | null>(null);
+
+    const isSuperAdmin = userRole === 'SUPER_ADMIN';
 
     useEffect(() => {
         const checkAuth = async () => {
             try {
                 const res = await fetch('/api/auth/session');
-                if (!res.ok) {
-                    setAuthorized(false);
-                    router.replace('/dashboard');
-                    return;
-                }
+                if (!res.ok) throw new Error('Unauthorized');
                 const data = await res.json();
                 const role = data?.user?.role as UserRole | undefined;
                 setUserRole(role || null);
-                // Allow SUPER_ADMIN and MANAGER_CABANG
-                if (role === 'SUPER_ADMIN' || role === 'MANAGER_CABANG') {
-                    setAuthorized(true);
-                } else {
+                if (role === 'SUPER_ADMIN' || role === 'MANAGER_CABANG') setAuthorized(true);
+                else {
                     setAuthorized(false);
                     router.replace('/dashboard');
                 }
@@ -310,354 +374,378 @@ export default function AdminUsersPage() {
 
     const fetchUsers = useCallback(async () => {
         setLoading(true);
+        setLoadError(null);
         try {
-            const res = await fetch(`/api/admin/users?status=${filter === 'all' ? '' : filter}`);
+            const params = new URLSearchParams();
+            if (activeTab === 'pending') params.set('status', 'pending');
+            else if (statusFilter !== 'all') params.set('status', statusFilter);
+            const res = await fetch(`/api/admin/users?${params.toString()}`);
             const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Gagal memuat data user');
             setUsers(Array.isArray(data) ? data : []);
         } catch (error) {
-            console.error('Error:', error);
+            console.error('Error fetching users:', error);
+            setLoadError(error instanceof Error ? error.message : 'Gagal memuat data user');
+            setUsers([]);
         } finally {
             setLoading(false);
         }
-    }, [filter]);
+    }, [activeTab, statusFilter]);
 
     useEffect(() => {
         if (authorized) fetchUsers();
     }, [authorized, fetchUsers]);
 
-    const updateUserStatus = async (userId: string, status: string) => {
+    const updateUser = async (userId: string, body: Record<string, unknown>) => {
         setActionLoading(userId);
-        try {
-            await fetch('/api/admin/users', {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId, status }),
-            });
-            fetchUsers();
-        } catch {
-            alert('Gagal mengubah status');
-        } finally {
-            setActionLoading(null);
-        }
-    };
-
-    const handleSaveUser = async (data: { role: UserRole, division: DivisionType }) => {
-        if (!editingUser) return;
-        setActionLoading(editingUser.id);
-
         try {
             const res = await fetch('/api/admin/users', {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    userId: editingUser.id,
-                    role: data.role,
-                    division: data.division
-                }),
+                body: JSON.stringify({ userId, ...body }),
             });
-
-            if (!res.ok) throw new Error('Failed to update');
-
-            setEditingUser(null);
-            fetchUsers();
-        } catch {
-            alert('Gagal menyimpan perubahan user');
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || 'Gagal mengubah user');
+            await fetchUsers();
+        } catch (error) {
+            alert(error instanceof Error ? error.message : 'Gagal mengubah user');
         } finally {
             setActionLoading(null);
         }
     };
 
-    const handleApproveStaff = async (userId: string) => {
-        setActionLoading(userId);
-        try {
-            const res = await fetch('/api/admin/users/approve-staff', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId }),
-            });
-
-            const data = await res.json();
-
-            if (!res.ok) {
-                throw new Error(data.error || 'Failed to approve staff');
-            }
-
-            fetchUsers();
-            alert('Staff berhasil disetujui');
-        } catch (error: unknown) {
-            console.error('Approve staff error:', error);
-            const message = error instanceof Error ? error.message : 'Gagal menyetujui staff';
-            alert(message);
-        } finally {
-            setActionLoading(null);
-        }
+    const handleSaveUser = async (data: { role: UserRole; division: DivisionType }) => {
+        if (!editingUser) return;
+        await updateUser(editingUser.id, data);
+        setEditingUser(null);
     };
 
-    const filteredUsers = users.filter(user =>
-        user.full_name?.toLowerCase().includes(search.toLowerCase()) ||
-        user.email?.toLowerCase().includes(search.toLowerCase()) ||
-        user.nik?.toLowerCase().includes(search.toLowerCase())
-    );
+    const stations = useMemo(() => {
+        const map = new Map<string, { code: string; name: string }>();
+        users.forEach((user) => {
+            if (user.station_id && user.stations) map.set(user.station_id, { code: user.stations.code, name: user.stations.name });
+        });
+        return Array.from(map.entries()).sort((a, b) => a[1].code.localeCompare(b[1].code));
+    }, [users]);
 
-    if (authorized === false) {
-        return null;
-    }
+    const filteredUsers = useMemo(() => {
+        const term = search.trim().toLowerCase();
+        return users.filter((user) => {
+            const matchesTab = activeTab === 'all' || user.status === 'pending';
+            const matchesTerm = !term || [
+                user.full_name,
+                user.email,
+                user.nik,
+                user.phone,
+                user.stations?.code,
+                user.stations?.name,
+                user.units?.name,
+                user.positions?.name,
+            ].some((value) => String(value || '').toLowerCase().includes(term));
+            const matchesStatus = activeTab === 'pending' || statusFilter === 'all' || user.status === statusFilter;
+            const matchesRole = roleFilter === 'all' || user.role === roleFilter;
+            const matchesStation = stationFilter === 'all' || user.station_id === stationFilter;
+            return matchesTab && matchesStatus && matchesTerm && matchesRole && matchesStation;
+        });
+    }, [activeTab, roleFilter, search, stationFilter, statusFilter, users]);
+
+    const stats = useMemo(() => ({
+        total: users.length,
+        active: users.filter((user) => user.status === 'active').length,
+        pending: users.filter((user) => user.status === 'pending').length,
+        suspended: users.filter((user) => user.status === 'suspended').length,
+    }), [users]);
+
+    if (authorized === false) return null;
+
     return (
         <>
-        <div className="space-y-6">
-            {/* Header */}
-            <div className="flex items-start justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Kelola User</h1>
-                    <p className="text-slate-500 mt-1 text-sm sm:text-base">Kelola semua pengguna dalam sistem</p>
-                </div>
-                <div className="flex gap-2">
-                    <button
-                        onClick={fetchUsers}
-                        className="flex items-center gap-2 px-3 py-2 rounded-xl border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:border-slate-300 transition-colors text-sm font-medium flex-shrink-0"
-                    >
-                        <RefreshCw className="w-4 h-4" />
-                        <span className="hidden sm:inline">Refresh</span>
-                    </button>
-                    {userRole === 'MANAGER_CABANG' && (
-                        <button
-                            onClick={() => { setShowAdd(true); setLastTempPwd(null); }}
-                            className="flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition-colors text-sm font-medium flex-shrink-0"
-                        >
-                            <Plus className="w-4 h-4" />
-                            Tambah Staff
-                        </button>
-                    )}
-                </div>
-            </div>
+            <div className="min-h-screen w-full bg-[var(--surface-0)] px-4 py-5 text-slate-900 sm:px-6 lg:px-8">
+                <div className="w-full max-w-none space-y-5">
+                    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                        <div className="grid gap-5 p-5 md:grid-cols-[1.2fr_0.8fr] md:p-6">
+                            <div>
+                                <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold uppercase tracking-[0.18em] text-emerald-700">
+                                    <Shield className="h-3.5 w-3.5" />
+                                    {isSuperAdmin ? 'Super Admin' : 'Approval Staff Cabang'}
+                                </div>
+                                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Manajemen User</h1>
+                                <p className="mt-2 max-w-2xl text-sm font-medium leading-6 text-slate-500">
+                                    {isSuperAdmin
+                                        ? 'Kelola seluruh akun, approval registrasi baru, role, divisi, dan status akses dalam satu ruang kontrol.'
+                                        : 'Kelola approval dan status staff cabang pada cabang Anda.'}
+                                </p>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2 self-end">
+                                {[
+                                    ['Total', stats.total, 'text-slate-900 bg-slate-50 border-slate-200'],
+                                    ['Pending', stats.pending, 'text-amber-700 bg-amber-50 border-amber-200'],
+                                    ['Aktif', stats.active, 'text-emerald-700 bg-emerald-50 border-emerald-200'],
+                                    ['Suspended', stats.suspended, 'text-zinc-700 bg-zinc-50 border-zinc-200'],
+                                ].map(([label, value, tone]) => (
+                                    <div key={label} className={`rounded-xl border p-3 ${tone}`}>
+                                        <p className="text-[10px] font-bold uppercase tracking-wider opacity-70">{label}</p>
+                                        <p className="mt-1 text-2xl font-extrabold">{value}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </section>
 
-            {/* Stats Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-                <div className="bg-white rounded-xl border border-slate-100 p-3 sm:p-4">
-                    <p className="text-xs sm:text-sm text-slate-500">Total User</p>
-                    <p className="text-xl sm:text-2xl font-bold text-slate-900">{users.length}</p>
-                </div>
-                <div className="bg-emerald-50 rounded-xl border border-emerald-100 p-3 sm:p-4">
-                    <p className="text-xs sm:text-sm text-emerald-600">Aktif</p>
-                    <p className="text-xl sm:text-2xl font-bold text-emerald-700">{users.filter(u => u.status === 'active').length}</p>
-                </div>
-                <div className="bg-amber-50 rounded-xl border border-amber-100 p-3 sm:p-4">
-                    <p className="text-xs sm:text-sm text-amber-600">Pending</p>
-                    <p className="text-xl sm:text-2xl font-bold text-amber-700">{users.filter(u => u.status === 'pending').length}</p>
-                </div>
-                <div className="bg-purple-50 rounded-xl border border-purple-100 p-3 sm:p-4">
-                    <p className="text-xs sm:text-sm text-purple-600">Super Admin</p>
-                    <p className="text-xl sm:text-2xl font-bold text-purple-700">{users.filter(u => u.role === 'SUPER_ADMIN').length}</p>
-                </div>
-            </div>
+                    <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+                        <div className="flex flex-col gap-3 border-b border-slate-100 p-3 lg:flex-row lg:items-center lg:justify-between">
+                            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+                                <button
+                                    onClick={() => setActiveTab('all')}
+                                    className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-colors ${
+                                        activeTab === 'all'
+                                            ? 'bg-white text-emerald-700 shadow-sm'
+                                            : 'text-slate-500 hover:text-slate-800'
+                                    }`}
+                                >
+                                    <Users className="h-4 w-4" />
+                                    Semua User
+                                    <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">{stats.total}</span>
+                                </button>
+                                <button
+                                    onClick={() => setActiveTab('pending')}
+                                    className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-colors ${
+                                        activeTab === 'pending'
+                                            ? 'bg-white text-amber-700 shadow-sm'
+                                            : 'text-slate-500 hover:text-slate-800'
+                                    }`}
+                                >
+                                    <Clock3 className="h-4 w-4" />
+                                    Approval Pending
+                                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700">{stats.pending}</span>
+                                </button>
+                            </div>
 
-            {/* Filters */}
-            <div className="flex flex-col gap-3">
-                <div className="relative flex-1">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-                    <input
-                        type="text"
-                        placeholder="Cari nama, email, atau NIK..."
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        className="w-full pl-12 pr-4 py-3 rounded-xl border-2 border-slate-200 bg-white focus:border-blue-500 focus:outline-none transition-colors text-sm"
-                    />
-                </div>
-                <div className="relative w-full sm:w-auto">
-                    <select
-                        value={filter}
-                        onChange={(e) => setFilter(e.target.value)}
-                        className="w-full sm:w-auto appearance-none pl-10 pr-10 py-3 rounded-xl border-2 border-slate-200 bg-white text-slate-700 font-medium focus:border-blue-500 focus:outline-none cursor-pointer text-sm"
-                    >
-                        <option value="all">Semua Status</option>
-                        <option value="pending">Pending</option>
-                        <option value="active">Aktif</option>
-                        <option value="rejected">Ditolak</option>
-                    </select>
-                    <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                </div>
-            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                    onClick={() => setFiltersOpen((value) => !value)}
+                                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                                >
+                                    <Filter className="h-4 w-4" />
+                                    Filter
+                                    <ChevronDown className={`h-4 w-4 transition-transform ${filtersOpen ? 'rotate-180' : ''}`} />
+                                </button>
+                                <button onClick={fetchUsers} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-700 hover:bg-slate-50">
+                                    <RefreshCw className="h-4 w-4" />
+                                    Refresh
+                                </button>
+                                <button onClick={() => setShowAdd(true)} className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-3 text-sm font-bold text-white hover:bg-emerald-700">
+                                    <Plus className="h-4 w-4" />
+                                    Tambah
+                                </button>
+                            </div>
+                        </div>
 
-            {/* Users Table */}
-            <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
-                {loading ? (
-                    <div className="p-12 text-center">
-                        <div className="w-12 h-12 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mx-auto" />
-                    </div>
-                ) : filteredUsers.length === 0 ? (
-                    <div className="p-12 text-center">
-                        <Users className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-                        <p className="text-slate-500">Tidak ada user ditemukan</p>
-                    </div>
-                ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full">
-                            <thead>
-                                <tr className="bg-slate-50/50 border-b border-slate-100">
-                                    <th className="px-6 py-4 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">User</th>
-                                    <th className="px-6 py-4 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Station / Unit</th>
-                                    <th className="px-6 py-4 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Role</th>
-                                    <th className="px-6 py-4 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
-                                    <th className="px-6 py-4 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                                {filteredUsers.map((user) => {
-                                    const RoleIcon = roleConfig[user.role]?.icon || User;
-                                    return (
-                                        <tr key={user.id} className="hover:bg-slate-50/50 transition-colors">
-                                            <td className="px-6 py-4">
-                                                <div className="flex items-center gap-4">
-                                                    <div className={`w-11 h-11 rounded-full flex items-center justify-center text-white font-bold ${user.role === 'SUPER_ADMIN' ? 'bg-gradient-to-br from-purple-500 to-violet-600' : user.role === 'ANALYST' ? 'bg-gradient-to-br from-indigo-500 to-purple-500' : 'bg-gradient-to-br from-blue-500 to-cyan-500'}`}>
-                                                        {user.full_name?.charAt(0).toUpperCase() || 'U'}
-                                                    </div>
-                                                    <div>
-                                                        <p className="font-semibold text-slate-900">{user.full_name}</p>
-                                                        <p className="text-xs text-slate-500 flex items-center gap-1">
-                                                            <Mail size={10} />
-                                                            {user.email}
-                                                        </p>
-                                                        {user.nik && (
-                                                            <p className="text-xs text-slate-400">NIK: {user.nik}</p>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td className="px-6 py-4">
-                                                <div className="text-sm">
-                                                    {user.stations && (
-                                                        <p className="font-medium text-slate-700 flex items-center gap-1">
-                                                            <Building2 size={12} className="text-slate-400" />
-                                                            {user.stations.code}
-                                                        </p>
-                                                    )}
-                                                    {user.division && (
-                                                        <p className="text-xs font-bold text-slate-600 mt-0.5">{divisionConfig[user.division] || user.division}</p>
-                                                    )}
-                                                    {user.units && (
-                                                        <p className="text-xs text-slate-500">{user.units.name}</p>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            <td className="px-6 py-4">
-                                                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${roleConfig[user.role]?.color || 'bg-slate-100 text-slate-700'}`}>
-                                                    <RoleIcon size={12} />
-                                                    {roleConfig[user.role]?.label || user.role}
-                                                </span>
-                                            </td>
-                                            <td className="px-6 py-4">
-                                                <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold border ${statusConfig[user.status].color}`}>
-                                                    {statusConfig[user.status].label}
-                                                </span>
-                                            </td>
-                                            <td className="px-6 py-4">
-                                                <div className="flex justify-end gap-2">
-                                                    {/* Edit Button for Active Users (SUPER_ADMIN only) */}
-                                                    {userRole === 'SUPER_ADMIN' && (
-                                                        <button
-                                                            onClick={() => setEditingUser(user)}
-                                                            className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors border border-transparent hover:border-blue-100"
-                                                            title="Edit User"
-                                                        >
-                                                            <Edit2 size={16} />
-                                                        </button>
-                                                    )}
+                        <div className="p-3">
+                            <div className="relative">
+                                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama, email, NIK, HP, cabang, posisi..." className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-3 text-sm font-medium outline-none focus:border-emerald-500" />
+                            </div>
 
-                                                    {/* Approve Staff Button for STAFF_CABANG */}
-                                                    {user.role === 'STAFF_CABANG' && user.status === 'pending' && (
-                                                        <button
-                                                            onClick={() => handleApproveStaff(user.id)}
-                                                            disabled={actionLoading === user.id}
-                                                            className="px-3 py-1 bg-emerald-600 text-white text-sm rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50"
-                                                            title="Setujui staff cabang"
-                                                        >
-                                                            Setujui Staff
-                                                        </button>
-                                                    )}
+                            {activeTab === 'pending' && (
+                                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
+                                    <div className="flex items-center gap-2">
+                                        <Clock3 className="h-4 w-4" />
+                                        <span>{stats.pending} akun menunggu approval. Gunakan tombol Approve atau Tolak pada kolom aksi.</span>
+                                    </div>
+                                </div>
+                            )}
 
-                                                    {user.status === 'pending' && (
-                                                        <>
-                                                            <button
-                                                                onClick={() => updateUserStatus(user.id, 'rejected')}
-                                                                disabled={actionLoading === user.id}
-                                                                className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"
-                                                                title="Tolak"
-                                                            >
-                                                                <X size={18} />
-                                                            </button>
-                                                            <button
-                                                                onClick={() => updateUserStatus(user.id, 'active')}
-                                                                disabled={actionLoading === user.id}
-                                                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 text-white font-medium text-sm hover:bg-emerald-600 transition-colors disabled:opacity-50"
-                                                            >
-                                                                <Check size={16} />
-                                                                Setujui
-                                                            </button>
-                                                        </>
-                                                    )}
-                                                    {user.status === 'active' && (
-                                                        <button
-                                                            onClick={() => updateUserStatus(user.id, 'rejected')}
-                                                            disabled={actionLoading === user.id}
-                                                            className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"
-                                                            title="Nonaktifkan"
-                                                        >
-                                                            <Shield size={16} />
-                                                        </button>
-                                                    )}
-                                                    {user.status === 'rejected' && (
-                                                        <button
-                                                            onClick={() => updateUserStatus(user.id, 'active')}
-                                                            disabled={actionLoading === user.id}
-                                                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-emerald-200 text-emerald-600 font-medium text-sm hover:bg-emerald-50 transition-colors disabled:opacity-50"
-                                                        >
-                                                            <Check size={16} />
-                                                            Aktifkan
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </td>
+                            {filtersOpen && (
+                                <div className="mt-3 grid gap-3 border-t border-slate-100 pt-3 lg:grid-cols-3">
+                                    <div className="relative">
+                                        <Filter className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                                        <select
+                                            value={activeTab === 'pending' ? 'pending' : statusFilter}
+                                            onChange={(e) => setStatusFilter(e.target.value as 'all' | AccountStatus)}
+                                            disabled={activeTab === 'pending'}
+                                            className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-9 text-sm font-bold outline-none focus:border-emerald-500 disabled:cursor-not-allowed disabled:opacity-70"
+                                        >
+                                            <option value="all">Semua status</option>
+                                            {Object.entries(statusConfig).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
+                                        </select>
+                                        <ChevronDown className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                                    </div>
+                                    {isSuperAdmin && (
+                                        <>
+                                            <div className="relative">
+                                                <SlidersHorizontal className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                                                <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as 'all' | UserRole)} className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-9 text-sm font-bold outline-none focus:border-emerald-500">
+                                                    <option value="all">Semua role</option>
+                                                    {roleOptions.map((role) => <option key={role} value={role}>{roleConfig[role].label}</option>)}
+                                                </select>
+                                                <ChevronDown className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                                            </div>
+                                            <div className="relative">
+                                                <MapPin className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                                                <select value={stationFilter} onChange={(e) => setStationFilter(e.target.value)} className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-9 text-sm font-bold outline-none focus:border-emerald-500">
+                                                    <option value="all">Semua cabang</option>
+                                                    {stations.map(([id, station]) => <option key={id} value={id}>{station.code} - {station.name}</option>)}
+                                                </select>
+                                                <ChevronDown className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </section>
+
+                    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                        {loading ? (
+                            <div className="flex h-52 items-center justify-center">
+                                <RefreshCw className="h-8 w-8 animate-spin text-slate-400" />
+                            </div>
+                        ) : loadError ? (
+                            <div className="flex h-52 flex-col items-center justify-center px-6 text-center text-red-600">
+                                <AlertCircle className="mb-3 h-10 w-10 text-red-300" />
+                                <p className="font-bold">Data user gagal dimuat.</p>
+                                <p className="mt-1 text-sm text-red-500">{loadError}</p>
+                            </div>
+                        ) : filteredUsers.length === 0 ? (
+                            <div className="flex h-52 flex-col items-center justify-center text-slate-500">
+                                <Users className="mb-3 h-10 w-10 text-slate-300" />
+                                <p className="font-semibold">{activeTab === 'pending' ? 'Tidak ada user pending approval.' : 'Tidak ada user sesuai filter.'}</p>
+                            </div>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full min-w-[1120px]">
+                                    <thead>
+                                        <tr className="border-b border-slate-200 bg-slate-50 text-left text-[11px] font-black uppercase tracking-wider text-slate-500">
+                                            <th className="px-5 py-4">Akun</th>
+                                            <th className="px-5 py-4">Cabang</th>
+                                            <th className="px-5 py-4">Role & Status</th>
+                                            <th className="px-5 py-4">Registrasi</th>
+                                            <th className="px-5 py-4 text-right">Aksi</th>
                                         </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {filteredUsers.map((user) => {
+                                            const RoleIcon = roleConfig[user.role]?.icon || User;
+                                            const StatusIcon = statusConfig[user.status]?.icon || Clock3;
+                                            return (
+                                                <tr key={user.id} className="hover:bg-slate-50/70">
+                                                    <td className="px-5 py-4">
+                                                        <div className="flex items-center gap-3">
+                                                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-sm font-black text-white">
+                                                                {user.full_name?.charAt(0).toUpperCase() || 'U'}
+                                                            </div>
+                                                            <div className="min-w-0">
+                                                                <p className="truncate text-sm font-black text-slate-900">{user.full_name}</p>
+                                                                <p className="mt-0.5 flex items-center gap-1 truncate text-xs font-medium text-slate-500"><Mail className="h-3 w-3" />{user.email}</p>
+                                                                <p className="mt-0.5 text-xs text-slate-400">NIK {user.nik || '-'} | HP {user.phone || '-'}</p>
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-5 py-4 text-sm">
+                                                        <p className="font-bold text-slate-800">{user.stations ? `${user.stations.code} - ${user.stations.name}` : '-'}</p>
+                                                        <p className="text-xs text-slate-500">{divisionConfig[user.division] || user.division} {user.units?.name ? `| ${user.units.name}` : ''}</p>
+                                                        <p className="text-xs text-slate-400">{user.positions?.name || '-'}{user.positions?.level ? `, level ${user.positions.level}` : ''}</p>
+                                                    </td>
+                                                    <td className="px-5 py-4">
+                                                        <div className="flex flex-col items-start gap-2">
+                                                            <Badge className={roleConfig[user.role]?.tone || 'bg-slate-100 text-slate-700 border-slate-200'}><RoleIcon className="h-3.5 w-3.5" />{roleConfig[user.role]?.label || user.role}</Badge>
+                                                            <Badge className={statusConfig[user.status]?.tone || statusConfig.pending.tone}><StatusIcon className="h-3.5 w-3.5" />{statusConfig[user.status]?.label || user.status}</Badge>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-5 py-4 text-xs text-slate-500">
+                                                        <p><span className="font-bold text-slate-700">Dibuat:</span> {formatDate(user.created_at)}</p>
+                                                        <p className="mt-1"><span className="font-bold text-slate-700">Update:</span> {formatDate(user.updated_at)}</p>
+                                                    </td>
+                                                    <td className="px-5 py-4">
+                                                        <div className="flex justify-end gap-2">
+                                                            <button onClick={() => setDetailUser(user)} className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50" title="Detail akun">
+                                                                <Eye className="h-4 w-4" />
+                                                            </button>
+                                                            {isSuperAdmin && (
+                                                                <button onClick={() => setEditingUser(user)} className="rounded-lg border border-blue-100 p-2 text-blue-600 hover:bg-blue-50" title="Edit role dan divisi">
+                                                                    <Edit2 className="h-4 w-4" />
+                                                                </button>
+                                                            )}
+                                                            {user.status === 'pending' && (
+                                                                <>
+                                                                    <button onClick={() => updateUser(user.id, { status: 'rejected' })} disabled={actionLoading === user.id} className="rounded-lg border border-red-100 p-2 text-red-600 hover:bg-red-50 disabled:opacity-50" title="Tolak registrasi">
+                                                                        <X className="h-4 w-4" />
+                                                                    </button>
+                                                                    <button onClick={() => updateUser(user.id, { status: 'active' })} disabled={actionLoading === user.id} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+                                                                        <Check className="h-4 w-4" />
+                                                                        Approve
+                                                                    </button>
+                                                                </>
+                                                            )}
+                                                            {user.status === 'active' && (
+                                                                <button onClick={() => updateUser(user.id, { status: 'suspended' })} disabled={actionLoading === user.id} className="rounded-lg border border-zinc-200 p-2 text-zinc-700 hover:bg-zinc-50" title="Suspend akun">
+                                                                    <Shield className="h-4 w-4" />
+                                                                </button>
+                                                            )}
+                                                            {(user.status === 'rejected' || user.status === 'suspended') && (
+                                                                <button onClick={() => updateUser(user.id, { status: 'active' })} disabled={actionLoading === user.id} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50">
+                                                                    <Check className="h-4 w-4" />
+                                                                    Aktifkan
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </section>
+                </div>
             </div>
 
-            {editingUser && userRole === 'SUPER_ADMIN' && (
-                <EditUserModal 
-                    user={editingUser} 
-                    onClose={() => setEditingUser(null)} 
-                    onSave={handleSaveUser}
-                    isLoading={actionLoading === editingUser.id}
+            {editingUser && isSuperAdmin && (
+                <EditUserModal user={editingUser} onClose={() => setEditingUser(null)} onSave={handleSaveUser} isLoading={actionLoading === editingUser.id} />
+            )}
+
+            {detailUser && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-500/30 p-4 backdrop-blur-sm">
+                    <div className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+                        <div className="mb-5 flex items-start justify-between gap-4">
+                            <div>
+                                <p className="text-xs font-bold uppercase tracking-[0.22em] text-slate-400">Detail akun</p>
+                                <h3 className="text-2xl font-black text-slate-900">{detailUser.full_name}</h3>
+                            </div>
+                            <button onClick={() => setDetailUser(null)} className="rounded-lg p-2 text-slate-500 hover:bg-white">
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <InfoLine icon={Mail} label="Email" value={detailUser.email} />
+                            <InfoLine icon={Phone} label="Nomor HP" value={detailUser.phone} />
+                            <InfoLine icon={User} label="NIK" value={detailUser.nik} />
+                            <InfoLine icon={Shield} label="Role" value={roleConfig[detailUser.role]?.label || detailUser.role} />
+                            <InfoLine icon={UserCheck} label="Status" value={statusConfig[detailUser.status]?.label || detailUser.status} />
+                            <InfoLine icon={Building2} label="Divisi" value={divisionConfig[detailUser.division] || detailUser.division} />
+                            <InfoLine icon={MapPin} label="Cabang" value={detailUser.stations ? `${detailUser.stations.code} - ${detailUser.stations.name}` : '-'} />
+                            <InfoLine icon={Building2} label="Unit" value={detailUser.units?.name} />
+                            <InfoLine icon={Wrench} label="Posisi" value={detailUser.positions?.name} />
+                            <InfoLine icon={Clock3} label="Dibuat" value={formatDate(detailUser.created_at)} />
+                            <InfoLine icon={RefreshCw} label="Terakhir update" value={formatDate(detailUser.updated_at)} />
+                            <InfoLine icon={User} label="User ID" value={detailUser.id} />
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {showAdd && (
+                <AddUserModal
+                    onClose={() => setShowAdd(false)}
+                    onCreated={() => {
+                        setShowAdd(false);
+                        fetchUsers();
+                    }}
+                    isSuperAdmin={isSuperAdmin}
                 />
             )}
-        </div>
-        {showAdd && (
-            <AddStaffModal
-                onClose={() => setShowAdd(false)}
-                onCreated={(pwd) => {
-                    setShowAdd(false);
-                    setLastTempPwd(pwd);
-                    fetchUsers();
-                }}
-                isManager={userRole === 'MANAGER_CABANG'}
-            />
-        )}
-        {lastTempPwd && (
-            <div className="fixed bottom-4 right-4 z-40 max-w-md bg-white border border-emerald-200 shadow-lg rounded-2xl p-4">
-                <p className="text-sm font-semibold text-emerald-700">User berhasil dibuat.</p>
-                <p className="text-xs mt-1">Password sementara:</p>
-                <p className="font-mono text-sm mt-1 bg-emerald-50 rounded px-2 py-1 inline-block">{lastTempPwd}</p>
-                <p className="text-xs text-slate-500 mt-2">Mohon sampaikan ke user dan sarankan untuk mengganti password setelah login.</p>
-                <div className="flex justify-end mt-2">
-                    <button onClick={() => setLastTempPwd(null)} className="text-xs px-3 py-1 rounded-lg border border-slate-200 hover:bg-slate-50">Tutup</button>
-                </div>
-            </div>
-        )}
         </>
     );
 }

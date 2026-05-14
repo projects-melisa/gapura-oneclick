@@ -2,18 +2,19 @@
 'use client';
 
 import { motion, AnimatePresence } from 'framer-motion';
-import { FileText, FileType, CheckCircle2, X } from 'lucide-react';
-import { generatePDF, generateWord } from '@/lib/utils/document-generator';
+import { FileText, FileType, CheckCircle2 } from 'lucide-react';
+import { downloadLatestSavedWordOrGenerate, generatePDF } from '@/lib/utils/document-generator';
 import { Button } from '@/components/ui/button';
+import type { Report } from '@/types';
 
 interface ReportDownloadModalProps {
   isOpen: boolean;
   onClose: () => void;
-  reportData: any;
+  reportData: Partial<Report> & Record<string, unknown>;
   onFinished: () => void;
 }
 
-export function ReportDownloadModal({ isOpen, onClose, reportData, onFinished }: ReportDownloadModalProps) {
+export function ReportDownloadModal({ isOpen, reportData, onFinished }: ReportDownloadModalProps) {
   if (!isOpen) return null;
 
   return (
@@ -48,7 +49,7 @@ export function ReportDownloadModal({ isOpen, onClose, reportData, onFinished }:
               </button>
 
               <button
-                onClick={() => generateWord(reportData)}
+                onClick={() => downloadLatestSavedWordOrGenerate(reportData)}
                 className="flex flex-col items-center justify-center p-4 rounded-xl bg-blue-50 hover:bg-blue-100 border-2 border-transparent hover:border-blue-200 transition-all group"
               >
                 <div className="w-12 h-12 bg-white rounded-full shadow-sm flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">

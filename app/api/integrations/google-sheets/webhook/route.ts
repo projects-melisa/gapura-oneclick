@@ -5,6 +5,7 @@ import { SyncService } from '@/lib/services/sync-service';
 export const runtime = 'nodejs';
 
 const TARGET_REPORT_SHEETS = new Set(['NON CARGO', 'CGO']);
+const SCHEDULED_TRIGGER_TYPES = new Set(['scheduled', 'scheduledsync', 'poll', 'polling', 'time_driven']);
 
 type SessionLike = { role?: unknown } | null | undefined;
 
@@ -18,6 +19,25 @@ function hasWebhookSecretAccess(request: NextRequest): boolean {
   const configuredSecret = String(process.env.GOOGLE_SHEETS_WEBHOOK_SECRET || '').trim();
   if (!configuredSecret) return false;
   return request.headers.get('x-irrs-webhook-secret') === configuredSecret;
+}
+
+function isEnabled(value: string | undefined): boolean {
+  return ['1', 'true', 'yes', 'on'].includes(String(value || '').trim().toLowerCase());
+}
+
+function isLegacyScheduledPoll(params: {
+  triggerType: string;
+  sheetName: string;
+  rowNumber: number;
+  rowSignature: string;
+}): boolean {
+  const normalizedTrigger = params.triggerType.trim().toLowerCase();
+  return (
+    SCHEDULED_TRIGGER_TYPES.has(normalizedTrigger) &&
+    !params.sheetName &&
+    !params.rowSignature &&
+    (!Number.isFinite(params.rowNumber) || params.rowNumber <= 0)
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -39,6 +59,18 @@ export async function POST(request: NextRequest) {
     const sheetName = typeof body.sheetName === 'string' ? body.sheetName.trim() : '';
     const rowNumber = Number(body.rowNumber || 0);
     const rowSignature = typeof body.rowSignature === 'string' ? body.rowSignature : '';
+
+    if (
+      isLegacyScheduledPoll({ triggerType, sheetName, rowNumber, rowSignature }) &&
+      !isEnabled(process.env.GOOGLE_SHEETS_WEBHOOK_ALLOW_SCHEDULED_POLL)
+    ) {
+      return NextResponse.json({
+        success: true,
+        accepted: false,
+        skipped: true,
+        reason: 'Scheduled Google Sheets polling is disabled; use edit webhooks or Vercel cron instead.',
+      });
+    }
 
     if (sheetName && !TARGET_REPORT_SHEETS.has(sheetName)) {
       return NextResponse.json({

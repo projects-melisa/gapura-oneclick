@@ -7,6 +7,7 @@ const IRRS_QUEUE_KEY = 'irrs_google_sheets_webhook_queue_v1';
 const IRRS_LAST_SENT_PREFIX = 'irrs_google_sheets_last_sent_v1';
 const IRRS_FLUSH_HANDLER = 'irrsFlushPendingWebhookQueue';
 const IRRS_EDIT_HANDLER = 'irrsOnEditInstalled';
+const IRRS_LEGACY_HANDLERS = ['onSheetEdit', 'scheduledSync'];
 
 function installIrrsWebhookTriggers() {
   const spreadsheet = SpreadsheetApp.getActive();
@@ -14,7 +15,11 @@ function installIrrsWebhookTriggers() {
 
   triggers.forEach((trigger) => {
     const handler = trigger.getHandlerFunction();
-    if (handler === IRRS_EDIT_HANDLER || handler === IRRS_FLUSH_HANDLER) {
+    if (
+      handler === IRRS_EDIT_HANDLER ||
+      handler === IRRS_FLUSH_HANDLER ||
+      IRRS_LEGACY_HANDLERS.indexOf(handler) !== -1
+    ) {
       ScriptApp.deleteTrigger(trigger);
     }
   });

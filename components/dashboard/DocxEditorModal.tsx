@@ -1,17 +1,23 @@
 'use client';
 
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, FileText, Upload, Download, CheckCircle2, Loader2, Save } from 'lucide-react';
-import { useState, useRef } from 'react';
+import { X, FileText, Upload, CheckCircle2, Loader2, Save } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { PrismInput } from '@/components/ui/PrismInput';
 import { SignaturePad } from '@/components/ui/SignaturePad';
-import { generateWord } from '@/lib/utils/document-generator';
+import {
+  EDITED_IRREGULARITY_DOCX_MARKER,
+  generateWord,
+  persistEditedWordDocument,
+} from '@/lib/utils/document-generator';
 
 interface DocxEditorModalProps {
   isOpen: boolean;
   onClose: () => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   reportData: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   onSuccess: (updatedReport: any) => void;
 }
 
@@ -33,6 +39,21 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadSuccess, setUploadSuccess] = useState(false);
 
+  // Sync formData whenever reportData changes (e.g. modal reopened with fresh data)
+  useEffect(() => {
+    if (reportData) {
+      setFormData({
+        description: reportData.description || '',
+        root_cause: reportData.root_caused || reportData.root_cause || '',
+        action_taken: reportData.action_taken || '',
+        preventive_action: reportData.preventive_action || '',
+        location: reportData.location || reportData.branch || '',
+        reporter_name: reportData.reporter_name || '',
+      });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reportData?.id]);
+
   if (!isOpen) return null;
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -43,7 +64,8 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
   const handleSaveAndDownload = async () => {
     setIsSaving(true);
     try {
-      const response = await fetch(`/api/reports/${reportData.id || reportData.original_id}`, {
+      const patchId = String(reportData.original_id || reportData.id);
+      const response = await fetch(`/api/reports/${encodeURIComponent(patchId)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
@@ -55,15 +77,40 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
       
       const { data } = await response.json();
       
-      // Update local state and trigger download
-      const updatedReport = { ...reportData, ...data };
-      await generateWord(updatedReport, signatureData);
+      // Merge: backend data + explicit formData edits to guarantee DOCX uses latest values
+      // (backend may return field names differently, e.g. root_caused vs root_cause)
+      const updatedReportBase = {
+        ...reportData,
+        ...data,
+        // Explicitly overlay formData fields so DOCX always reflects what the user typed
+        description: formData.description || data?.description || reportData?.description,
+        root_cause: formData.root_cause || data?.root_caused || data?.root_cause || reportData?.root_caused,
+        root_caused: formData.root_cause || data?.root_caused || reportData?.root_caused,
+        action_taken: formData.action_taken || data?.action_taken || reportData?.action_taken,
+        preventive_action: formData.preventive_action || data?.preventive_action || reportData?.preventive_action,
+        reporter_name: formData.reporter_name || data?.reporter_name || reportData?.reporter_name,
+        location: formData.location || data?.location || reportData?.location,
+        branch: formData.location || data?.branch || reportData?.branch,
+      };
+      let updatedReport = updatedReportBase;
+      const reportId = updatedReport.original_id || updatedReport.id;
+      const safeReportId = String(reportId || 'report').replace(/[^a-zA-Z0-9._-]+/g, '_');
+      const filename = `${EDITED_IRREGULARITY_DOCX_MARKER}__${safeReportId}.docx`;
+      const blob = await generateWord(updatedReport, signatureData, { filename });
+
+      if (reportId) {
+        const url = await persistEditedWordDocument(reportId, blob, filename);
+        updatedReport = {
+          ...updatedReport,
+          evidence_urls: [...new Set([...(updatedReport.evidence_urls || []), url])],
+        };
+      }
       
       onSuccess(updatedReport);
       onClose();
     } catch (error) {
       console.error('Error saving and downloading DOCX:', error);
-      alert('Terdapat kesalahan saat menyimpan perubahan. Silakan coba lagi.');
+      alert('An error occurred while saving changes. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -74,7 +121,7 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
     if (!file) return;
 
     if (file.size > 20 * 1024 * 1024) {
-      alert('Ukuran file maksimal adalah 20MB');
+      alert('Maximum file size is 20MB');
       return;
     }
 
@@ -101,10 +148,10 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
       setUploadProgress(100);
 
       if (!uploadResponse.ok) {
-        throw new Error('Gagal mengupload dokumen');
+        throw new Error('Failed to upload document');
       }
 
-      const { url, name, size } = await uploadResponse.json();
+      const { url, size } = await uploadResponse.json();
 
       // 2. Attach to report
       const newAttachment = {
@@ -125,7 +172,7 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
       });
 
       if (!patchResponse.ok) {
-        throw new Error('Gagal menyimpan referensi dokumen');
+        throw new Error('Failed to save document reference');
       }
 
       setUploadSuccess(true);
@@ -163,7 +210,7 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
               </div>
               <div>
                 <h2 className="text-xl font-bold text-gray-900">Edit & Download Document</h2>
-                <p className="text-sm text-gray-500">Sesuaikan data sebelum mengunduh laporan ke file Word</p>
+                <p className="text-sm text-gray-500">Adjust data before downloading the report as a Word file</p>
               </div>
             </div>
             <button
@@ -179,14 +226,14 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
             {/* Editor Form */}
             <div className="space-y-6">
               <h3 className="text-sm font-semibold text-gray-800 uppercase tracking-wider flex items-center gap-2">
-                <FileText className="w-4 h-4 text-gray-400"/> Form Isi DOCX
+                <FileText className="w-4 h-4 text-gray-400"/> DOCX Fill Form
               </h3>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                  {/* Evidence Links */}
                  {(reportData?.evidence_url || (reportData?.evidence_urls && reportData.evidence_urls.length > 0)) && (
                   <div className="col-span-full space-y-2">
-                    <label className="text-sm font-medium text-gray-700">Link Foto Evidence</label>
+                    <label className="text-sm font-medium text-gray-700">Evidence Photo Links</label>
                     <div className="flex flex-wrap gap-2">
                       {reportData?.evidence_url && (
                         <a 
@@ -195,7 +242,7 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
                           rel="noopener noreferrer"
                           className="px-4 py-2 bg-blue-50 text-blue-600 rounded-lg text-sm font-medium hover:bg-blue-100 transition-colors"
                         >
-                          Lihat Foto Evidence
+                          View Evidence Photo
                         </a>
                       )}
                       {reportData?.evidence_urls?.map((url: string, i: number) => (
@@ -206,7 +253,7 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
                           rel="noopener noreferrer"
                           className="px-4 py-2 bg-blue-50 text-blue-600 rounded-lg text-sm font-medium hover:bg-blue-100 transition-colors"
                         >
-                          Lihat Foto Evidence {i + 1}
+                          View Evidence Photo {i + 1}
                         </a>
                       ))}
                     </div>
@@ -220,7 +267,7 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
                     name="description"
                     value={formData.description}
                     onChange={handleInputChange}
-                    placeholder="Jelaskan kronologi kejadian..."
+                    placeholder="Explain the chronology of the event..."
                     className="min-h-[120px] bg-white text-base resize-y w-full rounded-md border border-gray-300 p-3 outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
                   />
                 </div>
@@ -232,7 +279,7 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
                     name="root_cause"
                     value={formData.root_cause}
                     onChange={handleInputChange}
-                    placeholder="Jelaskan akar permasalahan..."
+                    placeholder="Explain the root cause..."
                     className="min-h-[100px] bg-white text-base resize-y w-full rounded-md border border-gray-300 p-3 outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
                   />
                 </div>
@@ -244,7 +291,7 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
                     name="action_taken"
                     value={formData.action_taken}
                     onChange={handleInputChange}
-                    placeholder="Jelaskan tindakan perbaikan yang segera diambil..."
+                    placeholder="Explain the immediate corrective action taken..."
                     className="min-h-[100px] bg-white text-base resize-y w-full rounded-md border border-gray-300 p-3 outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
                   />
                 </div>
@@ -256,7 +303,7 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
                     name="preventive_action"
                     value={formData.preventive_action}
                     onChange={handleInputChange}
-                    placeholder="Jelaskan tindakan pencegahan untuk waktu mendatang..."
+                    placeholder="Explain the preventive action for the future..."
                     className="min-h-[100px] bg-white text-base resize-y w-full rounded-md border border-gray-300 p-3 outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
                   />
                 </div>
@@ -269,7 +316,7 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
                     value={formData.reporter_name}
                     onChange={handleInputChange}
                     label="Prepared By (Signed By)"
-                    placeholder="Nama Penandatangan..."
+                    placeholder="Signatory Name..."
                     className="bg-white"
                   />
                 </div>
@@ -282,7 +329,7 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
                     value={formData.location}
                     onChange={handleInputChange}
                     label="Location (City/Branch shown on signature)"
-                    placeholder="Cth: Cengkareng / CGK"
+                    placeholder="e.g. Cengkareng / CGK"
                     className="bg-white"
                   />
                 </div>
@@ -291,7 +338,7 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
                 <div className="col-span-full space-y-2">
                   <SignaturePad 
                     onEnd={(dataUrl) => setSignatureData(dataUrl)}
-                    label="Tanda Tangan Pelapor / Prepared By"
+                    label="Reporter Signature / Prepared By"
                   />
                 </div>
               </div>
@@ -302,10 +349,10 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
             {/* Upload Area */}
             <div className="space-y-4">
                <h3 className="text-sm font-semibold text-gray-800 uppercase tracking-wider flex items-center gap-2">
-                <Upload className="w-4 h-4 text-gray-400"/> Upload Dokumen Terbaru
+                <Upload className="w-4 h-4 text-gray-400"/> Upload Latest Document
               </h3>
-              <p className="text-sm text-gray-500">
-                Jika Anda telah mengunduh, mengisi secara manual, atau memiliki dokumen yang telah ditandatangani, Anda dapat mengunggahnya kembali di sini.
+                <p className="text-sm text-gray-500">
+                If you have downloaded, filled manually, or have a signed document, you can upload it back here.
               </p>
 
               <div 
@@ -329,8 +376,8 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
                       <Upload className="w-6 h-6 text-gray-400" />
                     </div>
                     <div>
-                      <p className="font-medium text-gray-900">Klik untuk memilih dokumen</p>
-                      <p className="text-sm text-gray-500 mt-1">Format PDF atau DOCX (Max 20MB)</p>
+                      <p className="font-medium text-gray-900">Click to select document</p>
+                      <p className="text-sm text-gray-500 mt-1">PDF or DOCX format (Max 20MB)</p>
                     </div>
                   </div>
                 )}
@@ -338,7 +385,7 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
                 {isUploading && (
                   <div className="space-y-4">
                     <Loader2 className="w-10 h-10 text-blue-500 animate-spin mx-auto" />
-                    <p className="font-medium text-blue-900">Mengunggah Dokumen...</p>
+                    <p className="font-medium text-blue-900">Uploading Document...</p>
                     <div className="w-full max-w-xs mx-auto h-2 bg-blue-100 rounded-full overflow-hidden">
                       <div 
                         className="h-full bg-blue-500 transition-all duration-300 ease-out"
@@ -354,8 +401,8 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
                       <CheckCircle2 className="w-8 h-8 text-green-600" />
                     </div>
                     <div>
-                      <p className="font-medium text-green-900">Dokumen Berhasil Diunggah!</p>
-                      <p className="text-sm text-green-600/70 mt-1">Telah dilampirkan ke laporan ini.</p>
+                      <p className="font-medium text-green-900">Document Successfully Uploaded!</p>
+                      <p className="text-sm text-green-600/70 mt-1">Has been attached to this report.</p>
                     </div>
                   </div>
                 )}
@@ -370,7 +417,7 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
               onClick={onClose}
               disabled={isSaving || isUploading}
             >
-              Batal
+              Cancel
             </Button>
             <Button
               onClick={handleSaveAndDownload}
@@ -380,12 +427,12 @@ export function DocxEditorModal({ isOpen, onClose, reportData, onSuccess }: Docx
               {isSaving ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Memproses DOCX...
+                  Processing DOCX...
                 </>
               ) : (
                 <>
                   <Save className="mr-2 h-4 w-4" />
-                  Simpan & Unduh DOCX
+                  Save & Download DOCX
                 </>
               )}
             </Button>

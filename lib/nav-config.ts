@@ -17,7 +17,6 @@ import {
     FolderOpen,
     Shield,
     Brain,
-    Inbox,
     Calendar,
     Layers,
     Link2,
@@ -249,7 +248,33 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
         }
     ],
 
-    // ─── SUPER ADMIN / ANALYST (merged) ───────────────────────────────────────
+    // ─── SUPER ADMIN ─────────────────────────────────────────────────────────
+    'SUPER_ADMIN': [
+        {
+            title: 'Command Center',
+            items: [
+                { href: '/dashboard/analyst', label: 'Dashboard', icon: LayoutDashboard },
+                { href: '/dashboard/analyst/import', label: 'Import Data', icon: FolderOpen },
+                { href: '/dashboard/employee/new', label: 'Create Report', icon: Plane },
+            ]
+        },
+        {
+            title: 'Super Admin',
+            items: [
+                { href: '/dashboard/admin/users', label: 'User Management', icon: Users },
+                { href: '/dashboard/admin/security', label: 'Security', icon: Shield },
+                { href: '/dashboard/admin/external-links', label: 'External Links', icon: Link2 },
+            ]
+        },
+        {
+            title: 'Schedule',
+            items: [
+                { href: '/dashboard/analyst/notifications', label: 'Notifications', icon: Bell },
+            ]
+        }
+    ],
+
+    // ─── ANALYST ──────────────────────────────────────────────────────────────
     /** Konfigurasi navigasi untuk role ANALYST (dan SUPER_ADMIN) */
     'ANALYST': [
         {
@@ -295,7 +320,7 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
 export const GET_LINKS_KEY = (role: string): string => {
     const r = (role || '').toUpperCase();
 
-    if (r.includes('SUPER') || r === 'ADMIN') return 'ANALYST';  // merged with Analyst
+    if (r.includes('SUPER') || r === 'ADMIN') return 'SUPER_ADMIN';
     if (r === 'ANALYST') return 'ANALYST';
     if (r === 'MANAGER_CABANG') return 'MANAGER';
     if (r === 'STAFF_CABANG') return 'STAFF_CABANG';

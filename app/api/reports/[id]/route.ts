@@ -13,6 +13,30 @@ import { cookies } from 'next/headers';
 import { verifySession } from '@/lib/auth-utils';
 import { reportsService } from '@/lib/services/reports-service';
 import { persistReportMetadata } from '@/lib/report-persistence';
+import { notifyReportClosedEmail } from '@/lib/notifications';
+
+function normalizeAccessValue(value: unknown): string {
+    return String(value || '').trim().toLowerCase();
+}
+
+function isEditedWordEvidencePatch(body: Record<string, unknown>): boolean {
+    const keys = Object.keys(body).filter((key) => body[key] !== undefined);
+    if (keys.length !== 1 || keys[0] !== 'evidence_urls') return false;
+    if (!Array.isArray(body.evidence_urls) || body.evidence_urls.length === 0) return false;
+
+    return body.evidence_urls.every((url) => {
+        const decoded = decodeURIComponent(String(url || '')).toUpperCase();
+        return decoded.includes('IRREGULARITY_REPORT_EDITED') && decoded.includes('.DOCX');
+    });
+}
+
+function normalizeUrlList(value: unknown): string[] {
+    if (Array.isArray(value)) return value.filter(Boolean).map(String);
+    if (typeof value === 'string' && value.trim()) {
+        return value.split(/\s*\|\s*|\n+/).map((item) => item.trim()).filter(Boolean);
+    }
+    return [];
+}
 
 /**
  * Menangani request GET untuk mengambil laporan berdasarkan ID
@@ -31,7 +55,8 @@ export async function GET(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const { id } = await params;
+        const paramsResolved = await params;
+        const id = decodeURIComponent(paramsResolved.id);
         const cookieStore = await cookies();
         const token = cookieStore.get('session')?.value;
 
@@ -53,8 +78,18 @@ export async function GET(
 
         // Authorization check: Ensure users can only access reports they're permitted to see
         if (payload.role === 'STAFF_CABANG') {
-            // STAFF_CABANG can only access their own reports
-            if (report.user_id !== payload.id) {
+            const payloadEmail = normalizeAccessValue(payload.email);
+            const payloadName = normalizeAccessValue(payload.full_name);
+            const reportEmail = normalizeAccessValue(report.reporter_email);
+            const reportName = normalizeAccessValue(report.reporter_name);
+            const canAccessOwnReport = Boolean(
+                report.user_id === payload.id ||
+                (payload.station_id && report.station_id === payload.station_id) ||
+                (payloadEmail && reportEmail === payloadEmail) ||
+                (payloadName && reportName === payloadName)
+            );
+
+            if (!canAccessOwnReport) {
                 return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
             }
         } else if (payload.role === 'MANAGER_CABANG') {
@@ -127,7 +162,8 @@ export async function PATCH(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const { id } = await params;
+        const paramsResolved = await params;
+        const id = decodeURIComponent(paramsResolved.id);
         const cookieStore = await cookies();
         const token = cookieStore.get('session')?.value;
 
@@ -140,15 +176,26 @@ export async function PATCH(
             return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
         }
 
+        const body = await request.json();
+        const isSafeEditedWordPatch = isEditedWordEvidencePatch(body);
+        const existingReport = await reportsService.getReportById(id);
         const allowedRoles = ['SUPER_ADMIN', 'ANALYST', 'DIVISI_ESKALASI', 'DIVISI_OP', 'DIVISI_OS', 'DIVISI_OT', 'DIVISI_UQ', 'DIVISI_HC', 'DIVISI_HT', 'MANAGER_CABANG'];
+        const payloadEmail = normalizeAccessValue(payload.email);
+        const payloadName = normalizeAccessValue(payload.full_name);
+        const reportEmail = normalizeAccessValue(existingReport?.reporter_email);
+        const reportName = normalizeAccessValue(existingReport?.reporter_name);
+        const canAccessOwnReport = Boolean(existingReport && (
+            existingReport.user_id === payload.id ||
+            (payload.station_id && existingReport.station_id === payload.station_id) ||
+            (payloadEmail && reportEmail === payloadEmail) ||
+            (payloadName && reportName === payloadName)
+        ));
+
         if (!allowedRoles.includes(payload.role as string)) {
-            const report = await reportsService.getReportById(id);
-            if (!report || (report.user_id !== payload.id && report.station_id !== payload.station_id)) {
+            if (!canAccessOwnReport && !isSafeEditedWordPatch) {
                 return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
             }
         }
-
-        const body = await request.json();
         
         // Define allowed fields to update
         const {
@@ -179,12 +226,12 @@ export async function PATCH(
             branch,
         } = body;
 
-        const updates: any = {};
+        const updates: Record<string, unknown> = {};
 
         // Normalize status to canonical value
         const normalizeStatus = (val: unknown) => {
             if (!val) return val;
-            let up = String(val).trim().toUpperCase().replace(/_/g, ' ');
+            const up = String(val).trim().toUpperCase().replace(/_/g, ' ');
             if (up === 'SELESAI' || up === 'CLOSED') {
                 return 'CLOSED';
             } else if (up === 'MENUNGGU FEEDBACK' || up === 'OPEN' || up === 'BARU' || up === 'MENUNGGU' || up === 'ACTIVE') {
@@ -229,7 +276,47 @@ export async function PATCH(
         const updatedReport = await reportsService.updateReport(id, updates);
 
         if (!updatedReport) {
-             return NextResponse.json({ error: 'Report not found or update failed' }, { status: 404 });
+            if (isSafeEditedWordPatch) {
+                const incomingUrls = normalizeUrlList(evidence_urls);
+                const existingUrls = [
+                    ...normalizeUrlList(existingReport?.evidence_urls),
+                    ...normalizeUrlList(existingReport?.evidence_url),
+                ];
+                const mergedUrls = [...new Set([...existingUrls, ...incomingUrls])].filter(Boolean);
+
+                const reportIdCandidates = [
+                    id,
+                    existingReport?.id,
+                    existingReport?.original_id,
+                    existingReport?.sheet_id,
+                ].filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
+
+                for (const reportIdCandidate of [...new Set(reportIdCandidates)]) {
+                    const safeCandidate = `"${reportIdCandidate.replace(/"/g, '""')}"`;
+                    const { data: rows, error: syncUpdateError } = await supabaseAdmin
+                        .from('reports_sync')
+                        .update({
+                            evidence_url: mergedUrls[0] || null,
+                            evidence_urls: mergedUrls,
+                            updated_at: new Date().toISOString(),
+                        })
+                        .or(`id.eq.${safeCandidate},original_id.eq.${safeCandidate},sheet_id.eq.${safeCandidate}`)
+                        .select('*')
+                        .limit(1);
+
+                    if (!syncUpdateError && rows && rows.length > 0) {
+                        const fallbackReport = {
+                            ...(existingReport || {}),
+                            ...rows[0],
+                            evidence_url: mergedUrls[0] || null,
+                            evidence_urls: mergedUrls,
+                        };
+                        return NextResponse.json({ success: true, data: fallbackReport });
+                    }
+                }
+            }
+
+            return NextResponse.json({ error: 'Report not found or update failed' }, { status: 404 });
         }
         
         // --- STATUS CHANGE LOGIC: Create system comment in Supabase ---
@@ -254,6 +341,15 @@ export async function PATCH(
             console.warn('[Supabase] PATCH sync error:', syncErr);
         });
 
+        if (
+            updates.status === 'CLOSED' &&
+            String(existingReport?.status || '').toUpperCase() !== 'CLOSED'
+        ) {
+            notifyReportClosedEmail(updatedReport).catch((notificationError) => {
+                console.warn('[REPORTS_PATCH] Report closed notification failed:', notificationError);
+            });
+        }
+
         try {
             const { bumpSyncVersion } = await import('@/lib/sync-state');
             const { purgeDashboardSnapshots, purgeExpiredDashboardSnapshots } = await import('@/lib/dashboard-cache');
@@ -268,5 +364,78 @@ export async function PATCH(
     } catch (error) {
         console.error('Error updating report:', error);
         return NextResponse.json({ error: 'Gagal mengupdate laporan' }, { status: 500 });
+    }
+}
+
+export async function DELETE(
+    request: Request,
+    { params }: { params: Promise<{ id: string }> }
+) {
+    try {
+        const paramsResolved = await params;
+        const id = decodeURIComponent(paramsResolved.id);
+        const cookieStore = await cookies();
+        const token = cookieStore.get('session')?.value;
+
+        if (!token) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        const payload = await verifySession(token);
+        if (!payload) {
+            return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+        }
+
+        const existingReport = await reportsService.getReportById(id);
+        const allowedRoles = ['SUPER_ADMIN', 'ANALYST'];
+        const payloadEmail = normalizeAccessValue(payload.email);
+        const payloadName = normalizeAccessValue(payload.full_name);
+        const reportEmail = normalizeAccessValue(existingReport?.reporter_email);
+        const reportName = normalizeAccessValue(existingReport?.reporter_name);
+        const canDeleteOwnDraft = Boolean(existingReport && (
+            existingReport.user_id === payload.id ||
+            (payload.station_id && existingReport.station_id === payload.station_id) ||
+            (payloadEmail && reportEmail === payloadEmail) ||
+            (payloadName && reportName === payloadName)
+        ));
+
+        if (!allowedRoles.includes(payload.role as string) && !canDeleteOwnDraft) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
+
+        const deletedFromSheet = await reportsService.deleteReport(id).catch((deleteError) => {
+            console.warn('[REPORTS_DELETE] Google Sheets delete failed:', deleteError);
+            return false;
+        });
+
+        const reportIdCandidates = [
+            id,
+            existingReport?.id,
+            existingReport?.original_id,
+            existingReport?.sheet_id,
+        ].filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
+
+        for (const reportIdCandidate of [...new Set(reportIdCandidates)]) {
+            const safeCandidate = `"${reportIdCandidate.replace(/"/g, '""')}"`;
+            await supabaseAdmin
+                .from('reports_sync')
+                .delete()
+                .or(`id.eq.${safeCandidate},original_id.eq.${safeCandidate},sheet_id.eq.${safeCandidate}`);
+        }
+
+        try {
+            const { bumpSyncVersion } = await import('@/lib/sync-state');
+            const { purgeDashboardSnapshots, purgeExpiredDashboardSnapshots } = await import('@/lib/dashboard-cache');
+            const state = await bumpSyncVersion('reports');
+            await purgeDashboardSnapshots({ maxSyncVersion: Number(state.sync_version) });
+            await purgeExpiredDashboardSnapshots();
+        } catch (cacheErr) {
+            console.warn('[REPORTS_DELETE] Cache invalidation failed:', cacheErr);
+        }
+
+        return NextResponse.json({ success: true, deletedFromSheet });
+    } catch (error) {
+        console.error('Error deleting report:', error);
+        return NextResponse.json({ error: 'Gagal menghapus laporan' }, { status: 500 });
     }
 }

@@ -125,20 +125,21 @@ function CollapsibleSection({
   const [isOpen, setIsOpen] = useState(defaultOpen);
 
   return (
-    <div className="border border-gray-200 rounded-xl overflow-hidden">
+    <div className="border border-slate-100 rounded-2xl overflow-hidden bg-white transition-all duration-300">
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 hover:bg-gray-100 transition-colors"
+        className="w-full flex items-center justify-between px-5 py-4 bg-slate-50/30 hover:bg-slate-50 transition-colors border-b border-transparent data-[state=open]:border-slate-50"
+        data-state={isOpen ? "open" : "closed"}
       >
-        <div className="flex items-center gap-2">
-          <Icon className="w-4 h-4 text-gray-500" />
-          <span className="text-sm font-semibold text-gray-700">{title}</span>
+        <div className="flex items-center gap-3">
+          <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-500">
+            <Icon className="w-4 h-4" />
+          </div>
+          <span className="text-[13px] font-bold text-slate-700 tracking-tight">{title}</span>
         </div>
-        {isOpen ? (
-          <ChevronUp className="w-4 h-4 text-gray-400" />
-        ) : (
-          <ChevronDown className="w-4 h-4 text-gray-400" />
-        )}
+        <div className={cn("transition-transform duration-500 ease-out", isOpen ? "rotate-180" : "rotate-0")}>
+          <ChevronDown className="w-4 h-4 text-slate-400" />
+        </div>
       </button>
       <AnimatePresence>
         {isOpen && (
@@ -146,9 +147,9 @@ function CollapsibleSection({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
           >
-            <div className="p-4">{children}</div>
+            <div className="px-6 pb-6 pt-2">{children}</div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -156,21 +157,24 @@ function CollapsibleSection({
   );
 }
 
+
 function ProgressBar({ value, max = 1, color = "blue" }: { value: number; max?: number; color?: string }) {
   const percentage = Math.min((value / max) * 100, 100);
   const colorClasses: Record<string, string> = {
-    blue: "bg-blue-500",
-    green: "bg-green-500",
-    amber: "bg-amber-500",
-    red: "bg-red-500",
-    purple: "bg-purple-500",
+    blue: "bg-gradient-to-r from-blue-500 to-indigo-500 shadow-blue-500/30",
+    green: "bg-gradient-to-r from-emerald-400 to-green-500 shadow-green-500/30",
+    amber: "bg-gradient-to-r from-amber-400 to-orange-500 shadow-orange-500/30",
+    red: "bg-gradient-to-r from-red-500 to-rose-600 shadow-red-500/30",
+    purple: "bg-gradient-to-r from-purple-500 to-fuchsia-500 shadow-purple-500/30",
   };
 
   return (
-    <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
-      <div
-        className={cn("h-full transition-all duration-500", colorClasses[color] || colorClasses.blue)}
-        style={{ width: `${percentage}%` }}
+    <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+      <motion.div
+        initial={{ width: 0 }}
+        animate={{ width: `${percentage}%` }}
+        transition={{ duration: 1, ease: "easeOut" }}
+        className={cn("h-full rounded-full shadow-sm", colorClasses[color] || colorClasses.blue)}
       />
     </div>
   );
@@ -189,33 +193,37 @@ function EntityTag({ text, label, confidence }: { text: string; label: string; c
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border",
-        labelColors[label] || "bg-gray-100 text-gray-700 border-gray-200"
+        "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border",
+        "bg-white text-indigo-600 border-indigo-100"
       )}
     >
-      <Hash className="w-3 h-3" />
+      <Hash className="w-3 h-3 text-indigo-400" />
       {text}
-      <span className="opacity-60">({Math.round(confidence * 100)}%)</span>
+      <span className="text-slate-400 opacity-60">[{Math.round(confidence * 100)}%]</span>
     </span>
   );
 }
 
 function SeverityBadge({ severity, confidence }: { severity: string; confidence: number }) {
-  const severityConfig: Record<string, { bg: string; text: string; icon: React.ElementType }> = {
-    Critical: { bg: "bg-red-100", text: "text-red-700", icon: AlertTriangle },
-    High: { bg: "bg-orange-100", text: "text-orange-700", icon: Zap },
-    Medium: { bg: "bg-amber-100", text: "text-amber-700", icon: Target },
-    Low: { bg: "bg-green-100", text: "text-green-700", icon: Target },
+  const severityConfig: Record<string, { bg: string; text: string; icon: React.ElementType, border: string }> = {
+    Critical: { bg: "bg-red-50", text: "text-red-700", border: "border-red-200", icon: AlertTriangle },
+    High: { bg: "bg-orange-50", text: "text-orange-700", border: "border-orange-200", icon: Zap },
+    Medium: { bg: "bg-amber-50", text: "text-amber-700", border: "border-amber-200", icon: Target },
+    Low: { bg: "bg-emerald-50", text: "text-emerald-700", border: "border-emerald-200", icon: Target },
   };
 
   const config = severityConfig[severity] || severityConfig.Medium;
   const Icon = config.icon;
 
   return (
-    <div className={cn("flex items-center gap-2 px-3 py-2 rounded-lg", config.bg, config.text)}>
-      <Icon className="w-4 h-4" />
-      <span className="font-bold text-sm">{severity}</span>
-      <span className="text-xs opacity-70">({Math.round(confidence * 100)}% confidence)</span>
+    <div className={cn("flex items-center gap-4 px-5 py-4 rounded-2xl border bg-white shadow-sm", config.border)}>
+      <div className={cn("p-2 rounded-xl bg-slate-50", config.text)}>
+        <Icon className="w-5 h-5" strokeWidth={2} />
+      </div>
+      <div className="flex flex-col">
+        <span className={cn("font-bold tracking-tight text-[15px] uppercase", config.text)}>{severity}</span>
+        <span className="text-[11px] font-medium text-slate-400 uppercase tracking-widest">Conf: {(confidence * 100).toFixed(0)}%</span>
+      </div>
     </div>
   );
 }
@@ -300,19 +308,24 @@ export function AIAnalysisSection({
   const sentiment = analysis?.nlp?.sentiment?.[0];
 
   return (
-    <div className={cn("space-y-4", className)}>
+    <div className={cn("space-y-5", className)}>
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-lg shadow-purple-500/20">
-            <Brain className="w-4 h-4 text-white" />
+      <div className="flex items-center justify-between bg-white/80 backdrop-blur-xl p-5 rounded-3xl border border-slate-200/60 shadow-sm relative overflow-hidden group">
+        <div className="absolute top-0 left-0 w-full h-[3px] bg-gradient-to-r from-indigo-500 via-purple-500 to-indigo-500 animate-shimmer" style={{ backgroundSize: '200% 100%' }} />
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 to-indigo-700 flex items-center justify-center shadow-lg shadow-indigo-200 relative overflow-hidden">
+            <div className="absolute inset-0 bg-white/20 w-1/2 h-full skew-x-12 translate-x-[-150%] group-hover:translate-x-[150%] transition-transform duration-1000" />
+            <Sparkles className="w-6 h-6 text-white" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-gray-800">AI Analysis</h3>
-            <p className="text-[10px] text-gray-500">
+            <h3 className="text-[15px] font-bold text-slate-800 tracking-tight uppercase flex items-center gap-2">
+              GAPURA.AI INSIGHTS
+            </h3>
+            <p className="text-[11px] font-medium text-slate-400 flex items-center gap-2 mt-1 uppercase tracking-widest">
+              <Clock className="w-3.5 h-3.5 text-indigo-400" />
               {analysis?.metadata?.processingTime
                 ? `Processed in ${analysis.metadata.processingTime.toFixed(0)}ms`
-                : "Analyzing report..."}
+                : "Awaiting analysis..."}
             </p>
           </div>
         </div>
@@ -321,17 +334,17 @@ export function AIAnalysisSection({
           onClick={fetchAnalysis}
           disabled={loading}
           className={cn(
-            "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all",
-            "bg-gray-100 hover:bg-gray-200 text-gray-600",
+            "flex items-center gap-2 px-5 py-2.5 rounded-full text-[12px] font-bold transition-all uppercase tracking-widest",
+            "bg-white border border-slate-200 shadow-sm hover:shadow-md hover:border-indigo-200 text-indigo-600",
             loading && "opacity-50 cursor-not-allowed"
           )}
         >
           {loading ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <Loader2 className="w-4 h-4 animate-spin text-indigo-500" />
           ) : (
-            <RefreshCw className="w-3.5 h-3.5" />
+            <RefreshCw className="w-4 h-4" />
           )}
-          <span>{loading ? "Analyzing..." : "Re-analyze"}</span>
+          <span className="hidden sm:inline">{loading ? "Analyzing..." : "Re-analyze"}</span>
         </button>
       </div>
 

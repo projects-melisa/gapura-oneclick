@@ -62,9 +62,9 @@
   --accent-purple: oklch(0.55 0.18 280);
 
   /* Text */
-  --text-primary: oklch(0.20 0.03 250);
-  --text-secondary: oklch(0.40 0.04 250);
-  --text-muted: oklch(0.55 0.03 250);
+  --text-primary: oklch(0.10 0.01 250);
+  --text-secondary: oklch(0.15 0.02 250);
+  --text-muted: oklch(0.25 0.03 250);
   --text-on-brand: oklch(0.99 0.01 250);
 
   /* Status */

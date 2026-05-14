@@ -20,7 +20,7 @@ interface BriefingEditorModalProps {
 export function BriefingEditorModal({ isOpen, onClose, reportData, uploadType, divisionName, onSuccess }: BriefingEditorModalProps) {
   const [formData, setFormData] = useState({
     tanggal: new Date().toISOString().split('T')[0],
-    waktu: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+    waktu: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
     tempat: reportData?.location || reportData?.branch || '',
     topik: `Briefing ${uploadType === 'CORRECTIVE' ? 'Corrective Action' : 'Preventive Action'} - ${reportData?.reference_number || 'Report'}`,
     pembicara: reportData?.reporter_name || '',
@@ -52,13 +52,13 @@ export function BriefingEditorModal({ isOpen, onClose, reportData, uploadType, d
       URL.revokeObjectURL(url);
     } catch (error) {
       console.error('Error downloading DOCX:', error);
-      alert('Gagal mendownload form briefing.');
+      alert('Failed to download briefing form.');
     }
   };
 
   const handleSaveAndUpload = async () => {
     if (!signatureData) {
-      alert("Harap isi tanda tangan briefing terlebih dahulu.");
+      alert("Please provide a signature for the briefing first.");
       return;
     }
     
@@ -85,7 +85,7 @@ export function BriefingEditorModal({ isOpen, onClose, reportData, uploadType, d
       });
 
       if (!uploadResponse.ok) {
-        throw new Error('Gagal mengupload form briefing');
+        throw new Error('Failed to upload briefing form');
       }
 
       const { url } = await uploadResponse.json();
@@ -106,7 +106,7 @@ export function BriefingEditorModal({ isOpen, onClose, reportData, uploadType, d
         body: JSON.stringify({ evidence_urls: newEvidence }),
       });
       
-      if (!patchRes.ok) throw new Error('Gagal menyimpan URL evidence ke laporan');
+      if (!patchRes.ok) throw new Error('Failed to save evidence URL to report');
       
       const patchData = await patchRes.json();
       
@@ -114,7 +114,7 @@ export function BriefingEditorModal({ isOpen, onClose, reportData, uploadType, d
       onSuccess(patchData.data || patchData);
     } catch (error) {
       console.error('Error saving and uploading DOCX:', error);
-      alert('Terdapat kesalahan saat menyimpan form briefing. Silakan coba lagi.');
+      alert('An error occurred while saving the briefing form. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -144,9 +144,9 @@ export function BriefingEditorModal({ isOpen, onClose, reportData, uploadType, d
                 <CheckCircle2 size={48} />
               </div>
               <div>
-                <h2 className="text-2xl font-bold text-gray-900 mb-2">Berhasil Disimpan!</h2>
+                <h2 className="text-2xl font-bold text-gray-900 mb-2">Successfully Saved!</h2>
                 <p className="text-gray-500 max-w-sm">
-                  Form briefing telah diupload ke laporan dan tersimpan sebagai evidence.
+                  Briefing form has been uploaded to the report and saved as evidence.
                 </p>
               </div>
               
@@ -163,7 +163,7 @@ export function BriefingEditorModal({ isOpen, onClose, reportData, uploadType, d
                   onClick={onClose}
                   className="flex-1 py-6 bg-slate-900 text-white hover:bg-slate-800 font-semibold"
                 >
-                  Tutup
+                  Close
                 </Button>
               </div>
             </div>
@@ -173,10 +173,10 @@ export function BriefingEditorModal({ isOpen, onClose, reportData, uploadType, d
               <div className="flex items-center justify-between p-5 sm:px-8 sm:py-6 border-b border-gray-100 shrink-0 bg-gray-50/80 backdrop-blur-md">
                 <div>
                   <h2 className="text-xl font-bold tracking-tight text-gray-900">
-                    Isi Form Briefing
+                    Fill Briefing Form
                   </h2>
                   <p className="text-sm text-gray-500 mt-1">
-                    Lengkapi data briefing untuk evidence {uploadType === 'CORRECTIVE' ? 'Corrective' : 'Preventive'} Action.
+                    Complete briefing data for evidence of {uploadType === 'CORRECTIVE' ? 'Corrective' : 'Preventive'} Action.
                   </p>
                 </div>
                 <button
@@ -192,7 +192,7 @@ export function BriefingEditorModal({ isOpen, onClose, reportData, uploadType, d
                   {/* Form Grid */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <PrismInput
-                      label="Tanggal Briefing"
+                      label="Briefing Date"
                       name="tanggal"
                       type="date"
                       value={formData.tanggal}
@@ -201,7 +201,7 @@ export function BriefingEditorModal({ isOpen, onClose, reportData, uploadType, d
                       required
                     />
                     <PrismInput
-                      label="Waktu Briefing"
+                      label="Briefing Time"
                       name="waktu"
                       type="time"
                       value={formData.waktu}
@@ -210,28 +210,28 @@ export function BriefingEditorModal({ isOpen, onClose, reportData, uploadType, d
                       required
                     />
                     <PrismInput
-                      label="Tempat / Lokasi"
+                      label="Place / Location"
                       name="tempat"
                       value={formData.tempat}
                       onChange={handleInputChange}
-                      placeholder="Contoh: Ruang Rapat T3"
+                      placeholder="Example: Meeting Room T3"
                       required
                     />
                     <PrismInput
-                      label="Nama Pembicara (Briefer)"
+                      label="Speaker Name (Briefer)"
                       name="pembicara"
                       value={formData.pembicara}
                       onChange={handleInputChange}
-                      placeholder="Nama Lengkap"
+                      placeholder="Full Name"
                       required
                     />
                     <div className="md:col-span-2">
                       <PrismInput
-                        label="Topik Briefing"
+                        label="Briefing Topic"
                         name="topik"
                         value={formData.topik}
                         onChange={handleInputChange}
-                        placeholder="Agenda / Topik utama briefing"
+                        placeholder="Agenda / Main briefing topic"
                         required
                       />
                     </div>
@@ -239,12 +239,12 @@ export function BriefingEditorModal({ isOpen, onClose, reportData, uploadType, d
 
                   {/* Notulensi */}
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700">Notulensi / Catatan Briefing</label>
+                    <label className="text-sm font-semibold text-gray-700">Minutes / Briefing Notes</label>
                     <textarea
                       name="notulensi"
                       value={formData.notulensi}
                       onChange={handleInputChange}
-                      placeholder="Tuliskan poin-poin hasil briefing..."
+                      placeholder="Write down briefing points..."
                       className="w-full min-h-[150px] p-4 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[var(--brand-primary)]/20 focus:border-[var(--brand-primary)] outline-none resize-y transition-all"
                     />
                   </div>
@@ -252,8 +252,8 @@ export function BriefingEditorModal({ isOpen, onClose, reportData, uploadType, d
                   {/* Signature Pad */}
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                      <label className="text-sm font-semibold text-gray-700">Tanda Tangan Pembicara</label>
-                      {signatureData && <span className="text-xs text-emerald-600 font-medium flex items-center gap-1"><CheckCircle2 size={14} /> Tersimpan</span>}
+                      <label className="text-sm font-semibold text-gray-700">Speaker Signature</label>
+                      {signatureData && <span className="text-xs text-emerald-600 font-medium flex items-center gap-1"><CheckCircle2 size={14} /> Saved</span>}
                     </div>
                     <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
                       <SignaturePad onEnd={setSignatureData} />
@@ -270,7 +270,7 @@ export function BriefingEditorModal({ isOpen, onClose, reportData, uploadType, d
                     onClick={onClose}
                     className="text-gray-600 hover:text-gray-900 font-semibold order-2 sm:order-1"
                   >
-                    Batal
+                    Cancel
                   </Button>
 
                   <div className="flex gap-2 sm:gap-3 order-1 sm:order-2">
@@ -289,7 +289,7 @@ export function BriefingEditorModal({ isOpen, onClose, reportData, uploadType, d
                       className="flex-1 sm:flex-none bg-[var(--brand-primary)] text-white hover:brightness-110 font-bold px-4 sm:px-6 shadow-sm flex items-center gap-2 text-xs sm:text-sm"
                     >
                       {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                      {isSaving ? 'Menyimpan...' : 'Simpan'}
+                      {isSaving ? 'Saving...' : 'Save'}
                     </Button>
                   </div>
                 </div>

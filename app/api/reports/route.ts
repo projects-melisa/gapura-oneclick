@@ -47,6 +47,18 @@ const DEFAULT_REPORT_SUMMARY_FIELDS = [
     'irregularity_complain_category',
     'evidence_url',
     'evidence_urls',
+    'airlines',
+    'airline',
+    'flight_number',
+    'aircraft_reg',
+    'jenis_maskapai',
+    'route',
+    'root_caused',
+    'action_taken',
+    'preventive_action',
+    'delay_code',
+    'delay_duration',
+    'case_classification',
 ] as const;
 
 /** Tipe data untuk row summary laporan */
@@ -167,10 +179,12 @@ export async function GET(request: Request) {
                 .order('id', { ascending: false });
 
             if (role === 'STAFF_CABANG' || role === 'CABANG' || role === 'EMPLOYEE') {
+                const safeEmail = userEmail ? `"${userEmail.replace(/"/g, '""')}"` : null;
+                const safeName = userFullName ? `"${userFullName.replace(/"/g, '""')}"` : null;
                 const orFilters = [
                     `user_id.eq.${payload.id}`,
-                    userEmail ? `reporter_email.eq.${userEmail}` : null,
-                    userFullName ? `reporter_name.eq.${userFullName}` : null,
+                    safeEmail ? `reporter_email.eq.${safeEmail}` : null,
+                    safeName ? `reporter_name.eq.${safeName}` : null,
                 ].filter(Boolean).join(',');
                 if (orFilters) {
                     query = query.or(orFilters);
@@ -311,10 +325,11 @@ export async function POST(request: Request) {
             terminal_area_category,
             apron_area_category,
             general_category,
+            preventive_action,
         } = body;
 
         if (!title || !description) {
-            return NextResponse.json({ error: 'Judul dan deskripsi wajib diisi' }, { status: 400 });
+            return NextResponse.json({ error: 'Title and description are required' }, { status: 400 });
         }
 
         // Get user's station and unit from their profile (Supabase)
@@ -381,7 +396,8 @@ export async function POST(request: Request) {
             // Area-specific categories (ensure write to appropriate columns)
             terminal_area_category: terminal_area_category || (areaKey === 'TERMINAL' ? area_category || null : null),
             apron_area_category: apron_area_category || (areaKey === 'APRON' ? area_category || null : null),
-            general_category: general_category || (areaKey === 'GENERAL' ? area_category || null : null),
+            general_category: general_category || (areaKey === 'GENERAL' || areaKey === 'CARGO' ? area_category || null : null),
+            preventive_action: preventive_action || null,
         };
 
         // Ensure reporter_email always captured for filtering fallback
@@ -414,9 +430,9 @@ export async function POST(request: Request) {
             }
         });
 
-        return NextResponse.json({ success: true, message: 'Laporan berhasil dikirim', data: newReport });
+        return NextResponse.json({ success: true, message: 'Report submitted successfully', data: newReport });
     } catch (error) {
         console.error('Error creating report:', error);
-        return NextResponse.json({ error: 'Terjadi kesalahan server' }, { status: 500 });
+        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
     }
 }

@@ -212,12 +212,10 @@ export function ReportMasterDetail({ title, reports, loading, onStatusUpdate, on
                                         </p>
 
                                         <div className="flex items-center gap-4 text-xs">
-                                            {report.stations && (
-                                                <span className="flex items-center gap-1.5 text-[var(--text-muted)] font-medium">
-                                                    <MapPin size={12} className="opacity-70" />
-                                                    {report.stations.code}
-                                                </span>
-                                            )}
+                                            <span className="flex items-center gap-1.5 text-[var(--text-muted)] font-medium">
+                                                <MapPin size={12} className="opacity-70" />
+                                                <span className="truncate">{report.location || report.stations?.name || report.stations?.code || report.branch || report.station_code || report.station_id || '-'}</span>
+                                            </span>
                                             {(report.severity || report.priority) && (
                                                 <span 
                                                     className="flex items-center gap-1.5 font-bold"

@@ -102,11 +102,11 @@ const CHART_COLORS = {
 const CURRENT_YEAR = new Date().getFullYear();
 
 const SATISFACTION_LABELS: Record<string, string> = {
-  '5': 'Sangat Baik',
-  '4': 'Baik',
-  '3': 'Cukup',
-  '2': 'Kurang',
-  '1': 'Sangat Kurang',
+  '5': 'Excellent',
+  '4': 'Good',
+  '3': 'Average',
+  '2': 'Poor',
+  '1': 'Very Poor',
 };
 
 function isJoumpaServiceReport(report: Report) {
@@ -559,15 +559,15 @@ function LookerQrCard({ title, url, qrUrl }: { title: string; url: string; qrUrl
             <a href={url} target="_blank" rel="noopener noreferrer" className="block break-all text-sm leading-6 text-[var(--text-secondary)] hover:text-[var(--text-primary)]">{url}</a>
             <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-2xl bg-[var(--text-primary)] px-4 py-2.5 text-sm font-bold text-white transition-all hover:opacity-90 active:scale-[0.98]">
               <ExternalLink size={18} />
-              <span>Buka Dashboard</span>
+              <span>Open Dashboard</span>
             </a>
             <button type="button" onClick={handleCopyLink} className="ml-2 inline-flex items-center gap-2 rounded-2xl border border-[var(--surface-4)] bg-white px-4 py-2.5 text-sm font-bold text-[var(--text-primary)] transition-all hover:bg-[var(--surface-2)] active:scale-[0.98]">
               <Copy size={18} />
-              <span>{copied ? 'Link Tersalin' : 'Salin Link'}</span>
+              <span>{copied ? 'Link Copied' : 'Copy Link'}</span>
             </button>
           </div>
           <div className="flex justify-center sm:justify-end">
-            <button type="button" onClick={() => setShowQrModal(true)} className="rounded-[24px] border border-[var(--surface-4)] bg-white p-3 shadow-sm transition hover:bg-[var(--surface-2)]" aria-label={`Tampilkan QR code ${title}`}>
+            <button type="button" onClick={() => setShowQrModal(true)} className="rounded-[24px] border border-[var(--surface-4)] bg-white p-3 shadow-sm transition hover:bg-[var(--surface-2)]" aria-label={`Show QR code ${title}`}>
               <img src={qrUrl} alt={`QR code ${title}`} className="h-36 w-36 rounded-2xl object-contain" loading="lazy" decoding="async" />
             </button>
           </div>
@@ -576,10 +576,9 @@ function LookerQrCard({ title, url, qrUrl }: { title: string; url: string; qrUrl
 
       {showQrModal ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 px-4 backdrop-blur-sm">
-          <button type="button" className="absolute inset-0" onClick={() => setShowQrModal(false)} aria-label="Tutup popup QR" />
           <div className="relative z-10 w-full max-w-md rounded-[30px] border border-[oklch(0.88_0.01_90_/_0.85)] bg-white p-6 shadow-[0_32px_80px_-28px_rgba(15,23,42,0.45)]">
             <h3 className="text-xl font-black tracking-[-0.03em] text-[var(--text-primary)]">{title}</h3>
-            <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">Scan QR code atau buka dashboard Lookers secara langsung.</p>
+            <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">Scan the QR code or open the Looker dashboard directly.</p>
             <div className="mt-5 flex justify-center">
               <div className="rounded-[28px] border border-[var(--surface-4)] bg-white p-4 shadow-sm">
                 <img src={qrUrl} alt={`QR code ${title}`} className="h-64 w-64 rounded-2xl object-contain" loading="lazy" decoding="async" />
@@ -587,11 +586,11 @@ function LookerQrCard({ title, url, qrUrl }: { title: string; url: string; qrUrl
             </div>
             <a href={url} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-[var(--text-primary)] px-4 py-2.5 text-sm font-bold text-white transition-all hover:opacity-90 active:scale-[0.98]">
               <ExternalLink size={18} />
-              <span>Buka Dashboard</span>
+              <span>Open Dashboard</span>
             </a>
             <button type="button" onClick={handleCopyLink} className="mt-3 inline-flex items-center gap-2 rounded-2xl border border-[var(--surface-4)] bg-white px-4 py-2.5 text-sm font-bold text-[var(--text-primary)] transition-all hover:bg-[var(--surface-2)] active:scale-[0.98]">
               <Copy size={18} />
-              <span>{copied ? 'Link Tersalin' : 'Salin Link'}</span>
+              <span>{copied ? 'Link Copied' : 'Copy Link'}</span>
             </button>
           </div>
         </div>
@@ -774,7 +773,7 @@ export function JoumpaServiceTab({ allReports, reports }: JoumpaServiceTabProps)
       {/* SECTION 1 */}
       <SummarySectionCard
         title="OPERATIONAL FEEDBACK REPORT"
-        subtitle="Rekap laporan operasional bersumber dari staf internal maupun eksternal serta laporan operasional airline sebagai customer."
+        subtitle="Summary of operational reports from internal and external staff, as well as operational reports from airlines as customers."
       >
         <div className="grid gap-4 xl:grid-cols-3">
           <ChartCard title="Total Report per Month">

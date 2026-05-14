@@ -226,7 +226,7 @@ export default function ManagerDashboard() {
                 <div className="flex items-center gap-2 mb-3">
                     <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: 'var(--brand-primary)' }} />
                     <p className="text-[10px] font-mono font-bold tracking-[0.2em] uppercase" style={{ color: 'var(--brand-primary)' }}>
-                        Operasional Bandara
+                        Airport Operations
                     </p>
                 </div>
                 <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight font-display" style={{ color: 'var(--text-primary)' }}>
@@ -244,15 +244,15 @@ export default function ManagerDashboard() {
             </header>
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <KPICard label="Total Laporan" value={summary.total} subtitle="Seluruh periode" icon={BarChart3} color={C.primary} />
-                <KPICard label="Open" value={summary.open} subtitle="Belum diselesaikan" icon={AlertTriangle} color={C.accent} />
-                <KPICard label="Closed" value={summary.closed} subtitle="Berhasil diselesaikan" icon={ShieldCheck} color={C.tertiary} />
-                <KPICard label="Resolution" value={`${summary.resolutionRate}%`} subtitle="Tingkat penyelesaian" icon={TrendingUp} color={C.purple} />
+                <KPICard label="Total Reports" value={summary.total} subtitle="All periods" icon={BarChart3} color={C.primary} />
+                <KPICard label="Open" value={summary.open} subtitle="Not yet resolved" icon={AlertTriangle} color={C.accent} />
+                <KPICard label="Closed" value={summary.closed} subtitle="Successfully resolved" icon={ShieldCheck} color={C.tertiary} />
+                <KPICard label="Resolution" value={`${summary.resolutionRate}%`} subtitle="Resolution rate" icon={TrendingUp} color={C.purple} />
             </div>
 
             {/* ── Row 1: Kategori + Severity ─────────────────────────────── */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <ChartCard title="Distribusi Kategori" subtitle={`${total} laporan total`}>
+                <ChartCard title="Category Distribution" subtitle={`${total} total reports`}>
                     <div style={{ height: 320, width: '100%' }}>
                         {catWithTotal.length > 0 ? (
                             <ResponsiveContainer width="100%" height="100%">
@@ -277,12 +277,12 @@ export default function ManagerDashboard() {
                                 </PieChart>
                             </ResponsiveContainer>
                         ) : (
-                            <div style={{ height: 320 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
+                            <div style={{ height: 320 }} className="flex items-center justify-center text-xs text-gray-400">No data available</div>
                         )}
                     </div>
                 </ChartCard>
 
-                <ChartCard title="Distribusi Severity" subtitle={`${total} laporan total`}>
+                <ChartCard title="Severity Distribution" subtitle={`${total} total reports`}>
                     <div style={{ height: 320, width: '100%' }}>
                         {sevWithTotal.length > 0 ? (
                             <ResponsiveContainer width="100%" height="100%">
@@ -290,8 +290,8 @@ export default function ManagerDashboard() {
                                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" vertical={false} />
                                     <XAxis dataKey="name" tick={{ fontSize: 11, fontWeight: 600 }} />
                                     <YAxis tick={{ fontSize: 11 }} width={40} />
-                                    <Tooltip formatter={(val: number) => [`${val} (${((val / total) * 100).toFixed(1)}%)`, 'Jumlah']} />
-                                    <Bar dataKey="value" name="Jumlah" radius={[8, 8, 0, 0]} barSize={48} label={makeBarLabelVertical(total)}>
+                                    <Tooltip formatter={(val: number) => [`${val} (${((val / total) * 100).toFixed(1)}%)`, 'Count']} />
+                                    <Bar dataKey="value" name="Count" radius={[8, 8, 0, 0]} barSize={48} label={makeBarLabelVertical(total)}>
                                         {sevWithTotal.map((entry, i) => (
                                             <Cell key={i} fill={SEVERITY_COLORS[entry.name] || SERIES[i]} />
                                         ))}
@@ -299,7 +299,7 @@ export default function ManagerDashboard() {
                                 </BarChart>
                             </ResponsiveContainer>
                         ) : (
-                            <div style={{ height: 320 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
+                            <div style={{ height: 320 }} className="flex items-center justify-center text-xs text-gray-400">No data available</div>
                         )}
                     </div>
                 </ChartCard>
@@ -307,7 +307,7 @@ export default function ManagerDashboard() {
 
             {/* ── Row 2: Status + Area ────────────────────────────────────── */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <ChartCard title="Status Laporan" subtitle="Open vs Closed">
+                <ChartCard title="Report Status" subtitle="Open vs Closed">
                     <div style={{ height: 300, width: '100%' }}>
                         {statusWithTotal.length > 0 ? (
                             <ResponsiveContainer width="100%" height="100%">
@@ -332,12 +332,12 @@ export default function ManagerDashboard() {
                                 </PieChart>
                             </ResponsiveContainer>
                         ) : (
-                            <div style={{ height: 300 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
+                            <div style={{ height: 300 }} className="flex items-center justify-center text-xs text-gray-400">No data available</div>
                         )}
                     </div>
                 </ChartCard>
 
-                <ChartCard title="Distribusi Area" subtitle="Terminal / Apron / General">
+                <ChartCard title="Area Distribution" subtitle="Terminal / Apron / General">
                     <div style={{ height: 300, width: '100%' }}>
                         {areaWithTotal.length > 0 ? (
                             <ResponsiveContainer width="100%" height="100%">
@@ -345,8 +345,8 @@ export default function ManagerDashboard() {
                                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" horizontal={false} />
                                     <XAxis type="number" tick={{ fontSize: 11 }} />
                                     <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11, fontWeight: 500 }} />
-                                    <Tooltip formatter={(val: number) => [`${val} (${((val / total) * 100).toFixed(1)}%)`, 'Jumlah']} />
-                                    <Bar dataKey="value" name="Jumlah" radius={[0, 8, 8, 0]} barSize={28} label={makeBarLabelHorizontal(total)}>
+                                    <Tooltip formatter={(val: number) => [`${val} (${((val / total) * 100).toFixed(1)}%)`, 'Count']} />
+                                    <Bar dataKey="value" name="Count" radius={[0, 8, 8, 0]} barSize={28} label={makeBarLabelHorizontal(total)}>
                                         {areaWithTotal.map((_, i) => (
                                             <Cell key={i} fill={SERIES[i % SERIES.length]} />
                                         ))}
@@ -354,7 +354,7 @@ export default function ManagerDashboard() {
                                 </BarChart>
                             </ResponsiveContainer>
                         ) : (
-                            <div style={{ height: 300 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
+                            <div style={{ height: 300 }} className="flex items-center justify-center text-xs text-gray-400">No data available</div>
                         )}
                     </div>
                 </ChartCard>
@@ -362,7 +362,7 @@ export default function ManagerDashboard() {
 
             {/* ── Row 3: Monthly Trend + Category Stack ──────────────────── */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <ChartCard title="Tren Bulanan" subtitle="12 bulan terakhir">
+                <ChartCard title="Monthly Trend" subtitle="Last 12 months">
                     <div style={{ height: 380, width: '100%' }}>
                         {monthlyTrend.length > 0 ? (
                             <ResponsiveContainer width="100%" height="100%">
@@ -390,12 +390,12 @@ export default function ManagerDashboard() {
                                 </ComposedChart>
                             </ResponsiveContainer>
                         ) : (
-                            <div style={{ height: 380 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
+                            <div style={{ height: 380 }} className="flex items-center justify-center text-xs text-gray-400">No data available</div>
                         )}
                     </div>
                 </ChartCard>
 
-                <ChartCard title="Tren Bulanan per Kategori" subtitle="Stacked by Irregularity / Complaint / Compliment">
+                <ChartCard title="Monthly Trend by Category" subtitle="Stacked by Irregularity / Complaint / Compliment">
                     <div style={{ height: 380, width: '100%' }}>
                         {monthlyTrend.length > 0 ? (
                             <ResponsiveContainer width="100%" height="100%">
@@ -413,14 +413,14 @@ export default function ManagerDashboard() {
                                 </BarChart>
                             </ResponsiveContainer>
                         ) : (
-                            <div style={{ height: 380 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
+                            <div style={{ height: 380 }} className="flex items-center justify-center text-xs text-gray-400">No data available</div>
                         )}
                     </div>
                 </ChartCard>
             </div>
 
             {/* ── Row 4: Top Airlines ─────────────────────────────────────── */}
-            <ChartCard title="Top 10 Maskapai" subtitle="Berdasarkan jumlah laporan">
+            <ChartCard title="Top 10 Airlines" subtitle="Based on number of reports">
                 <div style={{ height: topAirlines.length * 36 + 40, width: '100%' }}>
                     {airlineWithTotal.length > 0 ? (
                         <ResponsiveContainer width="100%" height="100%">
@@ -428,8 +428,8 @@ export default function ManagerDashboard() {
                                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" horizontal={false} />
                                 <XAxis type="number" tick={{ fontSize: 11 }} />
                                 <YAxis type="category" dataKey="name" width={160} tick={{ fontSize: 10, fontWeight: 500 }} />
-                                <Tooltip formatter={(val: number) => [`${val} (${((val / total) * 100).toFixed(1)}%)`, 'Laporan']} />
-                                <Bar dataKey="value" name="Laporan" radius={[0, 6, 6, 0]} barSize={20} label={makeBarLabelHorizontal(total)}
+                                <Tooltip formatter={(val: number) => [`${val} (${((val / total) * 100).toFixed(1)}%)`, 'Reports']} />
+                                <Bar dataKey="value" name="Reports" radius={[0, 6, 6, 0]} barSize={20} label={makeBarLabelHorizontal(total)}
                                 >
                                     {airlineWithTotal.map((_, i) => (
                                         <Cell key={i} fill={SERIES[i % SERIES.length]} />
@@ -438,7 +438,7 @@ export default function ManagerDashboard() {
                             </BarChart>
                         </ResponsiveContainer>
                     ) : (
-                        <div style={{ height: 200 }} className="flex items-center justify-center text-xs text-gray-400">Tidak ada data</div>
+                        <div style={{ height: 200 }} className="flex items-center justify-center text-xs text-gray-400">No data available</div>
                     )}
                 </div>
             </ChartCard>
@@ -446,7 +446,7 @@ export default function ManagerDashboard() {
             <div className="flex items-center gap-2 pt-2">
                 <Activity size={12} style={{ color: 'var(--text-muted)' }} />
                 <p className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                    Data dari reports_sync &bull; Scope: stasiun {stationCode}
+                    Data from reports_sync &bull; Scope: station {stationCode}
                 </p>
             </div>
         </div>

@@ -89,12 +89,12 @@ export function ReportDetailModal({
             >
                 {/* Mobile Drag Indicator */}
                 <div className="md:hidden w-12 h-1.5 bg-slate-200 rounded-full mx-auto mt-4 shrink-0" />
-                <div className="relative flex-1 overflow-hidden flex flex-col">
+                <div className="relative flex-1 overflow-hidden flex flex-col rounded-t-[2.5rem] md:rounded-2xl">
                      <button 
                         onClick={onClose} 
-                        className="absolute top-4 right-6 md:top-4 md:right-4 z-50 p-2 md:p-2.5 bg-slate-100 hover:bg-slate-200 rounded-full transition-all duration-200"
+                        className="absolute top-5 right-6 md:top-6 md:right-8 z-50 p-2 md:p-3 bg-slate-100/80 backdrop-blur-sm hover:bg-slate-200 rounded-full transition-all duration-200 border border-slate-200/50"
                     >
-                        <X size={20} className="text-slate-600" />
+                        <X size={18} className="text-slate-600" />
                     </button>
                     
                     <div className="flex-1 overflow-y-auto bg-slate-50/20 relative scrollbar-hide">

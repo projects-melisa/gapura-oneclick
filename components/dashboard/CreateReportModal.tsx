@@ -42,9 +42,9 @@ export function CreateReportModal({ isOpen, onClose }: CreateReportModalProps) {
                         <Plus size={32} className="text-[var(--brand-primary)]" />
                     </div>
                     
-                    <h2 className="text-xl font-bold text-[var(--text-primary)]">Buat Laporan Baru</h2>
+                    <h2 className="text-xl font-bold text-[var(--text-primary)]">Create New Report</h2>
                     <p className="text-[var(--text-secondary)]">
-                        Anda akan diarahkan ke formulir pembuatan laporan irregularity. Pastikan Anda memiliki bukti foto yang siap diunggah.
+                        You will be redirected to the irregularity report creation form. Please ensure you have photo evidence ready for upload.
                     </p>
 
                     <div className="flex gap-3 pt-4">
@@ -53,14 +53,14 @@ export function CreateReportModal({ isOpen, onClose }: CreateReportModalProps) {
                             onClick={onClose}
                             className="flex-1"
                         >
-                            Batal
+                            Cancel
                         </PrismButton>
                         <PrismButton 
                             variant="primary" 
                             onClick={handleCreate}
                             className="flex-1"
                         >
-                            Lanjut ke Formulir
+                            Continue to Form
                         </PrismButton>
                     </div>
                 </div>

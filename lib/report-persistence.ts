@@ -213,6 +213,7 @@ export function buildLegacyReportRow(
         evidence_urls: report.evidence_urls || (report.evidence_url ? [report.evidence_url] : null),
         primary_tag: report.primary_tag || null,
         target_division: report.target_division || null,
+        preventive_action: report.preventive_action || null,
         remarks_gapura_kps: report.remarks_gapura_kps || null,
         created_at: toIsoOrNow(report.created_at),
         updated_at: toIsoOrNow(report.updated_at),

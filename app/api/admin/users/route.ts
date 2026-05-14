@@ -1,9 +1,50 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { randomBytes } from 'crypto';
 import { verifySession } from '@/lib/auth-utils';
-import { supabase } from '@/lib/supabase';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { hashPassword } from '@/lib/auth-utils';
+
+const VALID_ROLES = [
+    'SUPER_ADMIN',
+    'DIVISI_OS',
+    'DIVISI_OT',
+    'DIVISI_OP',
+    'DIVISI_UQ',
+    'DIVISI_HC',
+    'DIVISI_HT',
+    'DIVISI_ESKALASI',
+    'ANALYST',
+    'MANAGER_CABANG',
+    'STAFF_CABANG',
+];
+
+const VALID_DIVISIONS = ['OS', 'OP', 'OT', 'UQ', 'HC', 'HT', 'GENERAL'];
+const VALID_STATUSES = ['pending', 'active', 'rejected', 'suspended'];
+
+const DEFAULT_UNITS: Record<string, { name: string }> = {
+    '00000000-0000-0000-0000-000000000101': { name: 'Ramp' },
+    '00000000-0000-0000-0000-000000000102': { name: 'Passenger Service' },
+    '00000000-0000-0000-0000-000000000103': { name: 'Cargo' },
+    '00000000-0000-0000-0000-000000000104': { name: 'GSE' },
+    '00000000-0000-0000-0000-000000000105': { name: 'Security' },
+    '00000000-0000-0000-0000-000000000106': { name: 'Administrasi' },
+};
+
+const DEFAULT_POSITIONS: Record<string, { name: string; level: number }> = {
+    '00000000-0000-0000-0000-000000000201': { name: 'Super Admin', level: 1 },
+    '00000000-0000-0000-0000-000000000202': { name: 'Analyst', level: 2 },
+    '00000000-0000-0000-0000-000000000203': { name: 'DIVISI OT', level: 3 },
+    '00000000-0000-0000-0000-000000000204': { name: 'DIVISI OP', level: 3 },
+    '00000000-0000-0000-0000-000000000205': { name: 'DIVISI UQ', level: 3 },
+    '00000000-0000-0000-0000-000000000206': { name: 'OS', level: 3 },
+    '00000000-0000-0000-0000-000000000207': { name: 'OSF', level: 3 },
+    '00000000-0000-0000-0000-000000000208': { name: 'OSL', level: 3 },
+    '00000000-0000-0000-0000-000000000209': { name: 'Staff', level: 10 },
+    '00000000-0000-0000-0000-00000000020A': { name: 'Officer', level: 9 },
+    '00000000-0000-0000-0000-00000000020B': { name: 'Supervisor', level: 8 },
+    '00000000-0000-0000-0000-00000000020C': { name: 'Manager', level: 7 },
+};
 
 // GET all users (for admin) with relations
 export async function GET(request: Request) {
@@ -39,12 +80,7 @@ export async function GET(request: Request) {
 
         let query = client
             .from('users')
-            .select(`
-            id, email, full_name, nik, phone, role, division, status, station_id, unit_id, position_id, avatar_url, created_at, updated_at,
-            stations:station_id (code, name),
-            units:unit_id (name),
-            positions:position_id (name)
-        `)
+            .select('id, email, full_name, nik, phone, role, division, status, station_id, unit_id, position_id, created_at, updated_at')
             .order('created_at', { ascending: false });
 
         if (status) {
@@ -59,7 +95,40 @@ export async function GET(request: Request) {
 
         if (error) throw error;
 
-        return NextResponse.json(data, {
+        const rows = Array.isArray(data) ? data : [];
+        const stationIds = Array.from(new Set(rows.map((user) => user.station_id).filter(Boolean)));
+        const unitIds = Array.from(new Set(rows.map((user) => user.unit_id).filter(Boolean)));
+        const positionIds = Array.from(new Set(rows.map((user) => user.position_id).filter(Boolean)));
+
+        const [stationsResult, unitsResult, positionsResult] = await Promise.all([
+            stationIds.length
+                ? supabaseAdmin.from('stations').select('id, code, name').in('id', stationIds)
+                : Promise.resolve({ data: [], error: null }),
+            unitIds.length
+                ? supabaseAdmin.from('units').select('id, name').in('id', unitIds)
+                : Promise.resolve({ data: [], error: null }),
+            positionIds.length
+                ? supabaseAdmin.from('positions').select('id, name, level').in('id', positionIds)
+                : Promise.resolve({ data: [], error: null }),
+        ]);
+
+        if (stationsResult.error) throw stationsResult.error;
+        if (unitsResult.error) throw unitsResult.error;
+        if (positionsResult.error) throw positionsResult.error;
+
+        const stationsById = new Map((stationsResult.data || []).map((station) => [station.id, station]));
+        const unitsById = new Map((unitsResult.data || []).map((unit) => [unit.id, unit]));
+        const positionsById = new Map((positionsResult.data || []).map((position) => [position.id, position]));
+
+        const enrichedUsers = rows.map((user) => ({
+            ...user,
+            avatar_url: null,
+            stations: user.station_id ? stationsById.get(user.station_id) || null : null,
+            units: user.unit_id ? unitsById.get(user.unit_id) || DEFAULT_UNITS[user.unit_id] || null : null,
+            positions: user.position_id ? positionsById.get(user.position_id) || DEFAULT_POSITIONS[user.position_id] || null : null,
+        }));
+
+        return NextResponse.json(enrichedUsers, {
             headers: { 'Cache-Control': 'private, max-age=30, stale-while-revalidate=60' },
         });
     } catch (error) {
@@ -149,19 +218,23 @@ export async function POST(request: Request) {
         let newRole: string = 'STAFF_CABANG';
         let newDivision: string = 'GENERAL';
         if (isSuper && role) {
-            const validRoles = ['SUPER_ADMIN', 'DIVISI_OS', 'DIVISI_OT', 'DIVISI_OP', 'DIVISI_UQ', 'DIVISI_HC', 'DIVISI_HT', 'ANALYST', 'MANAGER_CABANG', 'STAFF_CABANG'];
-            if (!validRoles.includes(role)) {
+            if (!VALID_ROLES.includes(role)) {
                 return NextResponse.json({ error: 'Invalid role' }, { status: 400 });
             }
             newRole = role;
-            if (division) newDivision = division;
+            if (division) {
+                if (!VALID_DIVISIONS.includes(division)) {
+                    return NextResponse.json({ error: 'Invalid division' }, { status: 400 });
+                }
+                newDivision = division;
+            }
         }
         if (isManager) {
             newRole = 'STAFF_CABANG';
             newDivision = 'GENERAL';
         }
 
-        const tempPassword = require('crypto').randomBytes(12).toString('base64url').slice(0, 16) + '8A!';
+        const tempPassword = randomBytes(12).toString('base64url').slice(0, 16) + '8A!';
         const hashed = await hashPassword(tempPassword);
 
         const insertData: Record<string, unknown> = {
@@ -223,29 +296,27 @@ export async function PATCH(request: Request) {
 
         if (payload.role === 'SUPER_ADMIN') {
             if (status) {
-                if (!['pending', 'active', 'rejected'].includes(status)) {
+                if (!VALID_STATUSES.includes(status)) {
                     return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
                 }
                 updates.status = status;
             }
     
             if (role) {
-            const validRoles = ['SUPER_ADMIN', 'DIVISI_OS', 'DIVISI_OT', 'DIVISI_OP', 'DIVISI_UQ', 'DIVISI_HC', 'DIVISI_HT', 'ANALYST', 'MANAGER_CABANG', 'STAFF_CABANG'];
-                if (!validRoles.includes(role)) {
+                if (!VALID_ROLES.includes(role)) {
                     return NextResponse.json({ error: 'Invalid role' }, { status: 400 });
                 }
                 updates.role = role;
             }
     
             if (division) {
-                 const validDivisions = ['OS', 'OP', 'OT', 'UQ', 'HC', 'HT', 'GENERAL'];
-                 if (!validDivisions.includes(division)) {
+                 if (!VALID_DIVISIONS.includes(division)) {
                      return NextResponse.json({ error: 'Invalid division' }, { status: 400 });
                  }
                  updates.division = division;
             }
     
-            const { error } = await supabase
+            const { error } = await supabaseAdmin
                 .from('users')
                 .update(updates)
                 .eq('id', userId);
@@ -255,7 +326,7 @@ export async function PATCH(request: Request) {
             if (!status) {
                 return NextResponse.json({ error: 'Only status updates allowed' }, { status: 400 });
             }
-            if (!['active', 'rejected', 'pending'].includes(status)) {
+            if (!['active', 'rejected', 'pending', 'suspended'].includes(status)) {
                 return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
             }
             // Managers cannot change role/division
