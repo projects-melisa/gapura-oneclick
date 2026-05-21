@@ -1,34 +1,30 @@
 'use client';
 
-import { Fragment, useMemo, useState } from 'react';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import {
   BarChart, Bar, Cell, LabelList, CartesianGrid, XAxis, YAxis, Tooltip,
   PieChart, Pie,
 } from 'recharts';
 import {
-  CheckCircle2,
-  FileStack,
   BarChart3,
   ChevronDown,
   ChevronUp,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
 } from 'lucide-react';
 import type { Report } from '@/types';
-import { SummarySectionCard } from './summary/SummarySectionCard';
 import {
   CustomTooltip,
-  WrappedYAxisTick,
   ResponsiveContainer,
-  CategoryBarList,
   heatColor,
   StatusBadge,
-  KpiCard,
-  CHART_PALETTE,
-  renderPieLabel,
-  PIE_LABEL_LINE_PROPS,
 } from './shared/chart-ui';
 import { useDrilldown } from '@/components/chart-detail/useDrilldown';
+import { ChartAiAnalysisButton, type ChartAiContext } from '@/components/dashboard/ai/ChartAiAnalysisButton';
+import { SectionAiSummaryInsightButton } from '@/components/dashboard/ai/SectionAiSummaryInsightButton';
 
 // ── Interfaces ────────────────────────────────────────────────────────────────
 
@@ -53,13 +49,240 @@ interface CaseReportByAreaBranchItem {
 
 const DETAIL_PAGE_SIZE = 10;
 
+type AiFeatureHint =
+  | 'forecasting'
+  | 'seasonality'
+  | 'subcategory'
+  | 'rootCause'
+  | 'riskScoring'
+  | 'summarization'
+  | 'similaritySearch'
+  | 'actionRecommendation';
+
+function cgoFeatureHints(title: string): AiFeatureHint[] {
+  const normalized = title.toLowerCase();
+  if (normalized.includes('monthly')) return ['forecasting', 'seasonality', 'summarization'];
+  if (normalized.includes('airline')) return ['riskScoring', 'summarization', 'actionRecommendation'];
+  if (normalized.includes('branch')) return ['riskScoring', 'summarization', 'actionRecommendation'];
+  if (normalized.includes('evidence')) return ['summarization', 'actionRecommendation'];
+  if (normalized.includes('area')) return ['riskScoring', 'rootCause', 'actionRecommendation'];
+  if (normalized.includes('root') || normalized.includes('detail')) return ['rootCause', 'riskScoring', 'similaritySearch', 'actionRecommendation'];
+  if (normalized.includes('category')) return ['subcategory', 'riskScoring', 'actionRecommendation'];
+  return ['summarization'];
+}
+
+function cgoAiContext(chartTitle: string, chartType: string, chartData: unknown): ChartAiContext {
+  return {
+    section: 'CGO Cargo Report',
+    chartTitle,
+    chartType,
+    chartData,
+    featureHints: cgoFeatureHints(chartTitle),
+  };
+}
+
+const CGO_PANEL_FRAME = 'flex min-h-0 min-w-0 flex-col overflow-hidden border border-[#cfd8ce] bg-white shadow-[0_2px_10px_rgba(15,23,42,0.16)]';
+const CGO_GREEN = '#08ad6f';
+const CGO_TABLE_VIEWPORT = 'h-[244px] overflow-auto';
+const CGO_DETAIL_BORDER = 'border-[#8a8a8a]';
+
+function CgoSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="border-t border-[#d6ddd4] pt-6">
+      <div className="mb-4 flex items-center gap-3">
+        <span className="h-11 w-1.5 bg-[var(--brand-emerald-700)]" />
+        <span className="h-11 w-1.5 bg-[#e49418]" />
+        <h2 className="text-[28px] font-black tracking-[-0.04em] text-[#006b70] md:text-[34px]">{title}</h2>
+      </div>
+      <div className="space-y-4">{children}</div>
+    </section>
+  );
+}
+
+function CgoPanel({
+  title,
+  children,
+  className = '',
+  bodyClassName = '',
+  context,
+}: {
+  title: string;
+  children: ReactNode;
+  className?: string;
+  bodyClassName?: string;
+  context?: ChartAiContext;
+}) {
+  return (
+    <div className={`${CGO_PANEL_FRAME} ${className}`}>
+      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#d7dfd4] bg-white px-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="h-6 w-1 bg-[#e49418]" />
+          <h3 className="truncate text-[18px] font-black tracking-[-0.025em] text-[#263033]">{title}</h3>
+        </div>
+        {context ? <ChartAiAnalysisButton context={context} /> : null}
+      </div>
+      <div className={`min-h-0 flex-1 ${bodyClassName}`}>{children}</div>
+    </div>
+  );
+}
+
+function cgoInsidePieLabel(props: any) {
+  const { cx, cy, midAngle, innerRadius, outerRadius, value, percent } = props;
+  if (!value) return null;
+  const radius = innerRadius + (outerRadius - innerRadius) * 0.55;
+  const x = cx + radius * Math.cos(-midAngle * Math.PI / 180);
+  const y = cy + radius * Math.sin(-midAngle * Math.PI / 180);
+  return (
+    <text x={x} y={y} textAnchor="middle" dominantBaseline="central" className="fill-white text-[11px] font-black">
+      {`${value} (${Math.round((percent || 0) * 100)}%)`}
+    </text>
+  );
+}
+
+function CgoBarChartPanel({
+  title,
+  data,
+  labelKey,
+  valueKey,
+  color = CGO_GREEN,
+  context,
+  onBarClick,
+}: {
+  title: string;
+  data: any[];
+  labelKey: string;
+  valueKey: string;
+  color?: string;
+  context: ChartAiContext;
+  onBarClick?: (row: any) => void;
+}) {
+  return (
+    <CgoPanel title={title} context={context} bodyClassName="p-3">
+      {data.length === 0 ? (
+        <div className="flex h-[230px] items-center justify-center text-sm font-bold text-[#7a857d]">No data</div>
+      ) : (
+        <div className="max-h-[290px] overflow-y-auto overflow-x-hidden pr-1">
+          <div style={{ height: Math.max(210, data.length * 38) }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data} layout="vertical" margin={{ top: 4, right: 34, left: 8, bottom: 4 }} barCategoryGap="32%">
+                <CartesianGrid strokeDasharray="2 6" horizontal={false} stroke="#dfe7dd" />
+                <XAxis type="number" tick={{ fill: '#263033', fontSize: 10, fontWeight: 800 }} axisLine={false} tickLine={false} allowDecimals={false} />
+                <YAxis type="category" dataKey={labelKey} width={118} interval={0} axisLine={false} tickLine={false} tick={{ fill: '#263033', fontSize: 10, fontWeight: 800 }} />
+                <Tooltip content={<CustomTooltip />} />
+                <Bar dataKey={valueKey} fill={color} radius={[0, 5, 5, 0]} maxBarSize={18} className="cursor-pointer" onClick={onBarClick}>
+                  <LabelList dataKey={valueKey} position="right" style={{ fill: '#263033', fontSize: 11, fontWeight: 900 }} />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+    </CgoPanel>
+  );
+}
+
+function CgoPiePanel({
+  title,
+  data,
+  context,
+  onSliceClick,
+}: {
+  title: string;
+  data: Array<{ name: string; value: number; color?: string }>;
+  context: ChartAiContext;
+  onSliceClick?: (row: any) => void;
+}) {
+  const total = data.reduce((sum, row) => sum + row.value, 0);
+  return (
+    <CgoPanel title={title} context={context} bodyClassName="p-3">
+      {data.length === 0 ? (
+        <div className="flex min-h-[278px] items-center justify-center text-sm font-bold text-[#7a857d]">No data</div>
+      ) : (
+        <div className="grid min-h-[278px] grid-cols-1 gap-3 xl:grid-cols-[0.85fr_1fr]">
+          <div className="h-[190px] xl:h-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={data} cx="50%" cy="50%" outerRadius={78} dataKey="value" nameKey="name" strokeWidth={0} label={cgoInsidePieLabel} labelLine={false} onClick={onSliceClick}>
+                  {data.map((entry, idx) => <Cell key={entry.name} fill={entry.color || ['#0f86c1', '#08ad6f', '#d5ec22', '#ff8a13'][idx % 4]} />)}
+                </Pie>
+                <Tooltip />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="grid content-start gap-2">
+            {data.map((item, idx) => {
+              const pct = total > 0 ? Math.round((item.value / total) * 100) : 0;
+              return (
+                <button key={item.name} type="button" onClick={() => onSliceClick?.(item)} className="grid grid-cols-[1fr_auto] gap-3 border border-[#d7dfd4] bg-[#fbfdf9] px-3 py-2 text-left">
+                  <span className="min-w-0">
+                    <span className="mb-1 flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.14em] text-[#3b453f]"><span className="h-2.5 w-2.5" style={{ backgroundColor: item.color || ['#0f86c1', '#08ad6f', '#d5ec22', '#ff8a13'][idx % 4] }} />{item.name}</span>
+                    <span className="text-[22px] font-black tracking-[-0.04em] text-[#263033]">{item.value}</span>
+                  </span>
+                  <span className="self-end text-[14px] font-black text-[#66736b]">{pct}%</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </CgoPanel>
+  );
+}
+
+function CgoBarListTable({
+  title,
+  header,
+  data,
+  context,
+  color = '#48ad4f',
+  maxHeight = 300,
+  onRowClick,
+}: {
+  title: string;
+  header: string;
+  data: Array<{ name: string; value: number }>;
+  context: ChartAiContext;
+  color?: string;
+  maxHeight?: number;
+  onRowClick?: (row: { name: string; value: number }) => void;
+}) {
+  const max = Math.max(...data.map((row) => row.value), 1);
+  return (
+    <CgoPanel title={title} context={context} bodyClassName="overflow-hidden">
+      <div className="overflow-auto" style={{ maxHeight }}>
+        <table className="min-w-full border-collapse text-[12px]">
+          <thead className="sticky top-0 z-10">
+            <tr className="bg-[#79c77b] text-[#17231c]">
+              <th className="px-3 py-2 text-left font-black">{header}</th>
+              <th className="w-[44%] px-3 py-2 text-right font-black">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((row) => (
+              <tr key={row.name} onClick={() => onRowClick?.(row)} className="border-b border-[#b9c5b8] hover:bg-[#eef7ed]">
+                <td className="px-3 py-2 font-semibold text-[#263033]"><p className="line-clamp-2">{row.name}</p></td>
+                <td className="px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-7 text-right font-black text-[#263033]">{row.value}</span>
+                    <span className="h-3 flex-1 bg-[#edf4eb]"><span className="block h-full" style={{ width: `${Math.max(8, (row.value / max) * 100)}%`, backgroundColor: color }} /></span>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </CgoPanel>
+  );
+}
+
 function DetailBlock({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
-      <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
+    <div className="border border-[#d7dfd4] bg-[#fbfdf9] p-3">
+      <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.18em] text-[#66736b]">
         {label}
       </p>
-      <p className="text-sm leading-7 text-[var(--text-primary)]">{value}</p>
+      <p className="text-sm leading-6 text-[#263033]">{value}</p>
     </div>
   );
 }
@@ -72,9 +295,20 @@ function getEvidenceLinks(report: Report) {
   return Array.from(new Set(links));
 }
 
+function formatEvidenceLabel(link: string, index: number) {
+  try {
+    const url = new URL(link);
+    if (url.hostname.includes('sharepoint')) return `SharePoint ${index + 1}`;
+    return `${url.hostname.replace(/^www\./, '')} ${index + 1}`;
+  } catch {
+    return `Evidence ${index + 1}`;
+  }
+}
+
 function CGODetailReportTable({ data }: { data: Report[] }) {
   const [page, setPage] = useState(0);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const hasExpandedRows = Object.values(expandedIds).some(Boolean);
   const totalPages = Math.max(1, Math.ceil(data.length / DETAIL_PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);
   const pageItems = data.slice(safePage * DETAIL_PAGE_SIZE, safePage * DETAIL_PAGE_SIZE + DETAIL_PAGE_SIZE);
@@ -86,19 +320,19 @@ function CGODetailReportTable({ data }: { data: Report[] }) {
   };
 
   if (data.length === 0) {
-    return <p className="text-xs text-[var(--text-muted)] text-center py-4">Tidak ada data</p>;
+    return <p className="text-xs text-[var(--text-muted)] text-center py-4">No data available</p>;
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[oklch(0.86_0.03_150_/_0.9)] bg-white/70">
-      <div className="overflow-auto">
-        <table className="min-w-full border-separate border-spacing-0 text-[11px]">
-          <thead className="sticky top-0 z-20 bg-white">
-            <tr>
+    <div className={`flex min-h-0 flex-col overflow-hidden border border-[#cfd8ce] bg-white ${hasExpandedRows ? 'h-[32rem]' : 'h-[17.25rem]'}`}>
+      <div className="min-h-0 flex-1 overflow-auto overscroll-contain [scrollbar-gutter:stable_both-edges]">
+        <table className="w-full min-w-[1180px] table-fixed border-collapse text-[10px] sm:text-[11px]">
+          <thead className="sticky top-0 z-20">
+            <tr className="bg-white">
               {['Date', 'Category', 'Branch', 'Airlines', 'Flight', 'Case Classification', 'Root Caused', 'Status', 'See Details'].map((label, index) => (
                 <th
                   key={label}
-                  className={`border-b border-[oklch(0.88_0.02_145_/_0.75)] px-2 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] ${index >= 7 ? 'text-right' : ''}`}
+                  className={`border ${CGO_DETAIL_BORDER} px-2 py-2 text-left font-black text-[#1f2a2d] ${index === 0 ? 'w-[8%]' : ''} ${index === 1 ? 'w-[9%]' : ''} ${index === 2 ? 'w-[7%]' : ''} ${index === 3 ? 'w-[12%]' : ''} ${index === 4 ? 'w-[7%]' : ''} ${index === 5 ? 'w-[17%]' : ''} ${index === 6 ? 'w-[25%]' : ''} ${index === 7 ? 'w-[7%]' : ''} ${index === 8 ? 'w-[8%] text-right' : ''}`}
                 >
                   {label}
                 </th>
@@ -109,8 +343,6 @@ function CGODetailReportTable({ data }: { data: Report[] }) {
             {pageItems.map((r, idx) => {
               const rowId = String(r.id || idx);
               const isExpanded = Boolean(expandedIds[rowId]);
-              const isLastRow = idx === pageItems.length - 1 && !isExpanded;
-              const borderColor = !isLastRow ? 'border-b border-[oklch(0.9_0.01_90_/_0.5)]' : '';
               const date = r.date_of_event
                 ? new Date(r.date_of_event).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
                 : '-';
@@ -118,25 +350,25 @@ function CGODetailReportTable({ data }: { data: Report[] }) {
 
               return (
                 <Fragment key={rowId}>
-                  <tr className="hover:bg-[var(--surface-2)]/60">
-                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{date}</td>
-                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{r.category || r.main_category || '-'}</td>
-                    <td className={`px-2 py-2 align-top font-semibold text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{branch}</td>
-                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{r.airlines || '-'}</td>
-                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{(r as any).flight_number || (r as any).flight || '-'}</td>
-                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] whitespace-nowrap ${borderColor}`}>{r.case_classification || '-'}</td>
-                    <td className={`px-2 py-2 align-top text-[var(--text-primary)] max-w-[180px] ${borderColor}`}>
-                      <p className="whitespace-pre-wrap break-words leading-snug">{(r as any).root_caused || (r as any).identification_of_root || '-'}</p>
+                  <tr className={isExpanded ? 'h-12 bg-[#e5f4e8]' : 'h-12 hover:bg-[#eef7ef]'}>
+                    <td className={`border ${CGO_DETAIL_BORDER} px-2 py-1.5 align-top text-[#333]`}>{date}</td>
+                    <td className={`border ${CGO_DETAIL_BORDER} px-2 py-1.5 align-top text-[#333]`}>{r.category || r.main_category || '-'}</td>
+                    <td className={`border ${CGO_DETAIL_BORDER} px-2 py-1.5 align-top font-bold text-[#24322a]`}>{branch}</td>
+                    <td className={`border ${CGO_DETAIL_BORDER} px-2 py-1.5 align-top text-[#333]`}><span className="block whitespace-normal break-words leading-tight">{r.airlines || '-'}</span></td>
+                    <td className={`border ${CGO_DETAIL_BORDER} px-2 py-1.5 align-top text-[#333]`}>{(r as any).flight_number || (r as any).flight || '-'}</td>
+                    <td className={`border ${CGO_DETAIL_BORDER} px-2 py-1.5 align-top text-[#333]`}><span className="block whitespace-normal break-words leading-tight">{r.case_classification || '-'}</span></td>
+                    <td className={`border ${CGO_DETAIL_BORDER} px-2 py-1.5 align-top text-[#333]`}>
+                      <span className="block whitespace-normal break-words leading-tight">{(r as any).root_caused || (r as any).identification_of_root || '-'}</span>
                     </td>
-                    <td className={`px-2 py-2 align-top whitespace-nowrap ${borderColor}`}><StatusBadge status={r.status} /></td>
-                    <td className={`px-2 py-2 text-right align-top ${borderColor}`}>
+                    <td className={`border ${CGO_DETAIL_BORDER} px-2 py-1.5 align-top`}><StatusBadge status={r.status} /></td>
+                    <td className={`border ${CGO_DETAIL_BORDER} px-2 py-1.5 text-right align-top`}>
                       <button
                         type="button"
                         onClick={() => toggleRow(rowId)}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] transition-all ${
+                        className={`inline-flex items-center gap-1.5 border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] transition ${
                           isExpanded
-                            ? 'border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)]'
-                            : 'border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] text-white'
+                            ? 'border-[#b9c9b6] bg-white text-[#3f4742]'
+                            : 'border-[#007073] bg-[#007073] text-white'
                         }`}
                       >
                         {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
@@ -145,25 +377,44 @@ function CGODetailReportTable({ data }: { data: Report[] }) {
                     </td>
                   </tr>
                   {isExpanded ? (
-                    <tr className="bg-[var(--surface-0)]/80">
-                      <td colSpan={9} className="border-b border-[oklch(0.9_0.01_90_/_0.5)] px-4 py-4">
-                        <div className="grid gap-4 lg:grid-cols-2">
-                          <DetailBlock label="Report / Description" value={(r as any).description || (r as any).report || '-'} />
-                          <DetailBlock label="Root Caused / Identification of Root" value={(r as any).root_caused || (r as any).identification_of_root || (r as any).root_cause || '-'} />
-                          <DetailBlock label="Action Taken" value={(r as any).action_taken || '-'} />
-                          <DetailBlock label="Preventive Action" value={(r as any).preventive_action || '-'} />
-                          <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
-                            <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
-                              Evidence Links
-                            </p>
-                            <div className="space-y-2">
-                              {(() => { const links = getEvidenceLinks(r); return links.length === 0 ? <p className="text-sm text-[var(--text-muted)]">No evidence link.</p> : links.map((link, i) => <a key={i} href={link} target="_blank" rel="noopener noreferrer" className="block truncate text-sm text-[var(--brand-emerald-700)] underline-offset-2 hover:underline">{link}</a>); })()}
+                    <tr className="bg-[#e5f4e8]">
+                      <td colSpan={9} className={`border ${CGO_DETAIL_BORDER} p-0`}>
+                        <div className="border-y-2 border-r-2 border-[#007073] bg-[#edf8ef] p-3 shadow-[inset_6px_0_0_#007073]">
+                          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border border-[#9bcaa0] bg-white px-3 py-2">
+                            <div className="min-w-0">
+                              <div className="text-[9px] font-black uppercase tracking-[0.18em] text-[#007073]">
+                                Expanded Details
+                              </div>
+                              <div className="mt-0.5 truncate text-[12px] font-black text-[#1f2a2d]">
+                                {branch} / {r.airlines || '-'}
+                              </div>
                             </div>
+                            <span className="border border-[#d9911e] bg-[#fff8e6] px-2 py-1 text-[9px] font-black uppercase tracking-[0.12em] text-[#8a5a00]">
+                              CGO Detail
+                            </span>
                           </div>
-                          <div className="flex items-center justify-between rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 px-4 py-3">
-                            <div>
-                              <p className="text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">Status</p>
-                              <p className="text-lg font-black text-[var(--text-primary)]"><StatusBadge status={r.status} /></p>
+                          <div className="grid gap-2 lg:grid-cols-2 xl:grid-cols-4">
+                            <DetailBlock label="Report / Description" value={(r as any).description || (r as any).report || '-'} />
+                            <DetailBlock label="Root Caused" value={(r as any).root_caused || (r as any).identification_of_root || (r as any).root_cause || '-'} />
+                            <DetailBlock label="Action Taken" value={(r as any).action_taken || '-'} />
+                            <DetailBlock label="Preventive Action" value={(r as any).preventive_action || '-'} />
+                          </div>
+                          <div className="mt-2">
+                            <div className="border border-[#9bcaa0] bg-white p-3 shadow-[0_1px_0_rgba(0,112,115,0.12)]">
+                              <div className="mb-2 flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.16em] text-[#007073]">
+                                <span className="h-3 w-[3px] bg-[#d9911e]" aria-hidden="true" />
+                                Evidence Links
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {(() => { const links = getEvidenceLinks(r); return links.length === 0 ? (
+                                  <span className="border border-[#d7ded2] bg-[#fbfdf8] px-2 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-[#61706a]">No evidence link</span>
+                                ) : links.map((link, i) => (
+                                  <a key={`${rowId}-evidence-${i}`} href={link} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-[15rem] items-center gap-1.5 truncate border border-[#007073] bg-[#007073] px-2.5 py-1.5 text-[10px] font-black uppercase tracking-[0.08em] text-white hover:bg-[#005f61]">
+                                    <ExternalLink size={11} />
+                                    <span className="truncate">{formatEvidenceLabel(link, i)}</span>
+                                  </a>
+                                )); })()}
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -176,14 +427,14 @@ function CGODetailReportTable({ data }: { data: Report[] }) {
           </tbody>
         </table>
       </div>
-      <div className="flex items-center justify-between border-t border-[oklch(0.88_0.02_145_/_0.75)] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+      <div className="flex shrink-0 items-center justify-between border-t border-[#cfd8ce] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#687673]">
         <span>{startIdx}-{endIdx} of {data.length}</span>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setPage((current) => Math.max(0, current - 1))}
             disabled={safePage === 0}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
+            className="inline-flex h-7 w-7 items-center justify-center border border-[#cfd8ce] bg-white text-[#263033] disabled:opacity-35"
           >
             <ChevronLeft size={12} />
           </button>
@@ -192,7 +443,7 @@ function CGODetailReportTable({ data }: { data: Report[] }) {
             type="button"
             onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
             disabled={safePage >= totalPages - 1}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
+            className="inline-flex h-7 w-7 items-center justify-center border border-[#cfd8ce] bg-white text-[#263033] disabled:opacity-35"
           >
             <ChevronRight size={12} />
           </button>
@@ -318,23 +569,6 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
     return Object.entries(map).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
   }, [cgoReports]);
 
-  const cgoSupportingEvidenceData = useMemo(() => {
-    const map: Record<string, number> = {};
-    cgoReports.forEach((r) => {
-      const v = String((r as any)['Supporting Evidence'] || (r as any).supporting_evidence || '').trim();
-      if (v) map[v] = (map[v] || 0) + 1;
-    });
-    const colorMap: Record<string, string> = {
-      'Cargo Problems': '#2563eb',
-      'Operation': '#f59e0b',
-      'Baggage Handling': '#ef4444',
-      'GSE': '#8b5cf6',
-    };
-    return Object.entries(map)
-      .map(([name, value]) => ({ name, value, color: colorMap[name] || '#94a3b8' }))
-      .sort((a, b) => b.value - a.value);
-  }, [cgoReports]);
-
   const cgoCaseReportByArea = useMemo((): CaseReportByAreaBranchItem[] => {
     const branchMap: Record<string, Record<string, { terminal: number; apron: number; general: number }>> = {};
     const normalize = (v: any) => (typeof v === 'string' ? v.trim() : String(v || '')).trim();
@@ -401,538 +635,167 @@ export function CgoCargoReportTab({ reports }: CgoCargoReportTabProps) {
       return dB - dA;
     }),
   [cgoReports]);
+  const sectionAiContext = useMemo(() => ({
+    section: 'CGO Cargo Report',
+    title: 'CGO Cargo Report',
+    chartType: 'section_cgo_cargo_report',
+    chartData: [
+      ...cgoMonthlyData.map((row) => ({ label: `Monthly ${row.month}`, value: row.count })),
+      ...cgoCaseCategoryData.map((row) => ({ label: `Category ${row.name}`, value: row.value })),
+      ...cgoAirlinesData.slice(0, 12).map((row) => ({ label: `Airline ${row.airline}`, value: row.count })),
+      ...cgoBranchData.slice(0, 12).map((row) => ({ label: `Branch ${row.branch}`, value: row.count })),
+      ...cgoApronAreaCategoryData.slice(0, 12).map((row) => ({ label: `Apron ${row.name}`, value: row.value })),
+      ...cgoRootCauseRows.slice(0, 12).map((row) => ({ label: `Root ${row.branch} / ${row.airlines}`, value: row.total, secondary: `${row.category} - ${row.root}` })),
+    ],
+    featureHints: ['forecasting', 'seasonality', 'rootCause', 'riskScoring', 'summarization', 'actionRecommendation'],
+  }), [cgoAirlinesData, cgoApronAreaCategoryData, cgoBranchData, cgoCaseCategoryData, cgoMonthlyData, cgoRootCauseRows]);
 
   // ── Empty State ──────────────────────────────────────────────────────────
   if (cgoReports.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center">
         <BarChart3 className="w-12 h-12 text-[var(--text-muted)] opacity-30 mb-4" />
-        <p className="text-sm font-medium text-[var(--text-muted)]">Tidak ada data CGO untuk periode ini</p>
-        <p className="text-xs text-[var(--text-muted)] opacity-60 mt-1">Coba ubah filter atau periode waktu</p>
+        <p className="text-sm font-medium text-[var(--text-muted)]">No CGO data for this period</p>
+        <p className="text-xs text-[var(--text-muted)] opacity-60 mt-1">Try changing the filter or time period</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8 pb-10">
+      <div className="flex flex-col gap-3 border-t border-[#d6ddd4] pt-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="h-11 w-1.5 bg-[var(--brand-emerald-700)]" aria-hidden="true" />
+          <span className="h-11 w-1.5 bg-[#e49418]" aria-hidden="true" />
+          <h2 className="min-w-0 text-[28px] font-black leading-tight tracking-[-0.04em] text-[#006b70] md:text-[34px]">
+            CGO Cargo Report
+          </h2>
+        </div>
+        <SectionAiSummaryInsightButton context={sectionAiContext} />
+      </div>
 
-      {/* ═══════════════════════════════════════════════════════════════════════
-          SECTION 1 — Executive Summary
-          ═══════════════════════════════════════════════════════════════════ */}
-      <SummarySectionCard
-        badge="CGO Cargo Report"
-        title="Executive Summary"
-        subtitle="Ringkasan laporan CGO Cargo — total laporan (semua Closed), tren bulanan, dan distribusi kategori kasus."
-      >
-        {/* Simplified KPI Row */}
-        <div className="grid grid-cols-2 gap-3 mb-6">
-          <KpiCard label="Total Reports" value={cgoReports.length} icon={FileStack} accent="oklch(0.55 0.14 240)" />
-          <KpiCard label="Status" value="All Closed" icon={CheckCircle2} accent="oklch(0.55 0.18 145)" />
+      <CgoSection title="CGO CARGO REPORT">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <CgoBarChartPanel
+            title="Monthly Report"
+            data={cgoMonthlyData}
+            labelKey="month"
+            valueKey="count"
+            color="#08ad6f"
+            context={cgoAiContext('Monthly Report', 'monthly_bar', cgoMonthlyData)}
+            onBarClick={(data: any) => {
+              if (!data || !data.key) return;
+              const filtered = cgoReports.filter((r) => {
+                const raw = r.date_of_event || r.event_date || r.created_at;
+                if (!raw) return false;
+                const d = new Date(raw);
+                if (isNaN(d.getTime())) return false;
+                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` === data.key;
+              });
+              openDrilldown(filtered, `Monthly: ${data.month}`);
+            }}
+          />
+          <CgoPiePanel
+            title="Report Category"
+            data={cgoCaseCategoryData}
+            context={cgoAiContext('Report Category', 'pie', cgoCaseCategoryData)}
+            onSliceClick={(data: any) => {
+              if (!data || !data.name) return;
+              const filtered = cgoReports.filter((r) => (r.category || r.main_category || 'Unknown') === data.name);
+              openDrilldown(filtered, `Category: ${data.name}`);
+            }}
+          />
         </div>
 
-        {/* Monthly Trend + Report Category Donut */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* Monthly Trend */}
-          <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl flex flex-col border-t-2 border-t-[oklch(0.7_0.2_330)]">
-            <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-6 opacity-70">Monthly Report</h3>
-            <p className="text-[10px] font-medium text-[var(--text-muted)] mb-4">Y: Date of Event &middot; X: Count distinct &middot; No filter</p>
-            <div className="max-h-[320px] overflow-y-auto overflow-x-hidden custom-scrollbar pr-1">
-              <div style={{ height: Math.max(200, cgoMonthlyData.length * 44) }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={cgoMonthlyData} layout="vertical" margin={{ top: 4, right: 40, left: 10, bottom: 4 }} barCategoryGap="30%">
-                    <CartesianGrid strokeDasharray="2 6" horizontal={false} stroke="oklch(0 0 0 / 0.05)" />
-                    <XAxis type="number" tick={{ fill: 'var(--text-muted)', fontSize: 10, fontWeight: 600 }} axisLine={false} tickLine={false} />
-                    <YAxis type="category" dataKey="month" tick={<WrappedYAxisTick />} axisLine={false} tickLine={false} width={80} interval={0} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Bar
-                      dataKey="count"
-                      name="Laporan"
-                      fill={CHART_PALETTE[2]}
-                      radius={[0, 4, 4, 0]}
-                      maxBarSize={20}
-                      className="cursor-pointer hover:opacity-80 transition-opacity"
-                      onClick={(data: any) => {
-                        if (!data || !data.key) return;
-                        const filtered = cgoReports.filter((r) => {
-                          const raw = r.date_of_event || r.event_date || r.created_at;
-                          if (!raw) return false;
-                          const d = new Date(raw);
-                          if (isNaN(d.getTime())) return false;
-                          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` === data.key;
-                        });
-                        openDrilldown(filtered, `Monthly: ${data.month}`);
-                      }}
-                    >
-                      <LabelList dataKey="count" position="right" style={{ fill: 'var(--text-primary)', fontSize: 11, fontWeight: 700 }} />
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </div>
-
-          {/* Report Category Donut */}
-          <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl flex flex-col border-t-2 border-t-[oklch(0.65_0.18_160)]">
-            <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-1 opacity-70">Report Category</h3>
-            <p className="text-[10px] font-medium text-[var(--text-muted)] mb-6">Dimensi: Case Category &middot; Metric: Total</p>
-            <div className="flex-1 flex items-center justify-center min-h-[200px]">
-              <ResponsiveContainer width="100%" height={240}>
-                <PieChart>
-                  <Pie
-                    data={cgoCaseCategoryData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={55}
-                    outerRadius={85}
-                    paddingAngle={3}
-                    strokeWidth={0}
-                    dataKey="value"
-                    nameKey="name"
-                    label={renderPieLabel}
-                    labelLine={PIE_LABEL_LINE_PROPS}
-                    className="cursor-pointer"
-                    onClick={(data: any) => {
-                      if (!data || !data.name) return;
-                      const filtered = cgoReports.filter(r => (r.category || r.main_category || 'Unknown') === data.name);
-                      openDrilldown(filtered, `Category: ${data.name}`);
-                    }}
-                  >
-                    {cgoCaseCategoryData.map((entry, idx) => (
-                      <Cell key={`pie-${idx}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-3 mt-2">
-              {cgoCaseCategoryData.map((item) => {
-                const total = cgoCaseCategoryData.reduce((s, d) => s + d.value, 0);
-                const pct = total > 0 ? Math.round((item.value / total) * 100) : 0;
-                return (
-                  <div key={item.name} className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.75)] bg-white/80 px-3 py-2.5">
-                    <div className="flex items-center gap-2 overflow-hidden">
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
-                      <span className="text-[10px] font-bold text-[var(--text-secondary)] truncate">{item.name}</span>
-                    </div>
-                    <div className="mt-1 flex items-baseline gap-1.5">
-                      <span className="text-sm font-black text-[var(--text-primary)]">{item.value}</span>
-                      <span className="text-[9px] font-bold text-[var(--text-muted)]">({pct}%)</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </SummarySectionCard>
-
-      {/* ═══════════════════════════════════════════════════════════════════════
-          SECTION 2 — Distribution Analysis
-          ═══════════════════════════════════════════════════════════════════ */}
-      <SummarySectionCard
-        badge="CGO Cargo Report"
-        title="Distribution Analysis"
-        subtitle="Distribusi laporan berdasarkan maskapai dan cabang — dilengkapi tabel pivot untuk cross-analysis per kategori kasus."
-      >
-        {/* Airlines + Branch Bar Charts */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
-          {/* Airlines Report */}
-          <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl flex flex-col border-t-2 border-t-[oklch(0.6_0.18_25)]">
-            <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-6 opacity-70">Airlines Report</h3>
-            <div className="max-h-[320px] overflow-y-auto overflow-x-hidden custom-scrollbar pr-1">
-              <div style={{ height: Math.max(200, cgoAirlinesData.length * 44) }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={cgoAirlinesData} layout="vertical" margin={{ top: 4, right: 40, left: 10, bottom: 4 }} barCategoryGap="30%">
-                    <CartesianGrid strokeDasharray="2 6" horizontal={false} stroke="oklch(0 0 0 / 0.05)" />
-                    <XAxis type="number" tick={{ fill: 'var(--text-muted)', fontSize: 10, fontWeight: 600 }} axisLine={false} tickLine={false} />
-                    <YAxis type="category" dataKey="airline" tick={<WrappedYAxisTick />} axisLine={false} tickLine={false} width={110} interval={0} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Bar
-                      dataKey="count"
-                      name="Laporan"
-                      fill="#4fc3f7"
-                      radius={[0, 4, 4, 0]}
-                      maxBarSize={18}
-                      className="cursor-pointer hover:opacity-80 transition-opacity"
-                      onClick={(data: any) => {
-                        if (!data || !data.airline) return;
-                        const filtered = cgoReports.filter((r) => {
-                          const airline = ((r.airlines || (r as any).airline || 'Unknown') as string).trim() || 'Unknown';
-                          return airline === data.airline;
-                        });
-                        openDrilldown(filtered, `Airline: ${data.airline}`);
-                      }}
-                    >
-                      <LabelList dataKey="count" position="right" style={{ fill: 'var(--text-primary)', fontSize: 11, fontWeight: 700 }} />
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </div>
-
-          {/* Branch Reporting */}
-          <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl flex flex-col border-t-2 border-t-[oklch(0.55_0.14_240)]">
-            <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-6 opacity-70">Branch Reporting</h3>
-            <div className="max-h-[320px] overflow-y-auto overflow-x-hidden custom-scrollbar pr-1">
-              <div style={{ height: Math.max(200, cgoBranchData.length * 44) }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={cgoBranchData} layout="vertical" margin={{ top: 4, right: 40, left: 10, bottom: 4 }} barCategoryGap="30%">
-                    <CartesianGrid strokeDasharray="2 6" horizontal={false} stroke="oklch(0 0 0 / 0.05)" />
-                    <XAxis type="number" tick={{ fill: 'var(--text-muted)', fontSize: 10, fontWeight: 600 }} axisLine={false} tickLine={false} />
-                    <YAxis type="category" dataKey="branch" tick={<WrappedYAxisTick />} axisLine={false} tickLine={false} width={80} interval={0} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Bar
-                      dataKey="count"
-                      name="Laporan"
-                      fill="#81c784"
-                      radius={[0, 4, 4, 0]}
-                      maxBarSize={18}
-                      className="cursor-pointer hover:opacity-80 transition-opacity"
-                      onClick={(data: any) => {
-                        if (!data || !data.branch) return;
-                        const filtered = cgoReports.filter((r) => {
-                          const branch = r.stations?.code || r.branch || r.station_code || 'Unknown';
-                          return branch === data.branch;
-                        });
-                        openDrilldown(filtered, `Branch: ${data.branch}`);
-                      }}
-                    >
-                      <LabelList dataKey="count" position="right" style={{ fill: 'var(--text-primary)', fontSize: 11, fontWeight: 700 }} />
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </div>
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <CgoBarChartPanel
+            title="Airlines Report"
+            data={cgoAirlinesData}
+            labelKey="airline"
+            valueKey="count"
+            color="#0f86c1"
+            context={cgoAiContext('Airlines Report', 'airline_bar', cgoAirlinesData)}
+            onBarClick={(data: any) => {
+              if (!data || !data.airline) return;
+              const filtered = cgoReports.filter((r) => String(r.airlines || r.airline || 'Unknown').trim() === data.airline);
+              openDrilldown(filtered, `Airline: ${data.airline}`);
+            }}
+          />
+          <CgoBarChartPanel
+            title="Branch Reporting"
+            data={cgoBranchData}
+            labelKey="branch"
+            valueKey="count"
+            color="#48ad4f"
+            context={cgoAiContext('Branch Reporting', 'branch_bar', cgoBranchData)}
+            onBarClick={(data: any) => {
+              if (!data || !data.branch) return;
+              const filtered = cgoReports.filter((r) => (r.stations?.code || r.branch || r.station_code || 'Unknown') === data.branch);
+              openDrilldown(filtered, `Branch: ${data.branch}`);
+            }}
+          />
         </div>
 
-        {/* Pivot Tables */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* Case Category by Branch */}
-          <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl overflow-hidden border-t-2 border-t-[oklch(0.65_0.18_160)]">
-            <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-1 opacity-70">Case Category by Branch</h3>
-            <p className="text-[10px] font-medium text-[var(--text-muted)] mb-6">Report Category / Record Count</p>
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <CgoPanel title="Case Category by Branch" context={cgoAiContext('Case Category by Branch', 'branch_category_heatmap', cgoPivotByBranch)} bodyClassName="overflow-hidden">
             {(() => {
-              const maxC = Math.max(...cgoPivotByBranch.map(r => r.complaint), 1);
-              const maxI = Math.max(...cgoPivotByBranch.map(r => r.irregularity), 1);
-              const maxCo = Math.max(...cgoPivotByBranch.map(r => r.compliment), 1);
-              const maxTot = Math.max(...cgoPivotByBranch.map(r => r.total), 1);
+              const maxC = Math.max(...cgoPivotByBranch.map((row) => row.complaint), 1);
+              const maxI = Math.max(...cgoPivotByBranch.map((row) => row.irregularity), 1);
+              const maxCo = Math.max(...cgoPivotByBranch.map((row) => row.compliment), 1);
+              const maxTot = Math.max(...cgoPivotByBranch.map((row) => row.total), 1);
               return (
-                <div className="overflow-x-auto">
-                  <div className="max-h-[240px] overflow-y-auto">
-                    <table className="w-full text-xs min-w-[320px]">
-                      <thead className="sticky top-0 z-10">
-                        <tr className="bg-slate-100 text-black border-b border-gray-300">
-                          <th className="text-left py-2 px-3 font-black uppercase tracking-widest text-[9px] w-32">Branch</th>
-                          <th className="text-center py-2 px-2 font-black uppercase tracking-widest text-[9px]">Complaint</th>
-                          <th className="text-center py-2 px-2 font-black uppercase tracking-widest text-[9px]">Irregularity</th>
-                          <th className="text-center py-2 px-2 font-black uppercase tracking-widest text-[9px]">Compliment</th>
-                          <th className="text-center py-2 px-2 font-black uppercase tracking-widest text-[9px]">Total</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {cgoPivotByBranch.map(row => {
-                          const cC = heatColor(row.complaint, maxC);
-                          const iC = heatColor(row.irregularity, maxI);
-                          const coC = heatColor(row.compliment, maxCo);
-                          const tC = heatColor(row.total, maxTot);
-                          return (
-                            <tr key={row.branch} className="border-b border-gray-100 hover:bg-gray-50">
-                              <td className="py-1.5 px-2 font-medium text-gray-800">{row.branch}</td>
-                              <td className={`py-1.5 px-2 text-center font-medium ${row.complaint > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: cC.bg, color: cC.fg }} onClick={() => { if (row.complaint > 0) { const f = cgoReports.filter(r => (r.stations?.code || r.branch || r.station_code || 'Unknown') === row.branch && (r.category || r.main_category || '').toLowerCase() === 'complaint'); openDrilldown(f, `${row.branch} — Complaint`); } }}>{row.complaint || '-'}</td>
-                              <td className={`py-1.5 px-2 text-center font-medium ${row.irregularity > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: iC.bg, color: iC.fg }} onClick={() => { if (row.irregularity > 0) { const f = cgoReports.filter(r => (r.stations?.code || r.branch || r.station_code || 'Unknown') === row.branch && (r.category || r.main_category || '').toLowerCase() === 'irregularity'); openDrilldown(f, `${row.branch} — Irregularity`); } }}>{row.irregularity || '-'}</td>
-                              <td className={`py-1.5 px-2 text-center font-medium ${row.compliment > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: coC.bg, color: coC.fg }} onClick={() => { if (row.compliment > 0) { const f = cgoReports.filter(r => (r.stations?.code || r.branch || r.station_code || 'Unknown') === row.branch && (r.category || r.main_category || '').toLowerCase() === 'compliment'); openDrilldown(f, `${row.branch} — Compliment`); } }}>{row.compliment || '-'}</td>
-                              <td className="py-1.5 px-2 text-center font-bold" style={{ backgroundColor: tC.bg, color: tC.fg }}>{row.total}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                  <table className="w-full text-xs min-w-[320px] border-t-2 border-gray-300">
-                    <tbody>
-                      <tr className="bg-gray-100 font-bold">
-                        <td className="py-1.5 px-2 text-gray-800">Grand total</td>
-                        <td className="py-1.5 px-2 text-center text-gray-800">{cgoPivotByBranch.reduce((s, r) => s + r.complaint, 0)}</td>
-                        <td className="py-1.5 px-2 text-center text-gray-800">{cgoPivotByBranch.reduce((s, r) => s + r.irregularity, 0)}</td>
-                        <td className="py-1.5 px-2 text-center text-gray-800">{cgoPivotByBranch.reduce((s, r) => s + r.compliment, 0)}</td>
-                        <td className="py-1.5 px-2 text-center text-gray-800">{cgoPivotByBranch.reduce((s, r) => s + r.total, 0)}</td>
-                      </tr>
-                    </tbody>
+                <div className={CGO_TABLE_VIEWPORT}>
+                  <table className="min-w-full border-collapse text-[12px]">
+                    <thead className="sticky top-0 z-10"><tr className="bg-[#79c77b] text-[#17231c]"><th className="px-3 py-2 text-left font-black">Branch</th><th className="px-3 py-2 text-center font-black">Complaint</th><th className="px-3 py-2 text-center font-black">Irregularity</th><th className="px-3 py-2 text-center font-black">Compliment</th><th className="px-3 py-2 text-center font-black">Total</th></tr></thead>
+                    <tbody>{cgoPivotByBranch.map((row) => { const cC = heatColor(row.complaint, maxC); const iC = heatColor(row.irregularity, maxI); const coC = heatColor(row.compliment, maxCo); const tC = heatColor(row.total, maxTot); return <tr key={row.branch} className="border-b border-[#b9c5b8] hover:bg-[#eef7ed]"><td className="px-3 py-2 font-black text-[#263033]">{row.branch}</td><td className="px-3 py-2 text-center font-bold" style={{ backgroundColor: cC.bg, color: cC.fg }}>{row.complaint || '-'}</td><td className="px-3 py-2 text-center font-bold" style={{ backgroundColor: iC.bg, color: iC.fg }}>{row.irregularity || '-'}</td><td className="px-3 py-2 text-center font-bold" style={{ backgroundColor: coC.bg, color: coC.fg }}>{row.compliment || '-'}</td><td className="px-3 py-2 text-center font-black" style={{ backgroundColor: tC.bg, color: tC.fg }}>{row.total}</td></tr>; })}</tbody>
                   </table>
                 </div>
               );
             })()}
-          </div>
-
-          {/* Case Category by Airlines */}
-          <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl overflow-hidden border-t-2 border-t-[oklch(0.6_0.14_240)]">
-            <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-1 opacity-70">Case Category by Airlines</h3>
-            <p className="text-[10px] font-medium text-[var(--text-muted)] mb-6">Report Category / Record Count</p>
+          </CgoPanel>
+          <CgoPanel title="Case Category by Airlines" context={cgoAiContext('Case Category by Airlines', 'airline_category_heatmap', cgoPivotByAirlines)} bodyClassName="overflow-hidden">
             {(() => {
-              const maxC = Math.max(...cgoPivotByAirlines.map(r => r.complaint), 1);
-              const maxI = Math.max(...cgoPivotByAirlines.map(r => r.irregularity), 1);
-              const maxCo = Math.max(...cgoPivotByAirlines.map(r => r.compliment), 1);
-              const maxTot = Math.max(...cgoPivotByAirlines.map(r => r.total), 1);
+              const maxC = Math.max(...cgoPivotByAirlines.map((row) => row.complaint), 1);
+              const maxI = Math.max(...cgoPivotByAirlines.map((row) => row.irregularity), 1);
+              const maxCo = Math.max(...cgoPivotByAirlines.map((row) => row.compliment), 1);
+              const maxTot = Math.max(...cgoPivotByAirlines.map((row) => row.total), 1);
               return (
-                <div className="overflow-x-auto">
-                  <div className="max-h-[240px] overflow-y-auto">
-                    <table className="w-full text-xs min-w-[340px]">
-                      <thead className="sticky top-0 z-10">
-                        <tr className="bg-slate-100 text-black border-b border-gray-300">
-                          <th className="text-left py-2 px-3 font-black uppercase tracking-widest text-[9px] w-32">Airlines</th>
-                          <th className="text-center py-2 px-2 font-black uppercase tracking-widest text-[9px]">Complaint</th>
-                          <th className="text-center py-2 px-2 font-black uppercase tracking-widest text-[9px]">Irregularity</th>
-                          <th className="text-center py-2 px-2 font-black uppercase tracking-widest text-[9px]">Compliment</th>
-                          <th className="text-center py-2 px-2 font-black uppercase tracking-widest text-[9px]">Total</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {cgoPivotByAirlines.map(row => {
-                          const cC = heatColor(row.complaint, maxC);
-                          const iC = heatColor(row.irregularity, maxI);
-                          const coC = heatColor(row.compliment, maxCo);
-                          const tC = heatColor(row.total, maxTot);
-                          return (
-                            <tr key={row.airline} className="border-b border-gray-100 hover:bg-gray-50">
-                              <td className="py-1.5 px-2 font-medium text-gray-800 whitespace-nowrap">{row.airline}</td>
-                              <td className={`py-1.5 px-2 text-center font-medium ${row.complaint > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: cC.bg, color: cC.fg }} onClick={() => { if (row.complaint > 0) { const f = cgoReports.filter(r => ((r.airlines || (r as any).airline || 'Unknown') as string).trim() === row.airline && (r.category || r.main_category || '').toLowerCase() === 'complaint'); openDrilldown(f, `${row.airline} — Complaint`); } }}>{row.complaint || '-'}</td>
-                              <td className={`py-1.5 px-2 text-center font-medium ${row.irregularity > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: iC.bg, color: iC.fg }} onClick={() => { if (row.irregularity > 0) { const f = cgoReports.filter(r => ((r.airlines || (r as any).airline || 'Unknown') as string).trim() === row.airline && (r.category || r.main_category || '').toLowerCase() === 'irregularity'); openDrilldown(f, `${row.airline} — Irregularity`); } }}>{row.irregularity || '-'}</td>
-                              <td className={`py-1.5 px-2 text-center font-medium ${row.compliment > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: coC.bg, color: coC.fg }} onClick={() => { if (row.compliment > 0) { const f = cgoReports.filter(r => ((r.airlines || (r as any).airline || 'Unknown') as string).trim() === row.airline && (r.category || r.main_category || '').toLowerCase() === 'compliment'); openDrilldown(f, `${row.airline} — Compliment`); } }}>{row.compliment || '-'}</td>
-                              <td className="py-1.5 px-2 text-center font-bold" style={{ backgroundColor: tC.bg, color: tC.fg }}>{row.total}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                  <table className="w-full text-xs min-w-[340px] border-t-2 border-gray-300">
-                    <tbody>
-                      <tr className="bg-gray-100 font-bold">
-                        <td className="py-1.5 px-2 text-gray-800">Grand total</td>
-                        <td className="py-1.5 px-2 text-center text-gray-800">{cgoPivotByAirlines.reduce((s, r) => s + r.complaint, 0)}</td>
-                        <td className="py-1.5 px-2 text-center text-gray-800">{cgoPivotByAirlines.reduce((s, r) => s + r.irregularity, 0)}</td>
-                        <td className="py-1.5 px-2 text-center text-gray-800">{cgoPivotByAirlines.reduce((s, r) => s + r.compliment, 0)}</td>
-                        <td className="py-1.5 px-2 text-center text-gray-800">{cgoPivotByAirlines.reduce((s, r) => s + r.total, 0)}</td>
-                      </tr>
-                    </tbody>
+                <div className={CGO_TABLE_VIEWPORT}>
+                  <table className="min-w-full border-collapse text-[12px]">
+                    <thead className="sticky top-0 z-10"><tr className="bg-[#79c77b] text-[#17231c]"><th className="px-3 py-2 text-left font-black">Airlines</th><th className="px-3 py-2 text-center font-black">Complaint</th><th className="px-3 py-2 text-center font-black">Irregularity</th><th className="px-3 py-2 text-center font-black">Compliment</th><th className="px-3 py-2 text-center font-black">Total</th></tr></thead>
+                    <tbody>{cgoPivotByAirlines.map((row) => { const cC = heatColor(row.complaint, maxC); const iC = heatColor(row.irregularity, maxI); const coC = heatColor(row.compliment, maxCo); const tC = heatColor(row.total, maxTot); return <tr key={row.airline} className="border-b border-[#b9c5b8] hover:bg-[#eef7ed]"><td className="px-3 py-2 font-black text-[#263033]"><p className="line-clamp-2">{row.airline}</p></td><td className="px-3 py-2 text-center font-bold" style={{ backgroundColor: cC.bg, color: cC.fg }}>{row.complaint || '-'}</td><td className="px-3 py-2 text-center font-bold" style={{ backgroundColor: iC.bg, color: iC.fg }}>{row.irregularity || '-'}</td><td className="px-3 py-2 text-center font-bold" style={{ backgroundColor: coC.bg, color: coC.fg }}>{row.compliment || '-'}</td><td className="px-3 py-2 text-center font-black" style={{ backgroundColor: tC.bg, color: tC.fg }}>{row.total}</td></tr>; })}</tbody>
                   </table>
                 </div>
               );
             })()}
-          </div>
-        </div>
-      </SummarySectionCard>
-
-      {/* ═══════════════════════════════════════════════════════════════════════
-          SECTION 3 — Root Cause & Detail Report
-          ═══════════════════════════════════════════════════════════════════ */}
-      <SummarySectionCard
-        badge="CGO Cargo Report"
-        title="Root Cause & Detail Report"
-        subtitle="Analisis akar masalah berdasarkan Apron Area Category (99% area), distribusi evidence, serta arsip laporan lengkap."
-      >
-        {/* Apron Area Category + Supporting Evidence */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-          {/* Apron Area Category Breakdown */}
-          <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl lg:col-span-2">
-            <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-6 opacity-70">Apron Area Category Breakdown</h3>
-            <p className="text-[10px] font-medium text-[var(--text-muted)] mb-4">Dimensi: Apron Area Category &middot; Metric: Total &middot; Filter: exclude Apron Area Category is null</p>
-            <CategoryBarList
-              data={cgoApronAreaCategoryData}
-              color="oklch(0.6 0.14 240)"
-              onClick={(item) => {
-                const filtered = cgoReports.filter(r => String((r as any).apron_area_category || '').trim() === item.name);
-                openDrilldown(filtered, `Apron: ${item.name}`);
-              }}
-            />
-          </div>
-
-          {/* Supporting Evidence */}
-          <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl flex flex-col">
-            <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-1 opacity-70">Supporting Evidence</h3>
-            <p className="text-[10px] font-medium text-[var(--text-muted)] mb-4">Evidence Type Distribution</p>
-            {cgoSupportingEvidenceData.length === 0 ? (
-              <div className="flex items-center justify-center flex-1 text-sm text-gray-400">No data</div>
-            ) : (
-              <div className="flex-1 flex items-center justify-center">
-                <ResponsiveContainer width="100%" height={180}>
-                  <PieChart>
-                    <Pie
-                      data={cgoSupportingEvidenceData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={40}
-                      outerRadius={65}
-                      paddingAngle={3}
-                      strokeWidth={0}
-                      dataKey="value"
-                      nameKey="name"
-                      label={renderPieLabel}
-                      labelLine={PIE_LABEL_LINE_PROPS}
-                      className="cursor-pointer"
-                      onClick={(data: any) => {
-                        if (!data || !data.name) return;
-                        const filtered = cgoReports.filter(r => {
-                          const v = String((r as any)['Supporting Evidence'] || (r as any).supporting_evidence || '').trim();
-                          return v === data.name;
-                        });
-                        openDrilldown(filtered, `Evidence: ${data.name}`);
-                      }}
-                    >
-                      {cgoSupportingEvidenceData.map((entry, idx) => (
-                        <Cell key={`ev-${idx}`} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-            <div className="grid gap-2 sm:grid-cols-2 mt-2">
-              {cgoSupportingEvidenceData.map((item) => {
-                const total = cgoSupportingEvidenceData.reduce((s, d) => s + d.value, 0);
-                const pct = total > 0 ? Math.round((item.value / total) * 100) : 0;
-                return (
-                  <div key={item.name} className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.75)] bg-white/80 px-3 py-2.5">
-                    <div className="flex items-center gap-2 overflow-hidden">
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
-                      <span className="text-[10px] font-bold text-[var(--text-secondary)] truncate">{item.name}</span>
-                    </div>
-                    <div className="mt-1 flex items-baseline gap-1.5">
-                      <span className="text-sm font-black text-[var(--text-primary)]">{item.value}</span>
-                      <span className="text-[9px] font-bold text-[var(--text-muted)]">({pct}%)</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          </CgoPanel>
         </div>
 
-        {/* Area Report by Branch & Airlines */}
-        <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl overflow-hidden mb-6">
-          <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-1 opacity-70">Area Report by Branch & Airlines</h3>
-          <p className="text-[10px] font-medium text-[var(--text-muted)] mb-6">Distribusi Terminal Area, Apron Area, dan General per cabang dan maskapai</p>
-          {cgoCaseReportByArea.length === 0 ? (
-            <p className="text-xs text-gray-400 text-center py-6">Tidak ada data</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <div className="max-h-[260px] overflow-y-auto">
-                <table className="w-full text-xs min-w-[320px]">
-                  <thead className="sticky top-0 z-10">
-                    <tr className="bg-slate-100 text-black border-b border-gray-300">
-                      <th className="text-left py-2 px-2 font-black uppercase tracking-widest text-[8px]">Branch</th>
-                      <th className="text-left py-2 px-2 font-black uppercase tracking-widest text-[8px]">Airlines</th>
-                      <th className="text-center py-2 px-1 font-black uppercase tracking-widest text-[8px]">Terminal<br/>Area</th>
-                      <th className="text-center py-2 px-1 font-black uppercase tracking-widest text-[8px]">Apron<br/>Area</th>
-                      <th className="text-center py-2 px-1 font-black uppercase tracking-widest text-[8px]">General</th>
-                      <th className="text-center py-2 px-1 font-black uppercase tracking-widest text-[8px]">Grand<br/>total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(() => {
-                      const allRows = cgoCaseReportByArea.flatMap(b => b.airlines);
-                      const maxT = Math.max(...allRows.map(a => a.terminal), 1);
-                      const maxA = Math.max(...allRows.map(a => a.apron), 1);
-                      const maxG = Math.max(...allRows.map(a => a.general), 1);
-                      const maxTotal = Math.max(...allRows.map(a => a.total), 1);
-                      return cgoCaseReportByArea.flatMap((branchRow) =>
-                        branchRow.airlines.map((airline, aIdx) => {
-                          const tC = heatColor(airline.terminal, maxT);
-                          const aC = heatColor(airline.apron, maxA);
-                          const gC = heatColor(airline.general, maxG);
-                          const totC = heatColor(airline.total, maxTotal);
-                          return (
-                            <tr key={`${branchRow.branch}-${airline.name}`} className={`border-b border-gray-100 hover:bg-gray-50${aIdx === 0 ? ' border-t border-t-gray-300' : ''}`}>
-                              <td className="py-1.5 px-1.5 font-bold text-gray-800 border-r border-gray-100 whitespace-nowrap">{aIdx === 0 ? branchRow.branch : ''}</td>
-                              <td className="py-1.5 px-1.5 text-gray-700 whitespace-nowrap">{airline.name}</td>
-                              <td className={`py-1.5 px-1.5 text-center font-medium ${airline.terminal > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: tC.bg, color: tC.fg }} onClick={() => { if (airline.terminal > 0) { const f = cgoReports.filter(r => { const b = String(r.stations?.code || r.branch || r.station_code || 'Unknown').trim() || 'Unknown'; const a = String(r.airlines || r.airline || 'Unknown').trim() || 'Unknown'; return b === branchRow.branch && a === airline.name && (r.terminal_area_category ? String(r.terminal_area_category).trim() !== '' : (r.area || '').toString().trim().toLowerCase().includes('terminal')); }); openDrilldown(f, `${branchRow.branch} / ${airline.name} — Terminal Area`); } }}>{airline.terminal || '-'}</td>
-                              <td className={`py-1.5 px-1.5 text-center font-medium ${airline.apron > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: aC.bg, color: aC.fg }} onClick={() => { if (airline.apron > 0) { const f = cgoReports.filter(r => { const b = String(r.stations?.code || r.branch || r.station_code || 'Unknown').trim() || 'Unknown'; const a = String(r.airlines || r.airline || 'Unknown').trim() || 'Unknown'; return b === branchRow.branch && a === airline.name && (r.apron_area_category ? String(r.apron_area_category).trim() !== '' : (r.area || '').toString().trim().toLowerCase().includes('apron')); }); openDrilldown(f, `${branchRow.branch} / ${airline.name} — Apron Area`); } }}>{airline.apron || '-'}</td>
-                              <td className={`py-1.5 px-1.5 text-center font-medium ${airline.general > 0 ? 'cursor-pointer hover:scale-105 transition-all' : ''}`} style={{ backgroundColor: gC.bg, color: gC.fg }} onClick={() => { if (airline.general > 0) { const f = cgoReports.filter(r => { const b = String(r.stations?.code || r.branch || r.station_code || 'Unknown').trim() || 'Unknown'; const a = String(r.airlines || r.airline || 'Unknown').trim() || 'Unknown'; return b === branchRow.branch && a === airline.name && (r.general_category ? String(r.general_category).trim() !== '' : (r.area || '').toString().trim().toLowerCase().includes('general')); }); openDrilldown(f, `${branchRow.branch} / ${airline.name} — General`); } }}>{airline.general || '-'}</td>
-                              <td className="py-1.5 px-1.5 text-center font-bold" style={{ backgroundColor: totC.bg, color: totC.fg }}>{airline.total}</td>
-                            </tr>
-                          );
-                        })
-                      );
-                    })()}
-                  </tbody>
-                </table>
-              </div>
-              <table className="w-full text-xs min-w-[320px] border-t-2 border-gray-300">
-                <tbody>
-                  <tr className="bg-gray-100 font-bold">
-                    <td className="py-1.5 px-1.5 text-gray-800" colSpan={2}>Grand total</td>
-                    <td className="py-1.5 px-1.5 text-center text-gray-800">{cgoCaseReportByArea.reduce((s, b) => s + b.totalTerminal, 0)}</td>
-                    <td className="py-1.5 px-1.5 text-center text-gray-800">{cgoCaseReportByArea.reduce((s, b) => s + b.totalApron, 0)}</td>
-                    <td className="py-1.5 px-1.5 text-center text-gray-800">{cgoCaseReportByArea.reduce((s, b) => s + b.totalGeneral, 0)}</td>
-                    <td className="py-1.5 px-1.5 text-center text-gray-800">{cgoCaseReportByArea.reduce((s, b) => s + b.grandTotal, 0)}</td>
-                  </tr>
-                </tbody>
+        <CgoBarListTable title="Apron Area Category Breakdown" header="Apron Area Category" data={cgoApronAreaCategoryData} context={cgoAiContext('Apron Area Category Breakdown', 'area_bar_list', cgoApronAreaCategoryData)} maxHeight={244} onRowClick={(item) => openDrilldown(cgoReports.filter((r) => String((r as any).apron_area_category || '').trim() === item.name), `Apron: ${item.name}`)} />
+
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <CgoPanel title="Area Report by Branch & Airlines" context={cgoAiContext('Area Report by Branch & Airlines', 'branch_airline_area_table', cgoCaseReportByArea)} bodyClassName="overflow-hidden">
+            <div className={CGO_TABLE_VIEWPORT}>
+              <table className="min-w-full border-collapse text-[12px]">
+                <thead className="sticky top-0 z-10"><tr className="bg-[#79c77b] text-[#17231c]"><th className="px-3 py-2 text-left font-black">Branch</th><th className="px-3 py-2 text-left font-black">Airlines</th><th className="px-2 py-2 text-center font-black">Terminal</th><th className="px-2 py-2 text-center font-black">Apron</th><th className="px-2 py-2 text-center font-black">General</th><th className="px-2 py-2 text-center font-black">Total</th></tr></thead>
+                <tbody>{cgoCaseReportByArea.flatMap((branchRow) => branchRow.airlines.map((airline, index) => { const maxT = Math.max(...cgoCaseReportByArea.flatMap((row) => row.airlines.map((a) => a.terminal)), 1); const maxA = Math.max(...cgoCaseReportByArea.flatMap((row) => row.airlines.map((a) => a.apron)), 1); const maxG = Math.max(...cgoCaseReportByArea.flatMap((row) => row.airlines.map((a) => a.general)), 1); const maxTotal = Math.max(...cgoCaseReportByArea.flatMap((row) => row.airlines.map((a) => a.total)), 1); const tC = heatColor(airline.terminal, maxT); const aC = heatColor(airline.apron, maxA); const gC = heatColor(airline.general, maxG); const totalC = heatColor(airline.total, maxTotal); return <tr key={`${branchRow.branch}-${airline.name}`} className="border-b border-[#b9c5b8] hover:bg-[#eef7ed]"><td className="px-3 py-2 font-black text-[#263033]">{index === 0 ? branchRow.branch : ''}</td><td className="px-3 py-2 font-semibold text-[#263033]"><p className="line-clamp-2">{airline.name}</p></td><td className="px-2 py-2 text-center font-bold" style={{ backgroundColor: tC.bg, color: tC.fg }}>{airline.terminal || '-'}</td><td className="px-2 py-2 text-center font-bold" style={{ backgroundColor: aC.bg, color: aC.fg }}>{airline.apron || '-'}</td><td className="px-2 py-2 text-center font-bold" style={{ backgroundColor: gC.bg, color: gC.fg }}>{airline.general || '-'}</td><td className="px-2 py-2 text-center font-black" style={{ backgroundColor: totalC.bg, color: totalC.fg }}>{airline.total}</td></tr>; }))}</tbody>
               </table>
             </div>
-          )}
-        </div>
-
-        {/* Root Cause Summary */}
-        <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl overflow-hidden mb-6">
-          <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-1 opacity-70">Root Cause Summary</h3>
-          <p className="text-[10px] font-medium text-[var(--text-muted)] mb-6">Analisis klasifikasi kasus dan identifikasi akar masalah per cabang dan maskapai</p>
-          <div className="overflow-x-auto">
-            <div className="max-h-[270px] overflow-y-auto">
-              <table className="w-full text-xs min-w-[760px]">
-                <thead className="sticky top-0 z-10">
-                  <tr className="bg-slate-100 text-black border-b border-gray-300">
-                    <th className="text-left py-2 px-2 font-black uppercase tracking-widest text-[8px]">Branch</th>
-                    <th className="text-left py-2 px-2 font-black uppercase tracking-widest text-[8px]">Airlines</th>
-                    <th className="text-left py-2 px-2 font-black uppercase tracking-widest text-[8px]">Case Classification</th>
-                    <th className="text-left py-2 px-2 font-black uppercase tracking-widest text-[8px]">Identification of Root</th>
-                    <th className="text-center py-2 px-2 font-black uppercase tracking-widest text-[8px]">Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(() => {
-                    const maxTotal = Math.max(...cgoRootCauseRows.map((item) => item.total), 1);
-                    let prevBranch = '';
-                    return cgoRootCauseRows.map((row, index) => {
-                      const totalColor = heatColor(row.total, maxTotal);
-                      const showBranch = row.branch !== prevBranch;
-                      prevBranch = row.branch;
-                      return (
-                        <tr key={`${row.branch}-${row.airlines}-${row.category}-${index}`} className={`border-b border-gray-100 hover:bg-gray-50 cursor-pointer${showBranch && index > 0 ? ' border-t-2 border-t-gray-300' : ''}`} onClick={() => {
-                          const filtered = cgoReports.filter(r => {
-                            const b = String(r.stations?.code || r.branch || '-').trim() || '-';
-                            const a = String(r.airlines || r.airline || '-').trim() || '-';
-                            const cat = String(r.terminal_area_category || r.apron_area_category || r.general_category || r.remarks_case || r.case_classification || '-').trim() || '-';
-                            const root = String(r.root_caused || r.identification_of_root || r.root_cause || '-').trim() || '-';
-                            return b === row.branch && a === row.airlines && cat === row.category && root === row.root;
-                          });
-                          openDrilldown(filtered, `${row.branch} / ${row.airlines} — ${row.category}`);
-                        }}>
-                          <td className="py-1.5 px-2 text-gray-800 whitespace-nowrap font-bold">{showBranch ? row.branch : ''}</td>
-                          <td className="py-1.5 px-2 text-gray-800 whitespace-nowrap">{row.airlines}</td>
-                          <td className="py-1.5 px-2 text-gray-700 max-w-[220px]"><p className="line-clamp-2">{row.category}</p></td>
-                          <td className="py-1.5 px-2 text-gray-700 max-w-[240px]"><p className="line-clamp-2">{row.root}</p></td>
-                          <td className="py-1.5 px-2 text-center font-bold" style={{ backgroundColor: totalColor.bg, color: totalColor.fg }}>{row.total}</td>
-                        </tr>
-                      );
-                    });
-                  })()}
-                </tbody>
+          </CgoPanel>
+          <CgoPanel title="Root Cause Summary" context={cgoAiContext('Root Cause Summary', 'root_cause_table', cgoRootCauseRows)} bodyClassName="overflow-hidden">
+            <div className={CGO_TABLE_VIEWPORT}>
+              <table className="min-w-full border-collapse text-[12px]">
+                <thead className="sticky top-0 z-10"><tr className="bg-[#79c77b] text-[#17231c]"><th className="px-3 py-2 text-left font-black">Branch</th><th className="px-3 py-2 text-left font-black">Airlines</th><th className="px-3 py-2 text-left font-black">Classification / Root</th><th className="px-3 py-2 text-center font-black">Total</th></tr></thead>
+                <tbody>{[...cgoRootCauseRows].sort((a, b) => a.branch.localeCompare(b.branch) || b.total - a.total).map((row, index, rows) => { const totalC = heatColor(row.total, Math.max(...cgoRootCauseRows.map((item) => item.total), 1)); const showBranch = index === 0 || rows[index - 1].branch !== row.branch; return <tr key={`${row.branch}-${row.airlines}-${index}`} className={`${showBranch && index > 0 ? 'border-t-2 border-t-[#7fa982]' : ''} border-b border-[#b9c5b8] hover:bg-[#eef7ed]`}><td className="px-3 py-2 font-black text-[#006b70]">{showBranch ? row.branch : ''}</td><td className="px-3 py-2 font-semibold text-[#263033]"><p className="line-clamp-2">{row.airlines}</p></td><td className="px-3 py-2 text-[#263033]"><p className="line-clamp-2"><span className="font-black">{row.category}</span> - {row.root}</p></td><td className="px-3 py-2 text-center font-black" style={{ backgroundColor: totalC.bg, color: totalC.fg }}>{row.total}</td></tr>; })}</tbody>
               </table>
             </div>
-          </div>
+          </CgoPanel>
         </div>
 
-        {/* Full Detail Report Table */}
-        <div className="card-glass p-6 group transition-all duration-500 hover:shadow-2xl">
-          <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-1 opacity-70">Detail Report CGO Cargo</h3>
-          <p className="text-[10px] font-medium text-[var(--text-muted)] mb-6">Arsip laporan cargo dari sheet CGO, diurutkan berdasarkan tanggal terbaru</p>
+        <CgoPanel title="Detail Report CGO Cargo" context={cgoAiContext('Detail Report CGO Cargo', 'detail_report_table', sortedCgoReports.slice(0, 20))} bodyClassName="p-3">
           <CGODetailReportTable data={sortedCgoReports} />
-        </div>
-      </SummarySectionCard>
+        </CgoPanel>
+      </CgoSection>
       {DrilldownRenderer()}
     </div>
   );

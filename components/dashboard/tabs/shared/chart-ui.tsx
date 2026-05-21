@@ -4,6 +4,7 @@ import { useState, type ReactNode, type ComponentProps } from 'react';
 import {
   ResponsiveContainer as RechartsResponsiveContainer,
 } from 'recharts';
+import { ChartAiAnalysisButton, type ChartAiContext } from '@/components/dashboard/ai/ChartAiAnalysisButton';
 
 // ── Color Palette ────────────────────────────────────────────────────────────
 
@@ -38,9 +39,9 @@ export function ResponsiveContainer(props: ComponentProps<typeof RechartsRespons
 
 // ── Y-Axis Tick Wrapper ──────────────────────────────────────────────────────
 
-export const WrappedYAxisTick = (props: any) => {
+export const WrappedYAxisTick = (props: { x?: number; y?: number; payload?: { value?: unknown } }) => {
   const { x, y, payload } = props;
-  const words = String(payload.value).split(/\s+/);
+  const words = String(payload?.value ?? '').split(/\s+/);
   const lines: string[] = [];
   let currentLine = '';
   const maxLineLength = 20;
@@ -139,12 +140,14 @@ export function ChartCard({
   subtitle,
   accent,
   className,
+  aiContext,
   children,
 }: {
   title: string;
   subtitle?: string;
   accent?: string;
   className?: string;
+  aiContext?: ChartAiContext;
   children: ReactNode;
 }) {
   return (
@@ -156,8 +159,13 @@ export function ChartCard({
       ].join(' ')}
       style={accent ? { borderTopColor: accent } : undefined}
     >
-      <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 sm:mb-6 opacity-70">{title}</h3>
-      {subtitle && <p className="text-[10px] font-medium text-[var(--text-muted)] -mt-2 sm:-mt-4 mb-4">{subtitle}</p>}
+      <div className="mb-4 flex items-start justify-between gap-3 sm:mb-6">
+        <div className="min-w-0">
+          <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] opacity-70">{title}</h3>
+          {subtitle && <p className="mt-2 text-[10px] font-medium text-[var(--text-muted)]">{subtitle}</p>}
+        </div>
+        {aiContext ? <ChartAiAnalysisButton context={aiContext} /> : null}
+      </div>
       {children}
     </div>
   );
@@ -170,12 +178,14 @@ export function HeatmapTableCard({
   subtitle,
   accent,
   className,
+  aiContext,
   children,
 }: {
   title: string;
   subtitle?: string;
   accent?: string;
   className?: string;
+  aiContext?: ChartAiContext;
   children: ReactNode;
 }) {
   return (
@@ -187,9 +197,13 @@ export function HeatmapTableCard({
       ].join(' ')}
       style={accent ? { borderTopColor: accent } : undefined}
     >
-      <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] mb-1 opacity-70">{title}</h3>
-      {subtitle && <p className="text-[10px] font-medium text-[var(--text-muted)] mb-4 sm:mb-6">{subtitle}</p>}
-      {!subtitle && <div className="mb-4" />}
+      <div className="mb-4 flex items-start justify-between gap-3 sm:mb-6">
+        <div className="min-w-0">
+          <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)] opacity-70">{title}</h3>
+          {subtitle && <p className="mt-2 text-[10px] font-medium text-[var(--text-muted)]">{subtitle}</p>}
+        </div>
+        {aiContext ? <ChartAiAnalysisButton context={aiContext} /> : null}
+      </div>
       {children}
     </div>
   );

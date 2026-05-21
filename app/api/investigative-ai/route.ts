@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { verifySession } from '@/lib/auth-utils';
-import { callGroqAI } from '@/lib/ai/groq';
+import { callOpenRouterAI } from '@/lib/ai/openrouter';
 import { enforceBotProtection } from '@/lib/security/botid';
 
 export async function POST(request: NextRequest) {
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Data is required' }, { status: 400 });
     }
 
-    // Sampling to avoid token limits (keep it lean for llama-3.1-8b)
+    // Sampling to avoid token limits.
     const sampleSize = 30;
     const sampledData = data.slice(0, sampleSize).map(row => {
       // Remove large text fields if they are not essential for immediate insight
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
       Provide investigative insights based on this specific sample.
     `;
 
-    const response = await callGroqAI([
+    const response = await callOpenRouterAI([
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt }
     ]);

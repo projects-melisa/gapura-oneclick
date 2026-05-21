@@ -85,7 +85,7 @@ File tersebut memuat:
 - PostgreSQL (saat ini melalui Supabase)
 - Supabase Storage bucket
 - Google Sheets API (`googleapis`)
-- AI external service (`AI_SERVICE_URL`, `GROQ_API_KEY`, dll)
+- AI external service (`AI_SERVICE_URL`, `OPENROUTER_API_KEY`, dll). LLM chat completion utama memakai OpenRouter (`meta-llama/llama-3-70b-instruct`) melalui `lib/ai/openrouter.ts`.
 
 ### 4.5 Security dan observability
 
@@ -165,7 +165,7 @@ Total env key unik: **45**
 - `GOOGLE_SERVICE_ACCOUNT_EMAIL`
 - `GOOGLE_SHEETS_WEBHOOK_SECRET`
 - `GOOGLE_SHEET_ID`
-- `GROQ_API_KEY`
+- `OPENROUTER_API_KEY`
 - `HF_CACHE_TTL_MS`
 - `HF_MAX_RETRIES`
 - `HF_RATE_LIMIT_RPM`
@@ -221,7 +221,7 @@ Total env key unik: **45**
 ### D. Opsional sesuai fitur
 
 - Notifikasi email: `SMTP_*`, `GMAIL_SMTP_*`, `NOTIFICATION_FROM_EMAIL`, `DEFAULT_NOTIFICATION_EMAIL`, `OSC_NOTIFICATION_EMAIL`
-- AI: `AI_SERVICE_URL`, `NEXT_PUBLIC_AI_SERVICE_URL`, `GROQ_API_KEY`, `HF_*`
+- AI: `AI_SERVICE_URL`, `NEXT_PUBLIC_AI_SERVICE_URL`, `OPENROUTER_API_KEY`, `HF_*`
 - Password fitur khusus: `DIVISION_PASSWORD_OS`, `DIVISION_PASSWORD_HC`, `QUICK_ACCESS_PASSWORD`
 - Debugging/dev: `DEBUG_SHEETS*`, `DRY_RUN`, `LOG_LEVEL`, `DEMO_MODE`, `NEXT_DIST_DIR`
 - Feature-specific sheets: `JOUMPA_SHEET_ID`, `WSN_SHEET_ID`, `SLA_FULL_SERVICE_SHEET_ID`, `NEXT_PUBLIC_GOOGLE_SHEET_ID`
@@ -274,7 +274,7 @@ DEFAULT_NOTIFICATION_EMAIL=ops@domain.com
 OSC_NOTIFICATION_EMAIL=osc@domain.com
 
 # AI tuning (optional)
-GROQ_API_KEY=replace_if_used
+OPENROUTER_API_KEY=replace_if_used
 HF_RATE_LIMIT_RPM=100
 HF_CACHE_TTL_MS=900000
 HF_MAX_RETRIES=3
@@ -293,34 +293,7 @@ DEBUG_SHEETS_SAMPLE=
 
 ## 6.4 Nilai aktual tiap key dari `.env`
 
-```dotenv
-GROQ_API_KEY=REDACTED_GROQ_API_KEY
-NEXT_PUBLIC_AI_SERVICE_URL=https://gapura-dev-gapura-ai.hf.space
-AI_SERVICE_URL=https://gapura-dev-gapura-ai.hf.space
-NEXT_PUBLIC_GOOGLE_SHEET_ID=1n0bVEXD9h7v03Q_7REJQuvycGZVhWZI4u1zg1I1fqh8
-JWT_SECRET=gapura_irrs_secret_key_2025_stable
-GOOGLE_SHEET_ID=1n0bVEXD9h7v03Q_7REJQuvycGZVhWZI4u1zg1I1fqh8
-GOOGLE_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----\nMIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQD43dOJH6i0mGHz\nTwXUWejpwuPXNU7MHxxW8Q7+9LpnLCTnb6LFEu40YSJ/nOzarfY1Z1ntuh8aBkq1\n2pyDbEgKEZFalWtlV+n2yWWqmQrPFwgcMoIdH89m9fmqKQt5LL7K8Zfj6IyXssxq\nRh0V+Uol7Hop1oZbnK/+RsrC3g/AEwGE+VfcMAObJVxhttf/aYmRqBX8Iq94x/bO\nh+4F/rlfBd5HYiz4Ho5lUZPD3f7Qh2tZhgIO7OD4cxWEkFkkxcnXkWn6NJfFLmYB\n1Qu8ITHRZg2YVSVA8CJ5dkPb8UrHR2ZCGXJyQmswmUfFrP73ePtMe8DOQS6gyQ3b\nUX76eZWRAgMBAAECggEAZIV5RbhndPbeDaCcKq9cYFuLmyhZmSJx2H5K/9mLF1Rh\n3aeed/rTA44+mIwisZu1yNFjph3ZJTJoZ/cS5BTPLl31N8EF3av6gWfM7HEfyBE2\nAem225u3Mw/k1gH5M+tKb3/RScnrS/T5E24ZnoAQnqvbll2j7IooHk2q5bY7Z2mZ\n+c8nq7TgUeYwq4oo2wBnPGJ+38ao8wiT5Nr+hH90wk/C0EnKOsQXban682A43xMl\nACd9Et0gCJ49QmeYD4B/4ebAV6Qe23pJ/FWxtaM5mQG1kIF66JnKhPWk8mG8FLZR\nfuUK7MlBBYhBelN+FTDFSjeHt7R4EyIhcQL/xFOdBwKBgQD8weoy7JCqlCv/5VpE\nBey14CSP5tjnoy+Dgqi6N931gSEtwFaDptrwNjFXtDPKEL6HJ+JmKdls0cCXAu++\nU+4C3DbKjRyZgvoINdlBjMVvEDZLLtrsE0T/OQzvAvnnBqtoDTYCfcs/Ejv87Ac/\nYIifRQwvuXxq9mwmEm14UA4vcwKBgQD8DyIQuvM6HKfmGAnjmOwhZTRJ4AasQtdY\nUMfoHLGSpku7AV2J8yFpFY6oxtFsaobpacmpSRMitNN2iUdC+GkIke09M3r89jcK\nbICRsxloQ08J8xPiF54A7Xauz0eB8LLBiO/RUm4N/cpiLOEZTbuHOUQnvWpebQsZ\nfbwfKJwd6wKBgGR6niSyYGw/TSKERZcHF+vReBdwuMeU2r2YAoVM0kLXm535eSsK\n+LxHfuQTsgbhEyzdkSX1+wZEeCBQPYhXCyY97tYktLreE5GR/pUNZitZsYu/y63P\nlz0yq86US04pG5jYr6Db6yFemVRZbCQotwdBxq9uOGS5I5Ma/kO253y7AoGAPEtu\nbawa1LLYIv1rGCuTiKWJ7YYOcpSGqNSiDU8X1ym6geBgvMgRHO8QMiVlIVcWMK2i\nlMErN6kj0H4kMsvzbB5kLriq2eoX3oF3++Jo2H0JYirofbQCktw7ALQKufWW/R7B\np0PdmbE1AWkU65Whn0Y+nHb+A9p3xkBCiP2Q4sMCgYA8DION+ex4UhVRluMd1vSW\nr8NuO91uMIc9D1PBVueXrIFY8M47+xU8ptD5ehmhU4PotdCwiU/vtt057ebzASvc\nU8vi7KSq+rE/5R54khgwRD7jz59ObhIsLQ4fJ+mS4sj3mhZJ5KCtQfbCPdFkQ2rv\nJEZb3lkGQ1hf+u0RfTKaQw==\n-----END PRIVATE KEY-----\n
-GOOGLE_SERVICE_ACCOUNT_EMAIL=sheets@gapura-487706.iam.gserviceaccount.com
-SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhaGdiempkbmZidGxyaXpvdHR4Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc2NjEzNjQwOSwiZXhwIjoyMDgxNzEyNDA5fQ.-yYqcZNA5VS-ECT4utuaYyv-27haHi8F5Q8goZXdhIg
-NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhaGdiempkbmZidGxyaXpvdHR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjYxMzY0MDksImV4cCI6MjA4MTcxMjQwOX0.tQB0mSzMqhVID1JUPNus6cUGxUsxPjRoGvYXCruk0iI
-NEXT_PUBLIC_SUPABASE_URL=https://iahgbzjdnfbtlrizottx.supabase.co
-JOUMPA_SHEET_ID=1X4KN3ukUtMsd4udL-e2OdNIMheJqutXp0IbfE-Cwwsw
-SLA_FULL_SERVICE_SHEET_ID=1-5N-VPSOH9HqOoYEC_Hc2qln2Sk2kHO9-NUUPSEr8Uk
-WSN_SHEET_ID=1O-wemImk4J7TIY0VmOsKs2I9MVSoN3Y5iFSFpfeLO7o
-NODE_ENV=development
-GAPURA_AI_BASE_URL=https://gapura-dev-gapura-ai.hf.space
-GMAIL_SMTP_USER=gpkps.unit.os@gmail.com
-GMAIL_SMTP_APP_PASSWORD=rwwhurwgyookkhqm
-NOTIFICATION_FROM_EMAIL=OneClick gpkps.unit.os@gmail.com
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=465
-SMTP_SECURE=true
-HC_SHEETS=1UzDfVlOR2l6t5WaNfrmmCOeA4Op1PCzU6L6fCGUaM6g
-QUICK_ACCESS_PASSWORD=Gapura123!
-DIVISION_PASSWORD_OS=Unitosnew2026
-DIVISION_PASSWORD_HC=Unithcnew2026!
-```
+Nilai aktual `.env` tidak dicantumkan di dokumentasi. Simpan dan baca secret hanya dari secret manager atau environment runtime production. Gunakan template pada Bagian 6.3 sebagai acuan nama variabel.
 
 ## 7) Baseline Keamanan Saat Ini
 
@@ -905,7 +878,6 @@ Lampiran ini memuat inventaris detail file dalam handover, dikategorikan berdasa
 | `./app/api/master-data/route.ts` | API Route | API endpoint for master-data |
 | `./app/api/wsn/route.ts` | API Route | API endpoint for wsn |
 | `./app/api/dashboards/filter-options/route.ts` | API Route | API endpoint for dashboards |
-| `./app/api/dashboards/insights/route.ts` | API Route | API endpoint for dashboards |
 | `./app/api/dashboards/export-insights/route.ts` | API Route | API endpoint for dashboards |
 | `./app/api/dashboards/customer-feedback-generate/route.ts` | API Route | API endpoint for dashboards |
 | `./app/api/dashboards/ai-generate/route.ts` | API Route | API endpoint for dashboards |
@@ -1362,7 +1334,7 @@ Lampiran ini memuat inventaris detail file dalam handover, dikategorikan berdasa
 | `./lib/public-dashboard-data.ts` | Shared Library | Shared utility: public-dashboard-data.ts |
 | `./lib/external-links-server.ts` | Shared Library | Shared utility: external-links-server.ts |
 | `./lib/chart-palette.ts` | Shared Library | Shared utility: chart-palette.ts |
-| `./lib/ai/groq.ts` | Shared Library | Shared utility: groq.ts |
+| `./lib/ai/openrouter.ts` | Shared Library | Shared utility: openrouter.ts |
 | `./lib/hooks/useQueryExecution.ts` | Shared Library | Shared utility: useQueryExecution.ts |
 | `./lib/hooks/use-auth.ts` | Shared Library | Shared utility: use-auth.ts |
 | `./lib/hooks/useExternalLinks.ts` | Shared Library | Shared utility: useExternalLinks.ts |

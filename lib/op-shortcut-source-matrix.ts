@@ -29,23 +29,6 @@ export interface ShortcutSourceConfig {
 }
 
 export const OP_SHORTCUT_SOURCE_MATRIX: Record<string, ShortcutSourceConfig> = {
-  complaintByCategory: {
-    key: 'complaintByCategory',
-    title: 'Complaint per Category',
-    pagePath: '/dashboard/op/complaint-by-category',
-    realSource: {
-      label: 'Google Sheets',
-      route: '/api/reports/analytics',
-      envKeys: ['GOOGLE_SHEET_ID'],
-      sheetNames: ['NON CARGO', 'CGO'],
-      notes: ['Data real berasal dari sinkronisasi laporan utama tanpa query filter divisi yang di-hardcode di halaman ini.'],
-    },
-    aiSource: {
-      label: 'AI',
-      route: '/api/ai/action-summary',
-      upstreamPath: '/api/ai/analyze-all -> derived action summary',
-    },
-  },
   topIrregularityComplaint: {
     key: 'topIrregularityComplaint',
     title: 'Top Irregularity & Complaint',
@@ -60,34 +43,6 @@ export const OP_SHORTCUT_SOURCE_MATRIX: Record<string, ShortcutSourceConfig> = {
       label: 'AI',
       route: '/api/ai/action-summary',
       upstreamPath: '/api/ai/analyze-all -> derived action summary',
-    },
-  },
-  rootCauseDominant: {
-    key: 'rootCauseDominant',
-    title: 'Root Cause Dominan',
-    pagePath: '/dashboard/op/root-cause-dominant',
-    realSource: {
-      label: 'Google Sheets',
-      route: '/api/reports/analytics',
-      envKeys: ['GOOGLE_SHEET_ID'],
-      sheetNames: ['NON CARGO', 'CGO'],
-    },
-    aiSource: {
-      label: 'AI',
-      route: '/api/ai/root-cause/stats',
-      upstreamPath: '/api/ai/root-cause/stats',
-    },
-  },
-  joumpa: {
-    key: 'joumpa',
-    title: 'Joumpa Handling',
-    pagePath: '/dashboard/op/joumpa',
-    realSource: {
-      label: 'Google Sheets',
-      route: '/api/joumpa',
-      envKeys: ['JOUMPA_SHEET_ID'],
-      sheetNames: ['Form Responses 1'],
-      notes: ['Halaman ini tetap real-data only.'],
     },
   },
   gseDashboard: {

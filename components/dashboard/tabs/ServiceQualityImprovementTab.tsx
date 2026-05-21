@@ -1,55 +1,93 @@
 'use client';
 
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import type { Report } from '@/types';
+import { ChevronDown, ChevronUp, Copy, ExternalLink, QrCode } from 'lucide-react';
 import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, LabelList,
-  PieChart, Pie, Cell,
-} from 'recharts';
-import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
-  Copy,
-  ExternalLink,
-  QrCode,
-} from 'lucide-react';
-import { SummarySectionCard } from './summary/SummarySectionCard';
-import {
-  ChartCard,
-  HeatmapTableCard,
-  CustomTooltip,
-  WrappedYAxisTick,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  LabelList,
+  Pie,
+  PieChart,
   ResponsiveContainer,
-  renderPieLabel,
-  PIE_LABEL_LINE_PROPS,
-} from './shared/chart-ui';
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import type { Report } from '@/types';
+import { useDrilldown } from '@/components/chart-detail/useDrilldown';
+import { ChartAiAnalysisButton, type ChartAiContext } from '@/components/dashboard/ai/ChartAiAnalysisButton';
+import { SectionAiSummaryInsightButton } from '@/components/dashboard/ai/SectionAiSummaryInsightButton';
 import { useExternalLinks } from '@/lib/hooks/useExternalLinks';
 import { getLinkUrl } from '@/lib/external-links';
-import { useDrilldown } from '@/components/chart-detail/useDrilldown';
 
 interface ServiceQualityImprovementTabProps {
   reports: Report[];
 }
 
-/* ─── oklch colour tokens (identical to Summary Report) ─── */
-
-const CATEGORY_FILLS = {
-  accident: 'oklch(0.55 0.18 25)',
-  complaint: 'oklch(0.62 0.2 25)',
-  irregularity: 'oklch(0.68 0.17 165)',
-  compliment: 'oklch(0.68 0.16 205)',
+type CountRow = {
+  name: string;
+  rawName: string;
+  value: number;
+  fill?: string;
 };
 
-const AREA_FILLS = {
-  terminal: 'oklch(0.65 0.18 160)',
-  apron: 'oklch(0.62 0.2 25)',
-  general: 'oklch(0.68 0.16 205)',
+type MonthlyMetricRow = CountRow & {
+  key: string;
+  month: string;
+  val: number;
 };
 
-function normalizeText(value: unknown) {
-  return String(value || '').trim();
+type DetailRow = {
+  id: string;
+  caseClassification: string;
+  terminalAreaCategory: string;
+  airlines: string;
+  category: string;
+  identificationOfRoot: string;
+  detailRoot: string;
+  action: string;
+  preventive: string;
+  status: string;
+  evidenceLinks: string[];
+  rawReport: Report;
+};
+
+type AiFeatureHint =
+  | 'forecasting'
+  | 'seasonality'
+  | 'subcategory'
+  | 'rootCause'
+  | 'riskScoring'
+  | 'summarization'
+  | 'similaritySearch'
+  | 'actionRecommendation';
+
+const PIVOT_HEADER = 'bg-[#72bf75] text-[#0f2415]';
+const BORDER = 'border-[#8a8a8a]';
+const PANEL_FRAME_CLASS =
+  'flex min-h-0 min-w-0 flex-col overflow-hidden border border-[#cfd8ce] bg-white shadow-[0_2px_10px_rgba(15,23,42,0.16)]';
+const PANEL_TITLE_CLASS = 'min-w-0 truncate text-[16px] font-black leading-none tracking-[-0.01em] text-[#1f2a2d]';
+const TABLE_VIEWPORT_CLASS =
+  'min-h-0 flex-1 overflow-auto overscroll-contain [scrollbar-gutter:stable_both-edges]';
+
+const REPORT_CATEGORY_COLORS = {
+  irregularity: '#2ab8c4',
+  complaint: '#d6e529',
+  accidentIncident: '#4caf50',
+  compliment: '#ff940f',
+};
+
+const AREA_COLORS = {
+  terminal: '#4caf50',
+  apron: '#24b4c6',
+  general: '#d7e538',
+};
+
+function normalizeText(value: unknown, fallback = '') {
+  const normalized = String(value || '').trim();
+  return normalized || fallback;
 }
 
 function normalizeLower(value: unknown) {
@@ -66,62 +104,35 @@ function hasMeaningfulValue(value: unknown) {
     normalized !== 'nil';
 }
 
-function monthBucketKey(value: unknown) {
-  const raw = normalizeText(value);
-  if (!raw) return '';
+function parseReportDate(report: Report) {
+  const source = report.date_of_event || report.created_at;
+  if (!source) return null;
 
-  const parsed = new Date(raw);
-  if (Number.isNaN(parsed.getTime())) return '';
+  let parsed: Date;
+  if (typeof source === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(source)) {
+    const [year, month, day] = source.split('-').map(Number);
+    parsed = new Date(year, month - 1, day);
+  } else {
+    parsed = new Date(source);
+  }
 
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function monthKey(report: Report) {
+  const parsed = parseReportDate(report);
+  if (!parsed) return '';
   return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}`;
 }
 
-function formatMonthAxisLabel(value: unknown) {
-  const raw = normalizeText(value);
-  if (!raw) return '';
-
-  const [year, month] = raw.split('-').map(Number);
-  if (!year || !month) return raw;
-
-  const parsed = new Date(year, month - 1, 1);
-  return parsed.toLocaleDateString('en-US', {
-    month: 'short',
-    year: 'numeric',
-  });
+function monthYearLabel(key: string) {
+  const [year, month] = key.split('-').map(Number);
+  if (!year || !month) return key || '-';
+  return new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' }).format(new Date(year, month - 1, 1));
 }
 
-type ReportLike = Report & {
-  original_id?: string;
-  report?: string;
-};
-
-type AreaDetailRow = {
-  id: string;
-  caseClassification: string;
-  areaCategory: string;
-  airlines: string;
-  category: string;
-  identificationOfRoot: string;
-  detailRoot: string;
-  action: string;
-  preventive: string;
-  status: string;
-  evidenceLinks: string[];
-  rawReport: Report;
-};
-
-type ChartSelection = {
-  name?: string;
-  rawName?: string;
-  payload?: {
-    name?: string;
-    rawName?: string;
-  };
-};
-
 function getDistinctReportKey(report: Report) {
-  const reportLike = report as ReportLike;
-  const originalId = normalizeText(reportLike.original_id);
+  const originalId = normalizeText(report.original_id);
   if (originalId) return originalId;
   if (report.id) return report.id;
 
@@ -129,75 +140,119 @@ function getDistinctReportKey(report: Report) {
     normalizeText(report.date_of_event || report.created_at),
     normalizeText(report.branch || report.stations?.code),
     normalizeText(report.flight_number),
-    normalizeText(reportLike.report || report.description || report.title),
+    normalizeText(report.report || report.description || report.title),
   ].join('|');
+}
+
+function getReportCategory(report: Report) {
+  const raw = normalizeText(report.category || report.main_category || report.accident_incident);
+  const normalized = raw.toLowerCase();
+  if (normalized.includes('compliment')) return 'Compliment';
+  if (normalized.includes('complaint') || normalized.includes('complain')) return 'Complaint';
+  if (normalized.includes('accident') || normalized.includes('incident')) return 'Accident / Incident';
+  if (normalized.includes('irregular')) return 'Irregularity';
+  return raw || 'Irregularity';
+}
+
+function getAreaCategory(report: Report) {
+  if (hasMeaningfulValue(report.terminal_area_category)) return 'Terminal Area';
+  if (hasMeaningfulValue(report.apron_area_category)) return 'Apron Area';
+  if (hasMeaningfulValue(report.general_category)) return 'General';
+
+  const area = normalizeLower(report.area);
+  if (area.includes('terminal') || area.includes('landside')) return 'Terminal Area';
+  if (area.includes('apron') || area.includes('airside')) return 'Apron Area';
+  if (area.includes('general')) return 'General';
+  return 'General';
+}
+
+function getCategoryField(category: string) {
+  const normalized = category.toLowerCase();
+  if (normalized.includes('compliment')) return 'compliment';
+  if (normalized.includes('complaint')) return 'complaint';
+  if (normalized.includes('accident') || normalized.includes('incident')) return 'accidentIncident';
+  return 'irregularity';
 }
 
 function getEvidenceLinks(report: Report) {
   const links = [
     ...((report.evidence_urls || []).filter(Boolean)),
     ...(report.evidence_url ? [report.evidence_url] : []),
-  ].map((value) => normalizeText(value)).filter(Boolean);
+    report.see_details,
+    report.see_detail,
+    report.link,
+    report.url,
+  ].map((value) => normalizeText(value)).filter(hasMeaningfulValue);
 
   return Array.from(new Set(links));
 }
 
-function buildDistinctCountRows(
-  sourceReports: Report[],
+function buildCountRows(
+  reports: Report[],
   getDimension: (report: Report) => string,
-  options?: {
-    sortBy?: 'dimension' | 'value';
-    formatDimension?: (value: string) => string;
-  }
-) {
-  const grouped = new Map<string, Set<string>>();
+  options?: { distinct?: boolean; color?: (name: string) => string | undefined }
+): CountRow[] {
+  if (options?.distinct) {
+    const grouped = new Map<string, Set<string>>();
+    reports.forEach((report) => {
+      const dimension = normalizeText(getDimension(report));
+      if (!hasMeaningfulValue(dimension)) return;
+      if (!grouped.has(dimension)) grouped.set(dimension, new Set<string>());
+      grouped.get(dimension)!.add(getDistinctReportKey(report));
+    });
 
-  sourceReports.forEach((report) => {
-    const dimension = normalizeText(getDimension(report));
-    if (!dimension) return;
-
-    if (!grouped.has(dimension)) grouped.set(dimension, new Set<string>());
-    grouped.get(dimension)!.add(getDistinctReportKey(report));
-  });
-
-  const rows = Array.from(grouped.entries()).map(([rawName, distinctKeys]) => ({
-    rawName,
-    name: options?.formatDimension ? options.formatDimension(rawName) : rawName,
-    value: distinctKeys.size,
-  }));
-
-  if (options?.sortBy === 'dimension') {
-    return rows.sort((a, b) => a.rawName.localeCompare(b.rawName));
+    return Array.from(grouped.entries())
+      .map(([name, keys]) => ({ name, rawName: name, value: keys.size, fill: options.color?.(name) }))
+      .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
   }
 
-  return rows.sort((a, b) => b.value - a.value || a.rawName.localeCompare(b.rawName));
-}
-
-function buildTotalCountRows(
-  sourceReports: Report[],
-  getDimension: (report: Report) => string
-) {
   const grouped = new Map<string, number>();
-
-  sourceReports.forEach((report) => {
+  reports.forEach((report) => {
     const dimension = normalizeText(getDimension(report));
-    if (!dimension) return;
+    if (!hasMeaningfulValue(dimension)) return;
     grouped.set(dimension, (grouped.get(dimension) || 0) + 1);
   });
 
   return Array.from(grouped.entries())
-    .map(([name, value]) => ({ name, value }))
+    .map(([name, value]) => ({ name, rawName: name, value, fill: options?.color?.(name) }))
     .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
 }
 
+function serviceQualityFeatureHints(title: string): AiFeatureHint[] {
+  const normalized = title.toLowerCase();
+  if (normalized.includes('monthly')) return ['forecasting', 'seasonality', 'summarization'];
+  if (normalized.includes('category') || normalized.includes('area')) return ['riskScoring', 'seasonality', 'summarization'];
+  if (normalized.includes('root')) return ['rootCause', 'riskScoring', 'similaritySearch', 'actionRecommendation'];
+  if (normalized.includes('cause') || normalized.includes('classification')) return ['subcategory', 'riskScoring', 'actionRecommendation'];
+  return ['summarization'];
+}
 
-/* ─── Main Component ─── */
+function colorForReportCategory(name: string) {
+  const field = getCategoryField(name);
+  if (field === 'compliment') return REPORT_CATEGORY_COLORS.compliment;
+  if (field === 'complaint') return REPORT_CATEGORY_COLORS.complaint;
+  if (field === 'accidentIncident') return REPORT_CATEGORY_COLORS.accidentIncident;
+  return REPORT_CATEGORY_COLORS.irregularity;
+}
+
+function colorForArea(name: string) {
+  const normalized = name.toLowerCase();
+  if (normalized.includes('terminal')) return AREA_COLORS.terminal;
+  if (normalized.includes('apron')) return AREA_COLORS.apron;
+  return AREA_COLORS.general;
+}
+
+function cellShade(value: number, maxValue: number) {
+  if (!value || !maxValue) return 'transparent';
+  const ratio = Math.min(1, value / maxValue);
+  const alpha = 0.1 + ratio * 0.35;
+  return `oklch(0.67 0.16 145 / ${alpha.toFixed(3)})`;
+}
 
 export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovementTabProps) {
   const { openDrilldown, DrilldownRenderer } = useDrilldown();
   const [liveSheetReports, setLiveSheetReports] = useState<Report[] | null>(null);
   const [liveSheetError, setLiveSheetError] = useState<string | null>(null);
-
   const externalLinks = useExternalLinks();
   const customerFeedbackUrl = getLinkUrl(externalLinks, 'customer-feedback');
   const opIrregularityUrl = getLinkUrl(externalLinks, 'op-initial-irregularity');
@@ -210,7 +265,6 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
     async function loadLiveSheetReports() {
       try {
         setLiveSheetError(null);
-
         const response = await fetch('/api/admin/reports?source=sheets', {
           cache: 'no-store',
           signal: controller.signal,
@@ -230,7 +284,6 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
     }
 
     loadLiveSheetReports();
-
     return () => controller.abort();
   }, []);
 
@@ -241,8 +294,7 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
       baseReports.filter((report) => {
         const serviceType = normalizeLower(report.service_business_type);
         return (
-          (report.source_sheet || '').trim().toUpperCase() !== 'CGO' &&
-          serviceType !== '' &&
+          normalizeText(report.source_sheet).toUpperCase() !== 'CGO' &&
           serviceType !== 'joumpa service' &&
           serviceType !== 'gse service performance'
         );
@@ -250,665 +302,779 @@ export function ServiceQualityImprovementTab({ reports }: ServiceQualityImprovem
     [baseReports]
   );
 
-  // 1. KPIs
-  const kpis = useMemo(() => {
-    const sourceReports = filteredSourceReports;
-    const branches = new Set(
-      sourceReports
-        .map((report) => normalizeText(report.stations?.code || report.branch || report.reporting_branch))
-        .filter(Boolean)
-    );
-    const airlines = new Set(
-      sourceReports
-        .map((report) => normalizeText(report.airlines || report.airline))
-        .filter(Boolean)
-    );
-    const complaints = sourceReports.filter((report) => normalizeLower(report.category || report.main_category) === 'complaint').length;
-    const compliments = sourceReports.filter((report) => normalizeLower(report.category || report.main_category) === 'compliment').length;
-    const open = sourceReports.filter((report) => normalizeLower(report.status) === 'open').length;
-    const closed = sourceReports.filter((report) => normalizeLower(report.status) === 'closed').length;
-    const accidentIncident = sourceReports.filter(
-      (report) => normalizeLower(report.accident_incident) === 'accident / incident'
-    ).length;
-    const resolutionRate = sourceReports.length > 0 ? (closed / sourceReports.length) * 100 : 0;
+  const monthlyMetricRows = useMemo<MonthlyMetricRow[]>(() => {
+    const grouped = new Map<string, Set<string>>();
 
-    return {
-      total: sourceReports.length,
-      branches: branches.size,
-      airlines: airlines.size,
-      complaints,
-      compliments,
-      open,
-      closed,
-      accidentIncident,
-      resolutionRate,
-    };
+    filteredSourceReports.forEach((report) => {
+      const key = monthKey(report);
+      if (!key) return;
+      if (!grouped.has(key)) grouped.set(key, new Set<string>());
+      grouped.get(key)!.add(getDistinctReportKey(report));
+    });
+
+    return Array.from(grouped.entries())
+      .map(([key, keys]) => ({
+        key,
+        rawName: key,
+        name: monthYearLabel(key),
+        month: monthYearLabel(key),
+        value: keys.size,
+        val: keys.size,
+        fill: '#00ad6f',
+      }))
+      .sort((a, b) => b.key.localeCompare(a.key));
   }, [filteredSourceReports]);
 
-  const reportByStaffDateData = useMemo(() => {
-    return buildDistinctCountRows(
-      filteredSourceReports,
-      (report) => monthBucketKey(report.date_of_event),
-      { sortBy: 'dimension', formatDimension: formatMonthAxisLabel }
-    )
-      .sort((a, b) => b.rawName.localeCompare(a.rawName))
-      .map((row) => ({
-        ...row,
-        val: row.value,
-      }));
-  }, [filteredSourceReports]);
-
-  const reportByStaffRemarksData = useMemo(() => {
+  const remarksCaseRows = useMemo<CountRow[]>(() => {
     const filtered = filteredSourceReports.filter((report) => {
       const category = normalizeLower(report.category || report.main_category);
-      if (category.includes('compliment')) return false;
-      return true;
+      return !category.includes('compliment');
     });
 
-    return buildDistinctCountRows(filtered, (report) => normalizeText(report.remarks_case)).map((row) => ({
-      ...row,
-      val: row.value,
-    }));
-  }, [filteredSourceReports]);
-
-  const reportByStaffCaseCategoryData = useMemo(() => {
-    const filtered = filteredSourceReports.filter((report) => normalizeText(report.accident_incident));
-
-    return buildDistinctCountRows(filtered, (report) => normalizeText(report.accident_incident)).map((row) => {
-      const normalized = normalizeLower(row.rawName);
-
-      let fill = CATEGORY_FILLS.irregularity;
-      if (normalized.includes('accident') || normalized.includes('incident')) fill = CATEGORY_FILLS.accident;
-      else if (normalized.includes('complaint') || normalized.includes('complain')) fill = CATEGORY_FILLS.complaint;
-      else if (normalized.includes('compliment')) fill = CATEGORY_FILLS.compliment;
-
-      return {
-        name: row.rawName,
-        value: row.value,
-        fill,
-      };
+    return buildCountRows(filtered, (report) => normalizeText(report.remarks_case), {
+      distinct: true,
+      color: () => '#078ec1',
     });
   }, [filteredSourceReports]);
 
-  const reportByStaffAreaData = useMemo(() => {
-    const filtered = filteredSourceReports.filter((report) => normalizeText(report.accident_incident));
+  const reportCategoryRows = useMemo(
+    () =>
+      buildCountRows(filteredSourceReports, getReportCategory, {
+        distinct: true,
+        color: colorForReportCategory,
+      }),
+    [filteredSourceReports]
+  );
 
-    return buildDistinctCountRows(filtered, (report) => normalizeText(report.area)).map((row) => {
-      const normalized = normalizeLower(row.rawName);
+  const areaRows = useMemo(
+    () =>
+      buildCountRows(filteredSourceReports, getAreaCategory, {
+        distinct: true,
+        color: colorForArea,
+      }),
+    [filteredSourceReports]
+  );
 
-      let fill = AREA_FILLS.general;
-      if (normalized.includes('terminal') || normalized.includes('landside')) fill = AREA_FILLS.terminal;
-      else if (normalized.includes('apron') || normalized.includes('airside')) fill = AREA_FILLS.apron;
-
-      return {
-        name: row.rawName,
-        value: row.value,
-        fill,
-      };
-    });
-  }, [filteredSourceReports]);
-
-  const identifiedCauseCaseRows = useMemo(() => {
-    return buildTotalCountRows(filteredSourceReports, (report) => normalizeText(report.case_classification));
-  }, [filteredSourceReports]);
+  const identifiedCauseRows = useMemo(
+    () => buildCountRows(filteredSourceReports, (report) => normalizeText(report.case_classification)),
+    [filteredSourceReports]
+  );
 
   const identifiedRootRows = useMemo(() => {
     const filtered = filteredSourceReports.filter((report) => {
       const category = normalizeLower(report.category || report.main_category);
-      if (category.includes('compliment')) return false;
-      return true;
+      return !category.includes('compliment');
     });
-
-    return buildTotalCountRows(filtered, (report) => normalizeText(report.identification_of_root));
+    return buildCountRows(filtered, (report) => normalizeText(report.identification_of_root));
   }, [filteredSourceReports]);
 
-  const areaDetailSections = useMemo(() => {
-    const includeAreaReport = (report: Report) => {
-      const reportCategory = normalizeLower(report.category || report.main_category);
-
-      if (reportCategory.includes('compliment')) return false;
-      if (!hasMeaningfulValue(report.case_classification)) return false;
-      return true;
-    };
-
-    const toRows = (
-      filterFn: (report: Report) => boolean,
-      areaCategoryField: keyof Report
-    ): AreaDetailRow[] => {
-      return filteredSourceReports
-        .filter((report) => includeAreaReport(report) && filterFn(report))
+  const landsideDetailRows = useMemo<DetailRow[]>(
+    () =>
+      filteredSourceReports
+        .filter((report) => {
+          const category = normalizeLower(report.category || report.main_category);
+          return (
+            !category.includes('compliment') &&
+            hasMeaningfulValue(report.case_classification) &&
+            hasMeaningfulValue(report.terminal_area_category)
+          );
+        })
         .map((report) => ({
-          id: `${report.id}-${String(areaCategoryField)}`,
-          caseClassification: normalizeText(report.case_classification) || '-',
-          areaCategory: normalizeText(report[areaCategoryField]) || '-',
-          airlines: normalizeText(report.airlines || report.airline) || 'Non Airline Case',
-          category: normalizeText(report.accident_incident) || '-',
-          identificationOfRoot: normalizeText(report.identification_of_root) || '-',
-          detailRoot: normalizeText(report.root_caused || report.identification_of_root) || '-',
-          action: normalizeText(report.action_taken) || '-',
-          preventive: normalizeText(report.preventive_action) || '-',
-          status: normalizeText(report.status) || '-',
+          id: `${getDistinctReportKey(report)}-${normalizeText(report.terminal_area_category)}`,
+          caseClassification: normalizeText(report.case_classification, '-'),
+          terminalAreaCategory: normalizeText(report.terminal_area_category, '-'),
+          airlines: normalizeText(report.airlines || report.airline, 'Non Airline Case'),
+          category: getReportCategory(report),
+          identificationOfRoot: normalizeText(report.identification_of_root, '-'),
+          detailRoot: normalizeText(report.root_caused || report.identification_of_root, '-'),
+          action: normalizeText(report.action_taken, '-'),
+          preventive: normalizeText(report.preventive_action, '-'),
+          status: normalizeText(report.status, '-'),
           evidenceLinks: getEvidenceLinks(report),
           rawReport: report,
         }))
         .sort((a, b) =>
           a.caseClassification.localeCompare(b.caseClassification) ||
-          a.areaCategory.localeCompare(b.areaCategory) ||
+          a.terminalAreaCategory.localeCompare(b.terminalAreaCategory) ||
           a.airlines.localeCompare(b.airlines)
-        );
-    };
+        ),
+    [filteredSourceReports]
+  );
 
-    return [
-      {
-        title: 'Detail Landside Identification of Root Report',
-        areaLabel: 'Terminal Area Category',
-        rows: toRows(
-          (report) => hasMeaningfulValue(report.terminal_area_category),
-          'terminal_area_category'
-        ),
-      },
-      {
-        title: 'Detail Airside Identification of Root Report',
-        areaLabel: 'Apron Area Category',
-        rows: toRows(
-          (report) => hasMeaningfulValue(report.apron_area_category),
-          'apron_area_category'
-        ),
-      },
-      {
-        title: 'Detail General Service Identification of Root Report',
-        areaLabel: 'General Category',
-        rows: toRows(
-          (report) => hasMeaningfulValue(report.general_category),
-          'general_category'
-        ),
-      },
-    ];
-  }, [filteredSourceReports]);
+  const sectionAiContext = useMemo(() => ({
+    section: 'Service Quality Improvement',
+    title: 'Service Quality Improvement',
+    chartType: 'section_service_quality_improvement',
+    chartData: [
+      ...monthlyMetricRows.map((row) => ({ label: `Monthly ${row.name}`, value: row.value, secondary: row.month })),
+      ...remarksCaseRows.slice(0, 12).map((row) => ({ label: `Remarks ${row.name}`, value: row.value })),
+      ...reportCategoryRows.map((row) => ({ label: `Category ${row.name}`, value: row.value })),
+      ...areaRows.map((row) => ({ label: `Area ${row.name}`, value: row.value })),
+      ...identifiedCauseRows.slice(0, 12).map((row) => ({ label: `Case Classification ${row.name}`, value: row.value })),
+      ...identifiedRootRows.slice(0, 12).map((row) => ({ label: `Root ${row.name}`, value: row.value })),
+    ],
+    featureHints: ['forecasting', 'seasonality', 'rootCause', 'riskScoring', 'summarization', 'actionRecommendation'],
+  }), [areaRows, identifiedCauseRows, identifiedRootRows, monthlyMetricRows, remarksCaseRows, reportCategoryRows]);
 
   return (
-    <div className="space-y-6">
-
-      {/* ══════ KPI Strip ══════ */}
-      <SummarySectionCard title="Overview" subtitle="">
-        {(() => {
-          const overviewItems = [
-            { label: 'Reports', value: kpis.total },
-            { label: 'Branches', value: kpis.branches },
-            { label: 'Airlines', value: kpis.airlines },
-            { label: 'Complaints', value: kpis.complaints },
-            { label: 'Compliment', value: kpis.compliments },
-            { label: 'Accident / Incident', value: kpis.accidentIncident },
-            { label: 'Open', value: kpis.open },
-            { label: 'Closed', value: kpis.closed },
-          ];
-
-          return (
-            <div
-              className="grid overflow-hidden rounded-[28px] border border-[oklch(0_0_0_/_0.06)] bg-white/80 shadow-[0_18px_50px_oklch(0.35_0.03_240_/_0.08)]"
-              style={{ gridTemplateColumns: `repeat(${overviewItems.length}, minmax(0, 1fr))` }}
-            >
-              {overviewItems.map((item, index) => (
-                <div
-                  key={item.label}
-                  className={`flex min-w-0 flex-col justify-center px-4 py-4 ${index < overviewItems.length - 1 ? 'border-r border-[oklch(0_0_0_/_0.06)]' : ''}`}
-                >
-                  <span className="text-[8px] font-black uppercase leading-tight tracking-[0.08em] text-[var(--text-muted)]">
-                    {item.label}
-                  </span>
-                  <span className="mt-2 text-[clamp(1.4rem,1.8vw,2.1rem)] font-black leading-none tracking-[-0.03em] text-[var(--text-primary)]">
-                    {item.value}
-                  </span>
-                </div>
-              ))}
-            </div>
-          );
-        })()}
-      </SummarySectionCard>
-
-      {/* ══════ Summary Service Report ══════ */}
-      <SummarySectionCard title="Summary Service Report">
-        {liveSheetError && (
-          <div className="mb-4 rounded-2xl border border-[oklch(0.82_0.12_25_/_0.6)] bg-[oklch(0.97_0.03_25_/_0.7)] px-4 py-3 text-xs font-semibold text-[oklch(0.42_0.13_25)]">
-            {liveSheetError}. Menampilkan fallback dari dataset dashboard saat ini.
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <ChartCard title="Monthly Report" accent="oklch(0.65 0.18 160)">
-            <div className="max-h-[300px] overflow-y-auto overflow-x-hidden custom-scrollbar pr-1">
-              <div style={{ height: Math.max(220, reportByStaffDateData.length * 42) }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart layout="vertical" data={reportByStaffDateData} margin={{ top: 4, right: 40, left: 84, bottom: 4 }} barCategoryGap="22%">
-                    <CartesianGrid strokeDasharray="2 6" horizontal={false} stroke="oklch(0 0 0 / 0.05)" />
-                    <XAxis type="number" tick={{ fill: 'var(--text-muted)', fontSize: 10, fontWeight: 600 }} axisLine={false} tickLine={false} />
-                    <YAxis type="category" dataKey="name" tick={<WrappedYAxisTick />} axisLine={false} tickLine={false} width={104} interval={0} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Bar
-                      dataKey="val"
-                      name="Distinct Report Count"
-                      fill="oklch(0.65 0.18 160)"
-                      radius={[0, 4, 4, 0]}
-                      maxBarSize={26}
-                      className="cursor-pointer hover:opacity-80 transition-opacity"
-                      onClick={(data: ChartSelection) => {
-                        if (!data?.rawName) return;
-                        const filtered = filteredSourceReports.filter((report) => monthBucketKey(report.date_of_event) === data.rawName);
-                        openDrilldown(filtered, `Monthly Report: ${data.name}`);
-                      }}
-                    >
-                      <LabelList dataKey="val" position="right" style={{ fill: 'var(--text-primary)', fontSize: 11, fontWeight: 700 }} />
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </ChartCard>
-
-          <ChartCard title="Remarks Case" accent="oklch(0.6 0.14 240)">
-            <div className="max-h-[300px] overflow-y-auto overflow-x-hidden custom-scrollbar pr-1">
-              <div style={{ height: Math.max(220, reportByStaffRemarksData.length * 42) }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart layout="vertical" data={reportByStaffRemarksData} margin={{ top: 4, right: 40, left: 96, bottom: 4 }} barCategoryGap="22%">
-                    <CartesianGrid strokeDasharray="2 6" horizontal={false} stroke="oklch(0 0 0 / 0.05)" />
-                    <XAxis type="number" tick={{ fill: 'var(--text-muted)', fontSize: 10, fontWeight: 600 }} axisLine={false} tickLine={false} />
-                    <YAxis type="category" dataKey="name" tick={<WrappedYAxisTick />} axisLine={false} tickLine={false} width={128} interval={0} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Bar
-                      dataKey="val"
-                      name="Distinct Report Count"
-                      fill="oklch(0.6 0.14 240)"
-                      radius={[0, 4, 4, 0]}
-                      maxBarSize={26}
-                      className="cursor-pointer hover:opacity-80 transition-opacity"
-                      onClick={(data: ChartSelection) => {
-                        if (!data?.rawName) return;
-                        const filtered = filteredSourceReports.filter((report) => {
-                          const category = normalizeLower(report.category || report.main_category);
-
-                          if (category.includes('compliment')) return false;
-                          return normalizeText(report.remarks_case) === data.rawName;
-                        });
-                        openDrilldown(filtered, `Remarks Case: ${data.name}`);
-                      }}
-                    >
-                      <LabelList dataKey="val" position="right" style={{ fill: 'var(--text-primary)', fontSize: 11, fontWeight: 700 }} />
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </ChartCard>
-
-          <ChartCard title="Case Category" accent="oklch(0.7 0.2 330)">
-            <div className="flex h-full min-h-0 flex-col gap-4">
-              <div className="h-[180px] sm:h-[220px] w-full shrink-0">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={reportByStaffCaseCategoryData}
-                      dataKey="value"
-                      nameKey="name"
-                      innerRadius={50}
-                      outerRadius={72}
-                      strokeWidth={0}
-                      paddingAngle={2}
-                      label={renderPieLabel}
-                      labelLine={PIE_LABEL_LINE_PROPS}
-                      className="cursor-pointer hover:opacity-80 transition-opacity"
-                      onClick={(data: ChartSelection) => {
-                        const name = data.name || data.payload?.name;
-                        if (!name) return;
-                        const filtered = filteredSourceReports.filter((report) => normalizeText(report.accident_incident) === name);
-                        openDrilldown(filtered, `Case Category: ${name}`);
-                      }}
-                    >
-                      {reportByStaffCaseCategoryData.map((entry) => <Cell key={entry.name} fill={entry.fill} />)}
-                    </Pie>
-                    <Tooltip content={<CustomTooltip />} />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {reportByStaffCaseCategoryData.map(d => {
-                  const total = reportByStaffCaseCategoryData.reduce((sum, item) => sum + item.value, 0);
-                  const share = total > 0 ? Math.round((d.value / total) * 100) : 0;
-                  return (
-                    <div key={d.name} className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.75)] bg-white/80 px-3 py-2.5">
-                      <div className="flex items-center gap-2 overflow-hidden">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: d.fill }} />
-                        <span className="min-w-0 break-words text-[0.74rem] font-bold uppercase tracking-[0.12em] text-[var(--text-secondary)]">{d.name}</span>
-                      </div>
-                      <div className="mt-2 flex items-end justify-between">
-                        <span className="font-mono text-lg font-black text-[var(--text-primary)]">{d.value}</span>
-                        <span className="text-[0.72rem] font-semibold text-[var(--text-muted)]">{share}%</span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </ChartCard>
-
-          <ChartCard title="Area" accent="oklch(0.65 0.18 160)">
-            <div className="flex h-full min-h-0 flex-col gap-4">
-              <div className="h-[180px] sm:h-[220px] w-full shrink-0">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={reportByStaffAreaData}
-                      dataKey="value"
-                      nameKey="name"
-                      outerRadius={78}
-                      strokeWidth={0}
-                      paddingAngle={2}
-                      label={renderPieLabel}
-                      labelLine={PIE_LABEL_LINE_PROPS}
-                      className="cursor-pointer hover:opacity-80 transition-opacity"
-                      onClick={(data: ChartSelection) => {
-                        const name = data.name || data.payload?.name;
-                        if (!name) return;
-                        const filtered = filteredSourceReports.filter((report) => normalizeText(report.accident_incident) && normalizeText(report.area) === name);
-                        openDrilldown(filtered, `Area: ${name}`);
-                      }}
-                    >
-                      {reportByStaffAreaData.map((entry) => <Cell key={entry.name} fill={entry.fill} />)}
-                    </Pie>
-                    <Tooltip content={<CustomTooltip />} />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {reportByStaffAreaData.map(d => {
-                  const total = reportByStaffAreaData.reduce((sum, item) => sum + item.value, 0);
-                  const share = total > 0 ? Math.round((d.value / total) * 100) : 0;
-                  return (
-                    <div key={d.name} className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.75)] bg-white/80 px-3 py-2.5">
-                      <div className="flex items-center gap-2 overflow-hidden">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: d.fill }} />
-                        <span className="min-w-0 break-words text-[0.74rem] font-bold uppercase tracking-[0.12em] text-[var(--text-secondary)]">{d.name}</span>
-                      </div>
-                      <div className="mt-2 flex items-end justify-between">
-                        <span className="font-mono text-lg font-black text-[var(--text-primary)]">{d.value}</span>
-                        <span className="text-[0.72rem] font-semibold text-[var(--text-muted)]">{share}%</span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </ChartCard>
+    <div className="space-y-7 bg-[#fbfdf8] px-2 py-2 tabular-nums text-[#2f2f2f]">
+      <div className="flex flex-col gap-3 border-t border-[#d8ded7] bg-white/35 px-2 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="h-8 w-[4px] shrink-0 bg-[#007073] shadow-[6px_0_0_#d9911e]" aria-hidden="true" />
+          <h2 className="min-w-0 text-pretty text-[22px] font-black leading-tight tracking-[-0.015em] text-[#007073]">
+            Service Quality Improvement
+          </h2>
         </div>
-      </SummarySectionCard>
+        <SectionAiSummaryInsightButton context={sectionAiContext} />
+      </div>
 
-      <SummarySectionCard title="Breakdown of Identified Causes" subtitle="">
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <CompactMetricTable
-            title="Case Classification"
-            rows={identifiedCauseCaseRows}
-            accent="oklch(0.65 0.18 160)"
-            onRowClick={(name) => {
+      {liveSheetError ? (
+        <div className="border border-[#d7ded2] bg-white px-3 py-2 text-[11px] font-bold text-[#8a5a00]">
+          {liveSheetError}. Fallback dataset aktif.
+        </div>
+      ) : null}
+
+      <SqiSection title="Service Quality Improvement Overview">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-[1fr_1fr_.86fr_.86fr]">
+          <HorizontalBarPanel
+            title="Monthly Report"
+            rows={monthlyMetricRows}
+            reports={filteredSourceReports}
+            chartType="monthly_horizontal_bar"
+            barColor="#00ad6f"
+            yAxisWidth={126}
+            rowHeight={46}
+            onOpen={(key) => {
+              const filtered = filteredSourceReports.filter((report) => monthKey(report) === key);
+              openDrilldown(filtered, `Monthly Report: ${monthYearLabel(key)}`);
+            }}
+          />
+          <HorizontalBarPanel
+            title="Remarks Case"
+            rows={remarksCaseRows}
+            reports={filteredSourceReports}
+            chartType="remarks_case_horizontal_bar"
+            barColor="#078ec1"
+            yAxisWidth={184}
+            rowHeight={44}
+            onOpen={(name) => {
               const filtered = filteredSourceReports.filter((report) => {
-                return normalizeText(report.case_classification) === name;
+                const category = normalizeLower(report.category || report.main_category);
+                return !category.includes('compliment') && normalizeText(report.remarks_case) === name;
               });
+              openDrilldown(filtered, `Remarks Case: ${name}`);
+            }}
+          />
+          <DonutPanel
+            title="Report Category"
+            rows={reportCategoryRows}
+            chartType="report_category_donut"
+            onOpen={(name) => {
+              const filtered = filteredSourceReports.filter((report) => getReportCategory(report) === name);
+              openDrilldown(filtered, `Report Category: ${name}`);
+            }}
+          />
+          <DonutPanel
+            title="Report Category"
+            rows={areaRows}
+            chartType="area_category_donut"
+            onOpen={(name) => {
+              const filtered = filteredSourceReports.filter((report) => getAreaCategory(report) === name);
+              openDrilldown(filtered, `Area: ${name}`);
+            }}
+          />
+        </div>
+      </SqiSection>
+
+      <SqiSection title="Breakdown of Identified Causes">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <BarMetricTable
+            title="Case Classification"
+            headerLabel="Case Classification"
+            rows={identifiedCauseRows}
+            onOpen={(name) => {
+              const filtered = filteredSourceReports.filter((report) => normalizeText(report.case_classification) === name);
               openDrilldown(filtered, `Case Classification: ${name}`);
             }}
           />
-          <CompactMetricTable
+          <BarMetricTable
             title="Root Cause Identification"
+            headerLabel="Identification of Root"
             rows={identifiedRootRows}
-            accent="oklch(0.65 0.18 160)"
-            onRowClick={(name) => {
-              const filtered = filteredSourceReports.filter((report) => {
-                const category = normalizeLower(report.category || report.main_category);
-                if (category.includes('compliment')) return false;
-                return normalizeText(report.identification_of_root) === name;
-              });
+            onOpen={(name) => {
+              const filtered = filteredSourceReports.filter((report) => normalizeText(report.identification_of_root) === name);
               openDrilldown(filtered, `Identification of Root: ${name}`);
             }}
           />
         </div>
-      </SummarySectionCard>
+      </SqiSection>
 
-      {/* ══════ Area Grid ══════ */}
-      <SummarySectionCard title="Area Breakdown" subtitle="">
-        <div className="space-y-5">
-          {areaDetailSections.map((section) => (
-            <AreaDetailTable
-              key={section.title}
-              title={section.title}
-              areaLabel={section.areaLabel}
-              rows={section.rows}
-              onOpenDetail={(report, context) => openDrilldown([report], context)}
-            />
-          ))}
+      <SqiSection title="Detail Landside Identification of Root Report">
+        <DetailLandsideTable rows={landsideDetailRows} />
+      </SqiSection>
+
+      <SqiSection title="Looker Dashboard QR">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <LookerQrCard
+            title="Customer Feedback Service Dashboard Lookers Version"
+            url={customerFeedbackUrl}
+            qrUrl={customerFeedbackQr}
+          />
+          <LookerQrCard
+            title="Initial Irregularity Report Dashboard Lookers OP Version"
+            url={opIrregularityUrl}
+            qrUrl={opIrregularityQr}
+          />
         </div>
-      </SummarySectionCard>
-
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        <LookerQrCard
-          title="Customer Feedback Service Dashboard Lookers Version"
-          url={customerFeedbackUrl}
-          qrUrl={customerFeedbackQr}
-        />
-        <LookerQrCard
-          title="Initial Irregularity Report Dashboard Lookers OP Version"
-          url={opIrregularityUrl}
-          qrUrl={opIrregularityQr}
-        />
-      </div>
+      </SqiSection>
 
       {DrilldownRenderer()}
     </div>
   );
 }
 
-/* ─── Reusable Sub-Components (matching Summary Report design) ─── */
-
-function CompactMetricTable({
+function SqiSection({
   title,
-  rows,
-  accent,
-  onRowClick,
+  children,
 }: {
   title: string;
-  rows: Array<{ name: string; value: number }>;
-  accent: string;
-  onRowClick?: (name: string) => void;
+  children: React.ReactNode;
 }) {
-  const PAGE_SIZE = 10;
-  const [page, setPage] = useState(0);
-  const maxValue = rows[0]?.value || 1;
-  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages - 1);
-  const pageRows = rows.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
-  const startIdx = rows.length === 0 ? 0 : currentPage * PAGE_SIZE + 1;
-  const endIdx = Math.min((currentPage + 1) * PAGE_SIZE, rows.length);
-
   return (
-    <HeatmapTableCard title={title} accent={accent} className="p-3 sm:p-4">
-      <div className="overflow-hidden rounded-xl border border-[oklch(0.86_0.03_150_/_0.9)]">
-        <div className="grid grid-cols-[minmax(0,1fr)_72px] bg-[oklch(0.76_0.13_145_/_0.85)] text-[10px] font-black uppercase tracking-[0.12em] text-[oklch(0.26_0.06_145)]">
-          <div className="px-3 py-2">{title}</div>
-          <div className="px-3 py-2 text-right">Total</div>
-        </div>
-        <div className="max-h-[540px] overflow-y-auto">
-          {pageRows.map((row) => (
-            <button
-              key={row.name}
-              type="button"
-              onClick={() => onRowClick?.(row.name)}
-              className="grid w-full grid-cols-[minmax(0,1fr)_72px] border-t border-[oklch(0.88_0.02_145_/_0.75)] bg-white/80 text-left transition hover:bg-[oklch(0.98_0.01_145)]"
-            >
-              <div className="px-3 py-1.5 text-[11px] font-medium leading-5 text-[var(--text-primary)]">
-                {row.name}
-              </div>
-              <div className="px-3 py-1.5">
-                <div className="flex items-center justify-end gap-2">
-                  <span className="w-5 text-right text-[11px] font-bold text-[var(--text-primary)]">{row.value}</span>
-                  <span className="relative h-3 w-28 overflow-hidden rounded-sm bg-[oklch(0.94_0.01_145)]">
-                    <span
-                      className="absolute inset-y-0 left-0 rounded-sm"
-                      style={{
-                        width: `${Math.max(10, (row.value / maxValue) * 100)}%`,
-                        backgroundColor: accent,
-                      }}
-                    />
-                  </span>
-                </div>
-              </div>
-            </button>
-          ))}
-          {rows.length === 0 && (
-            <div className="px-3 py-6 text-center text-xs text-[var(--text-muted)]">Tidak ada data</div>
-          )}
-        </div>
-        {rows.length > PAGE_SIZE && (
-          <div className="flex items-center justify-between border-t border-[oklch(0.88_0.02_145_/_0.75)] bg-white px-3 py-2">
-            <span className="text-[10px] font-medium text-[var(--text-muted)]">
-              {startIdx}-{endIdx} / {rows.length}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                className="rounded-md border border-[oklch(0.88_0.02_145_/_0.85)] px-2 py-1 text-[10px] font-bold text-[var(--text-secondary)] disabled:opacity-40"
-                disabled={currentPage === 0}
-                onClick={() => setPage((prev) => Math.max(0, prev - 1))}
-              >
-                Prev
-              </button>
-              <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
-                {currentPage + 1} / {totalPages}
-              </span>
-              <button
-                type="button"
-                className="rounded-md border border-[oklch(0.88_0.02_145_/_0.85)] px-2 py-1 text-[10px] font-bold text-[var(--text-secondary)] disabled:opacity-40"
-                disabled={currentPage >= totalPages - 1}
-                onClick={() => setPage((prev) => Math.min(totalPages - 1, prev + 1))}
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
+    <section className="space-y-3 border-t border-[#d8ded7] bg-white/35 px-2 py-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="h-8 w-[4px] shrink-0 bg-[#007073] shadow-[6px_0_0_#d9911e]" aria-hidden="true" />
+        <h2 className="min-w-0 text-pretty text-[22px] font-black leading-tight tracking-[-0.015em] text-[#007073]">
+          {title}
+        </h2>
       </div>
-    </HeatmapTableCard>
+      {children}
+    </section>
   );
 }
 
-function AreaDetailTable({
+function PanelShell({
   title,
-  areaLabel,
-  rows,
-  onOpenDetail,
+  aiContext,
+  className,
+  hideTitle,
+  children,
 }: {
   title: string;
-  areaLabel: string;
-  rows: AreaDetailRow[];
-  onOpenDetail: (report: Report, context: string) => void;
+  aiContext?: ChartAiContext;
+  className?: string;
+  hideTitle?: boolean;
+  children: React.ReactNode;
 }) {
-  const PAGE_SIZE = 10;
-  const [page, setPage] = useState(0);
-  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
-  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages - 1);
-  const pageRows = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
-  const startIdx = rows.length === 0 ? 0 : safePage * PAGE_SIZE + 1;
-  const endIdx = Math.min(rows.length, safePage * PAGE_SIZE + pageRows.length);
+  return (
+    <div className={`${PANEL_FRAME_CLASS} ${className ?? ''}`}>
+      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[#d7ded2] bg-[#fbfdf8] px-2">
+        {hideTitle ? (
+          <span className="h-4 w-[3px] shrink-0 bg-[#d9911e]" aria-hidden="true" />
+        ) : (
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="h-4 w-[3px] shrink-0 bg-[#d9911e]" aria-hidden="true" />
+            <h3 className={PANEL_TITLE_CLASS}>{title}</h3>
+          </div>
+        )}
+        {aiContext ? <ChartAiAnalysisButton context={aiContext} /> : null}
+      </div>
+      {children}
+    </div>
+  );
+}
 
-  const toggleRow = (id: string) => {
-    setExpandedIds((current) => ({ ...current, [id]: !current[id] }));
-  };
+function EmptyPanel({ label }: { label: string }) {
+  return (
+    <div className="flex min-h-0 flex-1 items-center justify-center px-4 text-center text-[0.72rem] font-black uppercase tracking-[0.12em] text-[#61706a]">
+      No {label} Data
+    </div>
+  );
+}
 
-  const groups = useMemo(() => {
-    const result: { caseClassification: string; rows: AreaDetailRow[] }[] = [];
-    pageRows.forEach((row) => {
-      const current = result[result.length - 1];
-      if (current && current.caseClassification === row.caseClassification) {
-        current.rows.push(row);
-        return;
-      }
-      result.push({ caseClassification: row.caseClassification, rows: [row] });
-    });
-    return result;
-  }, [pageRows]);
+function SqiTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: Array<{ name?: string; value?: number; color?: string; fill?: string }>;
+  label?: string;
+}) {
+  if (!active || !payload?.length) return null;
 
   return (
-    <HeatmapTableCard title={title} accent="oklch(0.65 0.18 160)" className="p-3 sm:p-4">
-      <div className="overflow-hidden rounded-xl border border-[oklch(0.86_0.03_150_/_0.9)] bg-white/70">
-        <div className="overflow-auto">
-          <table className="min-w-full border-separate border-spacing-0 text-[11px]">
-            <thead className="sticky top-0 z-20 bg-white">
-              <tr>
-                {['Case Classification', areaLabel, 'Airlines', 'Category', 'Identification of Root', 'See Details'].map((label, index) => (
-                  <th
-                    key={label}
-                    className={`border-b border-[oklch(0.88_0.02_145_/_0.75)] px-2 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] ${index === 5 ? 'text-right' : ''}`}
-                  >
-                    {label}
-                  </th>
+    <div className="border border-[#b9c9b6] bg-white px-3 py-2 text-[11px] font-bold shadow-[0_8px_20px_rgba(15,23,42,0.12)]">
+      {label ? <div className="mb-2 font-black uppercase tracking-[0.12em] text-[#007073]">{label}</div> : null}
+      <div className="space-y-1">
+        {payload.map((entry) => (
+          <div key={entry.name} className="flex min-w-[150px] items-center justify-between gap-4">
+            <span className="flex min-w-0 items-center gap-2 text-[#3f4742]">
+              <span
+                className="h-2 w-2 shrink-0"
+                style={{ backgroundColor: entry.fill || entry.color || '#72bf75' }}
+              />
+              <span className="truncate">{entry.name}</span>
+            </span>
+            <span className="font-black text-[#1f2a2d]">{entry.value ?? '-'}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function HorizontalBarPanel({
+  title,
+  rows,
+  reports,
+  chartType,
+  barColor,
+  yAxisWidth,
+  rowHeight,
+  onOpen,
+}: {
+  title: string;
+  rows: CountRow[];
+  reports: Report[];
+  chartType: string;
+  barColor: string;
+  yAxisWidth: number;
+  rowHeight: number;
+  onOpen: (rawName: string) => void;
+}) {
+  const chartHeight = Math.max(190, rows.length * rowHeight);
+
+  return (
+    <PanelShell
+      title={title}
+      className="h-[18rem]"
+      aiContext={{
+        section: 'Service Quality Improvement',
+        chartTitle: title,
+        chartType,
+        chartData: rows,
+        featureHints: serviceQualityFeatureHints(title),
+      }}
+    >
+      {rows.length === 0 ? (
+        <EmptyPanel label={title} />
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 py-3 [scrollbar-gutter:stable]">
+          <div style={{ height: chartHeight }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                layout="vertical"
+                accessibilityLayer
+                data={rows}
+                margin={{ top: 6, right: 36, bottom: 0, left: 0 }}
+                role="img"
+                aria-label={`${title} horizontal bar chart for ${reports.length} reports`}
+                onClick={(state) => {
+                  const index = Number(state?.activeTooltipIndex);
+                  const rawName = Number.isInteger(index) ? rows[index]?.rawName : undefined;
+                  if (typeof rawName === 'string') onOpen(rawName);
+                }}
+                barCategoryGap="28%"
+              >
+                <CartesianGrid stroke="#dce5dc" strokeDasharray="3 5" horizontal={false} />
+                <XAxis
+                  type="number"
+                  allowDecimals={false}
+                  tick={{ fill: '#1f2a2d', fontSize: 10, fontWeight: 800 }}
+                  tickLine={false}
+                  axisLine={{ stroke: '#aeb8ad' }}
+                />
+                <YAxis
+                  type="category"
+                  dataKey="name"
+                  width={yAxisWidth}
+                  interval={0}
+                  tickLine={false}
+                  axisLine={false}
+                  tick={<HorizontalYAxisTick maxChars={title === 'Remarks Case' ? 19 : 14} />}
+                />
+                <Tooltip content={<SqiTooltip />} cursor={{ fill: 'rgba(0,112,115,0.08)' }} />
+                <Bar
+                  dataKey="value"
+                  name="Distinct Report Count"
+                  fill={barColor}
+                  radius={[0, 5, 5, 0]}
+                  maxBarSize={28}
+                  className="cursor-pointer"
+                >
+                  <LabelList dataKey="value" position="right" fill="#101820" fontSize={11} fontWeight={900} />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+    </PanelShell>
+  );
+}
+
+function HorizontalYAxisTick({
+  x,
+  y,
+  payload,
+  maxChars,
+}: {
+  x?: number;
+  y?: number;
+  payload?: { value?: string };
+  maxChars: number;
+}) {
+  const value = normalizeText(payload?.value, '-');
+  const words = value.split(/\s+/);
+  const lines = words.reduce<string[]>((result, word) => {
+    const last = result[result.length - 1];
+    if (!last || `${last} ${word}`.length > maxChars) {
+      result.push(word);
+    } else {
+      result[result.length - 1] = `${last} ${word}`;
+    }
+    return result;
+  }, []).slice(0, 2);
+
+  return (
+    <g transform={`translate(${x ?? 0},${y ?? 0})`}>
+      {lines.map((line, index) => (
+        <text
+          key={`${line}-${index}`}
+          x={-8}
+          y={(index - (lines.length - 1) / 2) * 12}
+          textAnchor="end"
+          dominantBaseline="central"
+          className="fill-[#101820] text-[10px] font-black"
+        >
+          {line}
+        </text>
+      ))}
+    </g>
+  );
+}
+
+function PieValueLabel(props: {
+  cx?: number | string;
+  cy?: number | string;
+  midAngle?: number;
+  outerRadius?: number | string;
+  value?: number | string;
+  fill?: string;
+  total: number;
+}) {
+  const value = Number(props.value || 0);
+  if (!value) return null;
+
+  const cx = Number(props.cx || 0);
+  const cy = Number(props.cy || 0);
+  const outerRadius = Number(props.outerRadius || 0);
+  const radius = outerRadius * 0.6;
+  const radians = -Number(props.midAngle || 0) * (Math.PI / 180);
+  const x = cx + radius * Math.cos(radians);
+  const y = cy + radius * Math.sin(radians);
+  const percentage = props.total > 0 ? Math.round((value / props.total) * 100) : 0;
+
+  return (
+    <text
+      x={x}
+      y={y}
+      textAnchor="middle"
+      dominantBaseline="central"
+      fill="#ffffff"
+      stroke="rgba(15,35,24,0.52)"
+      strokeWidth={3}
+      paintOrder="stroke"
+      className="pointer-events-none text-[10px] font-black"
+    >
+      <tspan x={x} dy="-0.45em">{value}</tspan>
+      <tspan x={x} dy="1.15em">({percentage}%)</tspan>
+    </text>
+  );
+}
+
+function DonutPanel({
+  title,
+  rows,
+  chartType,
+  onOpen,
+}: {
+  title: string;
+  rows: CountRow[];
+  chartType: string;
+  onOpen: (name: string) => void;
+}) {
+  const total = rows.reduce((sum, row) => sum + row.value, 0);
+
+  return (
+    <PanelShell
+      title={title}
+      className="h-[18rem]"
+      aiContext={{
+        section: 'Service Quality Improvement',
+        chartTitle: title,
+        chartType,
+        chartData: rows,
+        featureHints: serviceQualityFeatureHints(title),
+      }}
+    >
+      {rows.length === 0 ? (
+        <EmptyPanel label={title} />
+      ) : (
+        <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] p-2">
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart accessibilityLayer role="img" aria-label={`${title} distribution`} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
+              <Pie
+                data={rows}
+                dataKey="value"
+                nameKey="name"
+                innerRadius={0}
+                outerRadius={66}
+                paddingAngle={1}
+                stroke="#ffffff"
+                strokeWidth={1}
+                label={(props) => <PieValueLabel {...props} total={total} />}
+                labelLine={false}
+                onClick={(_data, index) => {
+                  const name = rows[index]?.name;
+                  if (name) onOpen(name);
+                }}
+              >
+                {rows.map((row) => (
+                  <Cell key={row.name} fill={row.fill || '#72bf75'} />
                 ))}
+              </Pie>
+              <Tooltip content={<SqiTooltip />} />
+            </PieChart>
+          </ResponsiveContainer>
+          <div className="grid grid-cols-2 gap-1.5">
+            {rows.slice(0, 4).map((row) => (
+              <button
+                key={row.name}
+                type="button"
+                onClick={() => onOpen(row.name)}
+                className="min-w-0 border border-[#d7ded2] bg-[#fbfdf8] px-2 py-1.5 text-left transition-[background-color,border-color] duration-200 hover:border-[#007073] hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007073]/25"
+              >
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="h-2 w-2 shrink-0" style={{ backgroundColor: row.fill || '#72bf75' }} />
+                  <span className="truncate text-[9px] font-black uppercase tracking-[0.08em] text-[#3f4742]">
+                    {row.name}
+                  </span>
+                </div>
+                <div className="mt-1 flex items-end justify-between gap-2">
+                  <span className="text-[13px] font-black text-[#1f2a2d]">{row.value}</span>
+                  <span className="text-[10px] font-bold text-[#61706a]">
+                    {total > 0 ? Math.round((row.value / total) * 100) : 0}%
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </PanelShell>
+  );
+}
+
+function BarMetricTable({
+  title,
+  headerLabel,
+  rows,
+  onOpen,
+}: {
+  title: string;
+  headerLabel: string;
+  rows: CountRow[];
+  onOpen: (name: string) => void;
+}) {
+  const maxValue = rows[0]?.value || 1;
+
+  return (
+    <PanelShell
+      title={title}
+      className="h-[18rem]"
+      aiContext={{
+        section: 'Service Quality Improvement',
+        chartTitle: title,
+        chartType: 'bar_metric_table',
+        chartData: rows,
+        featureHints: serviceQualityFeatureHints(title),
+      }}
+    >
+      {rows.length === 0 ? (
+        <EmptyPanel label={title} />
+      ) : (
+        <div className={TABLE_VIEWPORT_CLASS}>
+          <table className="w-full min-w-[620px] table-fixed border-collapse text-[10px] sm:text-[11px]">
+            <thead className="sticky top-0 z-20">
+              <tr className={PIVOT_HEADER}>
+                <th className={`w-[66%] border ${BORDER} px-2 py-1.5 text-left font-black`}>{headerLabel}</th>
+                <th className={`w-[34%] border ${BORDER} px-2 py-1.5 text-right font-black`}>Total</th>
               </tr>
             </thead>
             <tbody>
-              {pageRows.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-xs text-[var(--text-muted)]">
-                    Tidak ada data
+              {rows.map((row) => (
+                <tr
+                  key={row.name}
+                  className="h-10 cursor-pointer hover:bg-[#eef7ef]"
+                  onClick={() => onOpen(row.rawName)}
+                >
+                  <td className={`border ${BORDER} px-2 py-1.5 align-top font-semibold text-[#333]`}>
+                    <span className="block whitespace-normal break-words leading-tight">{row.name}</span>
+                  </td>
+                  <td className={`border ${BORDER} px-2 py-1.5 align-top`}>
+                    <div className="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-2">
+                      <span className="text-right font-black text-[#1f2a2d]">{row.value}</span>
+                      <span className="relative h-3 overflow-hidden bg-[#edf5ed]">
+                        <span
+                          className="absolute inset-y-0 left-0 bg-[#4caf50]"
+                          style={{ width: `${Math.max(4, (row.value / maxValue) * 100)}%` }}
+                        />
+                      </span>
+                    </div>
                   </td>
                 </tr>
-              ) : (
-                groups.map((group) =>
-                  group.rows.map((row, index) => {
-                    const isExpanded = Boolean(expandedIds[row.id]);
-                    const isGroupLast = index === group.rows.length - 1 && !isExpanded;
-                    const borderColor = !isGroupLast ? 'border-b border-[oklch(0.9_0.01_90_/_0.5)]' : '';
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </PanelShell>
+  );
+}
 
-                    return (
-                      <Fragment key={row.id}>
-                        <tr className="hover:bg-[var(--surface-2)]/60">
-                          {index === 0 ? (
-                            <td
-                              rowSpan={group.rows.length}
-                              className="border-b border-[oklch(0.9_0.01_90_/_0.5)] px-2 py-2 align-top font-bold text-[var(--text-primary)]"
-                            >
-                              {group.caseClassification}
-                            </td>
-                          ) : null}
-                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>{row.areaCategory}</td>
-                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>{row.airlines}</td>
-                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>{row.category}</td>
-                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>{row.identificationOfRoot}</td>
-                          <td className={`px-2 py-2 text-right align-top ${borderColor}`}>
-                            <button
-                              type="button"
-                              onClick={() => toggleRow(row.id)}
-                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] transition-all ${
-                                isExpanded
-                                  ? 'border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)]'
-                                  : 'border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] text-white'
-                              }`}
-                            >
-                              {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                              {isExpanded ? 'Hide' : 'See Details'}
-                            </button>
+function DetailLandsideTable({
+  rows,
+}: {
+  rows: DetailRow[];
+}) {
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const groupedRows = useMemo(() => {
+    const groups: { caseClassification: string; rows: DetailRow[] }[] = [];
+
+    rows.forEach((row) => {
+      const last = groups[groups.length - 1];
+      if (last?.caseClassification === row.caseClassification) {
+        last.rows.push(row);
+      } else {
+        groups.push({ caseClassification: row.caseClassification, rows: [row] });
+      }
+    });
+
+    return groups;
+  }, [rows]);
+  const hasExpandedRows = Object.values(expandedIds).some(Boolean);
+
+  return (
+    <PanelShell
+      title="Detail Landside Identification of Root Report"
+      hideTitle
+      className={hasExpandedRows ? 'h-[32rem]' : 'h-[17.25rem]'}
+      aiContext={{
+        section: 'Service Quality Improvement',
+        chartTitle: 'Detail Landside Identification of Root Report',
+        chartType: 'detail_landside_table',
+        chartData: rows,
+        featureHints: serviceQualityFeatureHints('Detail Landside Identification of Root Report'),
+      }}
+    >
+      {rows.length === 0 ? (
+        <EmptyPanel label="Detail Landside" />
+      ) : (
+        <div className={TABLE_VIEWPORT_CLASS}>
+          <table className="w-full min-w-[1160px] table-fixed border-collapse text-[10px] sm:text-[11px]">
+            <thead className="sticky top-0 z-20">
+              <tr className="bg-white">
+                <th className={`w-[16%] border ${BORDER} px-2 py-2 text-left font-black text-[#1f2a2d]`}>Case Classification</th>
+                <th className={`w-[19%] border ${BORDER} px-2 py-2 text-left font-black text-[#1f2a2d]`}>Terminal Area Category</th>
+                <th className={`w-[11%] border ${BORDER} px-2 py-2 text-left font-black text-[#1f2a2d]`}>Airlines</th>
+                <th className={`w-[9%] border ${BORDER} px-2 py-2 text-left font-black text-[#1f2a2d]`}>Category</th>
+                <th className={`w-[28%] border ${BORDER} px-2 py-2 text-left font-black text-[#1f2a2d]`}>Identification of Root</th>
+                <th className={`w-[17%] border ${BORDER} px-2 py-2 text-left font-black text-[#1f2a2d]`}>See Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groupedRows.map((group) => {
+                const rowSpan = group.rows.length + group.rows.filter((row) => expandedIds[row.id]).length;
+
+                return group.rows.map((row, index) => {
+                  const isExpanded = Boolean(expandedIds[row.id]);
+
+                  return (
+                    <Fragment key={row.id}>
+                      <tr className={isExpanded ? 'h-12 bg-[#e5f4e8]' : 'h-12 hover:bg-[#eef7ef]'}>
+                        {index === 0 ? (
+                          <td
+                            rowSpan={rowSpan}
+                            className={`border ${BORDER} px-2 py-1.5 align-top font-bold text-[#24322a]`}
+                            style={{ backgroundColor: cellShade(group.rows.length, rows.length) }}
+                          >
+                            <span className="block whitespace-normal break-words leading-tight">{group.caseClassification}</span>
+                            <span className="mt-1 inline-flex border border-[#9bcaa0] bg-white/70 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-[0.08em] text-[#007073]">
+                              {group.rows.length} rows
+                            </span>
                           </td>
-                        </tr>
-                        {isExpanded ? (
-                          <tr className="bg-[var(--surface-0)]/80">
-                            <td colSpan={6} className="border-b border-[oklch(0.9_0.01_90_/_0.5)] px-4 py-4">
-                              <div className="grid gap-4 lg:grid-cols-2">
+                        ) : null}
+                        <td className={`border ${BORDER} px-2 py-1.5 align-top text-[#333]`}>
+                          <span className="block whitespace-normal break-words leading-tight">{row.terminalAreaCategory}</span>
+                        </td>
+                        <td className={`border ${BORDER} px-2 py-1.5 align-top text-[#333]`}>
+                          <span className="block whitespace-normal break-words leading-tight">{row.airlines}</span>
+                        </td>
+                        <td className={`border ${BORDER} px-2 py-1.5 align-top text-[#333]`}>{row.category}</td>
+                        <td className={`border ${BORDER} px-2 py-1.5 align-top text-[#333]`}>
+                          <span className="block whitespace-normal break-words leading-tight">{row.identificationOfRoot}</span>
+                        </td>
+                        <td className={`border ${BORDER} px-2 py-1.5 align-top text-[#333]`}>
+                          <button
+                            type="button"
+                            onClick={() => setExpandedIds((current) => ({ ...current, [row.id]: !current[row.id] }))}
+                            className={`inline-flex items-center gap-1.5 border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] transition ${
+                              isExpanded
+                                ? 'border-[#b9c9b6] bg-white text-[#3f4742]'
+                                : 'border-[#007073] bg-[#007073] text-white'
+                            }`}
+                          >
+                            {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                            {isExpanded ? 'Hide' : 'See Details'}
+                          </button>
+                        </td>
+                      </tr>
+                      {isExpanded ? (
+                        <tr className="bg-[#e5f4e8]">
+                          <td colSpan={5} className={`border ${BORDER} p-0`}>
+                            <div className="border-y-2 border-r-2 border-[#007073] bg-[#edf8ef] p-3 shadow-[inset_6px_0_0_#007073]">
+                              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border border-[#9bcaa0] bg-white px-3 py-2">
+                                <div className="min-w-0">
+                                  <div className="text-[9px] font-black uppercase tracking-[0.18em] text-[#007073]">
+                                    Expanded Details
+                                  </div>
+                                  <div className="mt-0.5 truncate text-[12px] font-black text-[#1f2a2d]">
+                                    {row.airlines} / {row.category}
+                                  </div>
+                                </div>
+                                <span className="border border-[#d9911e] bg-[#fff8e6] px-2 py-1 text-[9px] font-black uppercase tracking-[0.12em] text-[#8a5a00]">
+                                  Root Detail
+                                </span>
+                              </div>
+                              <div className="grid gap-2 lg:grid-cols-2 xl:grid-cols-4">
                                 <DetailBlock label="Detail Root Caused" value={row.detailRoot} />
                                 <DetailBlock label="Action Taken" value={row.action} />
                                 <DetailBlock label="Preventive Action" value={row.preventive} />
                                 <DetailBlock label="Status" value={row.status} />
-                                <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
-                                  <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
+                              </div>
+                              <div className="mt-2">
+                                <div className="border border-[#9bcaa0] bg-white p-3 shadow-[0_1px_0_rgba(0,112,115,0.12)]">
+                                  <div className="mb-2 flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.16em] text-[#007073]">
+                                    <span className="h-3 w-[3px] bg-[#d9911e]" aria-hidden="true" />
                                     Evidence Links
-                                  </p>
-                                  <div className="space-y-2">
+                                  </div>
+                                  <div className="flex flex-wrap gap-1.5">
                                     {row.evidenceLinks.length === 0 ? (
-                                      <p className="text-sm text-[var(--text-muted)]">No evidence link.</p>
+                                      <span className="border border-[#d7ded2] bg-[#fbfdf8] px-2 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-[#61706a]">
+                                        No evidence link
+                                      </span>
                                     ) : (
                                       row.evidenceLinks.map((link, linkIndex) => (
                                         <a
@@ -916,74 +1082,54 @@ function AreaDetailTable({
                                           href={link}
                                           target="_blank"
                                           rel="noopener noreferrer"
-                                          className="block truncate text-sm text-[var(--brand-emerald-700)] underline-offset-2 hover:underline"
+                                          className="inline-flex max-w-[15rem] items-center gap-1.5 truncate border border-[#007073] bg-[#007073] px-2.5 py-1.5 text-[10px] font-black uppercase tracking-[0.08em] text-white hover:bg-[#005f61]"
                                         >
-                                          {link}
+                                          <ExternalLink size={11} />
+                                          <span className="truncate">{formatEvidenceLabel(link, linkIndex)}</span>
                                         </a>
                                       ))
                                     )}
                                   </div>
                                 </div>
                               </div>
-                              <div className="mt-4 flex justify-end">
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenDetail(row.rawReport, `${title}: ${row.caseClassification}`)}
-                                  className="inline-flex items-center gap-2 rounded-full border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] px-3 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-white"
-                                >
-                                  <ExternalLink size={12} />
-                                  Open Detail
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ) : null}
-                      </Fragment>
-                    );
-                  })
-                )
-              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  );
+                });
+              })}
             </tbody>
           </table>
         </div>
-        {rows.length > PAGE_SIZE && (
-          <div className="flex items-center justify-between border-t border-[oklch(0.88_0.02_145_/_0.75)] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
-            <span>{startIdx}-{endIdx} of {rows.length}</span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setPage((current) => Math.max(0, current - 1))}
-                disabled={safePage === 0}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
-              >
-                <ChevronLeft size={12} />
-              </button>
-              <span className="min-w-[4rem] text-center">{safePage + 1}/{totalPages}</span>
-              <button
-                type="button"
-                onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
-                disabled={safePage >= totalPages - 1}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
-              >
-                <ChevronRight size={12} />
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </HeatmapTableCard>
+      )}
+    </PanelShell>
   );
 }
 
 function DetailBlock({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
-      <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
+    <div className="min-h-[7.5rem] border border-[#9bcaa0] bg-white p-3 shadow-[0_1px_0_rgba(0,112,115,0.12)]">
+      <div className="mb-2 flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.14em] text-[#007073]">
+        <span className="h-3 w-[3px] bg-[#d9911e]" aria-hidden="true" />
         {label}
-      </p>
-      <p className="text-sm leading-7 text-[var(--text-primary)]">{value}</p>
+      </div>
+      <div className="whitespace-pre-wrap break-words text-[11px] font-bold leading-snug text-[#1f2a2d]">
+        {value || '-'}
+      </div>
     </div>
   );
+}
+
+function formatEvidenceLabel(link: string, index: number) {
+  try {
+    const url = new URL(link);
+    if (url.hostname.includes('sharepoint')) return `SharePoint ${index + 1}`;
+    return `${url.hostname.replace(/^www\./, '')} ${index + 1}`;
+  } catch {
+    return `Evidence ${index + 1}`;
+  }
 }
 
 function LookerQrCard({
@@ -1002,7 +1148,7 @@ function LookerQrCard({
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      window.setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopied(false);
     }
@@ -1010,57 +1156,51 @@ function LookerQrCard({
 
   return (
     <>
-      <SummarySectionCard title={title} subtitle="">
-        <div className="flex h-full flex-col gap-5 rounded-[24px] border border-[oklch(0.9_0.01_90_/_0.75)] bg-white/80 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-3">
-            <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[oklch(0.65_0.18_160_/_0.12)] text-[var(--brand-emerald-700)]">
-              <QrCode size={20} />
+      <PanelShell title={title} className="min-h-[13.5rem]">
+        <div className="grid min-h-0 flex-1 gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_9rem] sm:items-center">
+          <div className="min-w-0 space-y-3">
+            <div className="inline-flex items-center gap-2 border border-[#cfd8ce] bg-[#fbfdf8] px-2.5 py-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-[#007073]">
+              <QrCode size={14} />
+              Looker Studio
             </div>
             <a
               href={url}
               target="_blank"
               rel="noopener noreferrer"
-              className="block break-all text-sm leading-6 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              className="block break-all text-[12px] font-semibold leading-5 text-[#3f4742] underline-offset-2 hover:text-[#007073] hover:underline"
             >
               {url}
             </a>
-            <a
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-2xl bg-[var(--text-primary)] px-4 py-2.5 text-sm font-bold text-white transition-all hover:opacity-90 active:scale-[0.98]"
-            >
-              <ExternalLink size={18} />
-              <span>Buka Dashboard</span>
-            </a>
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="ml-2 inline-flex items-center gap-2 rounded-2xl border border-[var(--surface-4)] bg-white px-4 py-2.5 text-sm font-bold text-[var(--text-primary)] transition-all hover:bg-[var(--surface-2)] active:scale-[0.98]"
-            >
-              <Copy size={18} />
-              <span>{copied ? 'Link Tersalin' : 'Salin Link'}</span>
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-8 items-center gap-2 border border-[#007073] bg-[#007073] px-3 text-[10px] font-black uppercase tracking-[0.12em] text-white hover:bg-[#005f61]"
+              >
+                <ExternalLink size={13} />
+                Buka Dashboard
+              </a>
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className="inline-flex h-8 items-center gap-2 border border-[#b9c9b6] bg-white px-3 text-[10px] font-black uppercase tracking-[0.12em] text-[#1f2a2d] hover:bg-[#eef7ef]"
+              >
+                <Copy size={13} />
+                {copied ? 'Link Tersalin' : 'Salin Link'}
+              </button>
+            </div>
           </div>
-
-          <div className="flex justify-center sm:justify-end">
-            <button
-              type="button"
-              onClick={() => setShowQrModal(true)}
-              className="rounded-[24px] border border-[var(--surface-4)] bg-white p-3 shadow-sm transition hover:bg-[var(--surface-2)]"
-              aria-label={`Tampilkan QR code ${title}`}
-            >
-              <img
-                src={qrUrl}
-                alt={`QR code ${title}`}
-                className="h-36 w-36 rounded-2xl object-contain"
-                loading="lazy"
-                decoding="async"
-              />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowQrModal(true)}
+            className="justify-self-start border border-[#cfd8ce] bg-white p-2 shadow-sm transition hover:bg-[#eef7ef] sm:justify-self-end"
+            aria-label={`Tampilkan QR code ${title}`}
+          >
+            <QrPreview qrUrl={qrUrl} title={title} className="h-32 w-32" />
+          </button>
         </div>
-      </SummarySectionCard>
+      </PanelShell>
 
       {showQrModal ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 px-4 backdrop-blur-sm">
@@ -1070,44 +1210,52 @@ function LookerQrCard({
             onClick={() => setShowQrModal(false)}
             aria-label="Tutup popup QR"
           />
-          <div className="relative z-10 w-full max-w-md rounded-[30px] border border-[oklch(0.88_0.01_90_/_0.85)] bg-white p-6 shadow-[0_32px_80px_-28px_rgba(15,23,42,0.45)]">
-            <h3 className="text-xl font-black tracking-[-0.03em] text-[var(--text-primary)]">{title}</h3>
-            <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
-              Scan QR code atau buka dashboard Lookers secara langsung.
-            </p>
-
-            <div className="mt-5 flex justify-center">
-              <div className="rounded-[28px] border border-[var(--surface-4)] bg-white p-4 shadow-sm">
-                <img
-                  src={qrUrl}
-                  alt={`QR code ${title}`}
-                  className="h-64 w-64 rounded-2xl object-contain"
-                  loading="lazy"
-                  decoding="async"
-                />
-              </div>
+          <div className="relative z-10 w-full max-w-sm border border-[#cfd8ce] bg-white p-5 shadow-[0_32px_80px_-28px_rgba(15,23,42,0.45)]">
+            <h3 className="text-[18px] font-black leading-tight text-[#007073]">{title}</h3>
+            <div className="mt-4 flex justify-center border border-[#cfd8ce] bg-[#fbfdf8] p-4">
+              <QrPreview qrUrl={qrUrl} title={title} className="h-64 w-64" />
             </div>
-
-            <a
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-[var(--text-primary)] px-4 py-2.5 text-sm font-bold text-white transition-all hover:opacity-90 active:scale-[0.98]"
-            >
-              <ExternalLink size={18} />
-              <span>Buka Dashboard</span>
-            </a>
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="mt-3 inline-flex items-center gap-2 rounded-2xl border border-[var(--surface-4)] bg-white px-4 py-2.5 text-sm font-bold text-[var(--text-primary)] transition-all hover:bg-[var(--surface-2)] active:scale-[0.98]"
-            >
-              <Copy size={18} />
-              <span>{copied ? 'Link Tersalin' : 'Salin Link'}</span>
-            </button>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-8 items-center gap-2 border border-[#007073] bg-[#007073] px-3 text-[10px] font-black uppercase tracking-[0.12em] text-white hover:bg-[#005f61]"
+              >
+                <ExternalLink size={13} />
+                Buka Dashboard
+              </a>
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className="inline-flex h-8 items-center gap-2 border border-[#b9c9b6] bg-white px-3 text-[10px] font-black uppercase tracking-[0.12em] text-[#1f2a2d] hover:bg-[#eef7ef]"
+              >
+                <Copy size={13} />
+                {copied ? 'Link Tersalin' : 'Salin Link'}
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
     </>
+  );
+}
+
+function QrPreview({
+  qrUrl,
+  title,
+  className,
+}: {
+  qrUrl: string;
+  title: string;
+  className: string;
+}) {
+  return (
+    <span
+      role="img"
+      aria-label={`QR code ${title}`}
+      className={`block bg-contain bg-center bg-no-repeat ${className}`}
+      style={{ backgroundImage: `url("${qrUrl}")` }}
+    />
   );
 }

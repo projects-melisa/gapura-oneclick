@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { verifySession } from '@/lib/auth-utils';
-import { callGroqAI, type GroqMessage } from '@/lib/ai/groq';
+import { callOpenRouterAI, OPENROUTER_MODEL, type OpenRouterMessage } from '@/lib/ai/openrouter';
 import { getGoogleSheets } from '@/lib/google-sheets';
 
 export const dynamic = 'force-dynamic';
@@ -191,7 +191,7 @@ async function fetchFilteredSheetData(filters: InsightFilters): Promise<{
   return dataResults;
 }
 
-// Summarizes data into a compact text for GROQ context window
+// Summarizes data into a compact text for the LLM context window.
 // Limits to ~200 rows to stay within token budget
 // Complexity: Time O(n) | Space O(n)
 function buildDataContext(
@@ -399,11 +399,11 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Step 2: Build compact data context for GROQ
+    // Step 2: Build compact data context for the LLM
     const dataContext = buildDataContext(sheetResults);
 
-    // Step 3: Call GROQ AI
-    const messages: GroqMessage[] = [
+    // Step 3: Call OpenRouter AI
+    const messages: OpenRouterMessage[] = [
       { role: 'system', content: SYSTEM_PROMPT },
       {
         role: 'user',
@@ -411,7 +411,7 @@ export async function POST(request: NextRequest) {
       },
     ];
 
-    const aiResponse = await callGroqAI(messages);
+    const aiResponse = await callOpenRouterAI(messages);
 
     // Extract highlights from the data
     const highlights: string[] = [`${totalRows} data dianalisis`];
@@ -428,7 +428,7 @@ export async function POST(request: NextRequest) {
       metadata: {
         dataSize: totalRows,
         question,
-        model: 'llama-3.3-70b-versatile',
+        model: OPENROUTER_MODEL,
         timestamp: new Date().toISOString(),
       },
     });

@@ -16,7 +16,7 @@ Dokumen lengkap handover ada di: `HANDOVER_DOCUMENTATION.md`
 ### Bagian 2: Tech Stack
 - Frontend technologies (Next.js, React, Tailwind)
 - Backend technologies (Node.js, PostgreSQL, Supabase)
-- AI integration (Groq, Hugging Face)
+- AI integration (OpenRouter, Hugging Face)
 - Deployment tools (Vercel, PM2, Nginx)
 
 ### Bagian 3: Environment Variables
@@ -101,7 +101,7 @@ Dokumen lengkap handover ada di: `HANDOVER_DOCUMENTATION.md`
 - **Frontend**: Next.js 16.1.6 (App Router)
 - **Database**: PostgreSQL via Supabase
 - **Storage**: Supabase Storage
-- **AI Service**: Groq LLM + Hugging Face Spaces
+- **AI Service**: OpenRouter LLM (`meta-llama/llama-3-70b-instruct`) + Hugging Face Spaces
 - **Deployment**: Vercel (production)
 
 ### Database Tables (32 Total)
@@ -177,7 +177,7 @@ supabase_export/
 ⚠️ **JANGAN pernah commit ke repository**:
 - `JWT_SECRET`
 - `SUPABASE_SERVICE_ROLE_KEY`
-- `GROQ_API_KEY`
+- `OPENROUTER_API_KEY`
 - `GOOGLE_PRIVATE_KEY`
 - `GMAIL_SMTP_APP_PASSWORD`
 - Database passwords

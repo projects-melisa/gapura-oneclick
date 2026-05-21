@@ -1,13 +1,12 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
   LabelList,
-  Legend,
   Pie,
   PieChart,
   Tooltip,
@@ -16,19 +15,8 @@ import {
 } from 'recharts';
 import { AlertCircle, ChevronDown, ChevronUp, Copy, ExternalLink, Loader2, QrCode, X } from 'lucide-react';
 import type { Report } from '@/types';
-import { SummarySectionCard } from './summary/SummarySectionCard';
 import { normalizeText } from './summary/summary-utils';
-import {
-  ChartCard,
-  HeatmapTableCard,
-  CustomTooltip,
-  WrappedYAxisTick,
-  ResponsiveContainer,
-  heatColor,
-  CategoryBarList,
-  renderPieLabel,
-  PIE_LABEL_LINE_PROPS,
-} from './shared/chart-ui';
+import { ResponsiveContainer } from './shared/chart-ui';
 import { useExternalLinks } from '@/lib/hooks/useExternalLinks';
 import { getLinkUrl } from '@/lib/external-links';
 import { useDrilldown } from '@/components/chart-detail/useDrilldown';
@@ -72,22 +60,6 @@ interface MatrixRow {
   total: number;
 }
 
-interface VoiceDetailRow {
-  id: string;
-  date: string;
-  rawDate: number;
-  reportType: string;
-  category: string;
-  branch: string;
-  airline: string;
-  flight: string;
-  serviceType: string;
-  report: string;
-  categoryReport: string;
-  rating: string;
-  satisfaction: string;
-}
-
 const CHART_COLORS = {
   emerald: 'oklch(0.65 0.18 160)',
   teal: 'oklch(0.55 0.14 240)',
@@ -100,14 +72,6 @@ const CHART_COLORS = {
 };
 
 const CURRENT_YEAR = new Date().getFullYear();
-
-const SATISFACTION_LABELS: Record<string, string> = {
-  '5': 'Excellent',
-  '4': 'Good',
-  '3': 'Average',
-  '2': 'Poor',
-  '1': 'Very Poor',
-};
 
 function isJoumpaServiceReport(report: Report) {
   return normalizeLower(report.service_business_type) === 'joumpa service';
@@ -274,10 +238,470 @@ function renderStackedBarLabel(category: string) {
   return StackedBarLabel;
 }
 
+const JOUMPA_PANEL_CLASS = 'flex min-h-0 min-w-0 flex-col overflow-hidden border border-[#cfd8ce] bg-white shadow-[0_2px_10px_rgba(15,23,42,0.16)]';
+const JOUMPA_TEXT = '#1f2b2e';
+
+function joumpaHeatColor(value: number, max: number) {
+  if (!value || max <= 0) return undefined;
+  const intensity = Math.max(0.16, Math.min(0.62, value / max * 0.62));
+  return `rgba(72, 173, 78, ${intensity})`;
+}
+
+function JoumpaSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="border-t border-[#d6ddd4] pt-6">
+      <div className="mb-4 flex items-center gap-3">
+        <span className="h-11 w-1.5 bg-[var(--brand-emerald-700)]" aria-hidden="true" />
+        <span className="h-11 w-1.5 bg-[#e49418]" aria-hidden="true" />
+        <h2 className="min-w-0 text-[26px] font-black leading-tight tracking-[-0.035em] text-[#006b70] md:text-[32px]">
+          {title}
+        </h2>
+      </div>
+      <div className="space-y-4">{children}</div>
+    </section>
+  );
+}
+
+function JoumpaPanel({
+  title,
+  children,
+  className = '',
+  bodyClassName = '',
+}: {
+  title: string;
+  children: ReactNode;
+  className?: string;
+  bodyClassName?: string;
+}) {
+  return (
+    <div className={`${JOUMPA_PANEL_CLASS} ${className}`}>
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[#d7dfd4] bg-white px-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="h-5 w-1 bg-[#e49418]" aria-hidden="true" />
+          <h3 className="min-w-0 truncate text-[15px] font-black leading-none tracking-[-0.02em] text-[#20282b]">
+            {title}
+          </h3>
+        </div>
+      </div>
+      <div className={`min-h-0 flex-1 ${bodyClassName}`}>{children}</div>
+    </div>
+  );
+}
+
+function JoumpaHorizontalBarPanel({
+  title,
+  rows,
+  color = CHART_COLORS.emerald,
+  className = 'h-[16rem]',
+  labelWidth = 118,
+  onRowClick,
+}: {
+  title: string;
+  rows: MetricRow[];
+  color?: string;
+  className?: string;
+  labelWidth?: number;
+  onRowClick?: (row: MetricRow) => void;
+}) {
+  const chartHeight = Math.max(150, rows.length * 30);
+
+  return (
+    <JoumpaPanel title={title} className={className} bodyClassName="overflow-auto px-1.5 py-2">
+      {rows.length === 0 ? <EmptyPanel /> : (
+        <div style={{ height: chartHeight }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 30, left: 2, bottom: 2 }}>
+              <CartesianGrid strokeDasharray="2 7" horizontal={false} stroke="rgba(31,43,46,0.13)" />
+              <XAxis type="number" axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 800, fill: '#263033' }} />
+              <YAxis
+                type="category"
+                dataKey="label"
+                width={labelWidth}
+                interval={0}
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 10, fontWeight: 800, fill: '#20282b' }}
+              />
+              <Tooltip cursor={{ fill: 'rgba(0,120,120,0.06)' }} contentStyle={{ borderRadius: 0, borderColor: '#b9c7b8', fontSize: 12 }} />
+              <Bar
+                dataKey="value"
+                fill={color}
+                radius={[0, 4, 4, 0]}
+                barSize={17}
+                cursor={onRowClick ? 'pointer' : 'default'}
+                onClick={(data: { payload?: MetricRow }) => data.payload && onRowClick?.(data.payload)}
+              >
+                <LabelList dataKey="value" position="right" style={{ fontSize: 10, fontWeight: 900, fill: JOUMPA_TEXT }} />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </JoumpaPanel>
+  );
+}
+
+function JoumpaStackedBarPanel({
+  title,
+  rows,
+  className = 'h-[19rem]',
+  labelWidth = 122,
+  onSegmentClick,
+}: {
+  title: string;
+  rows: Array<{ id: string; label: string; staff: number; customer: number }>;
+  className?: string;
+  labelWidth?: number;
+  onSegmentClick?: (row: { id: string; label: string; staff: number; customer: number }, type: 'staff' | 'customer') => void;
+}) {
+  const chartHeight = Math.max(190, rows.length * 38);
+
+  return (
+    <JoumpaPanel title={title} className={className} bodyClassName="overflow-auto px-2 py-3">
+      {rows.length === 0 ? <EmptyPanel /> : (
+        <>
+          <div className="mb-2 flex justify-center gap-4 text-[11px] font-bold text-[#2b3335]">
+            <span className="inline-flex items-center gap-1.5"><span className="h-3 w-5 bg-[#80c77f]" />Customer Report</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-3 w-5 bg-[#1fb3c4]" />Staff Report</span>
+          </div>
+          <div style={{ height: chartHeight }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={rows} layout="vertical" margin={{ top: 6, right: 44, left: 6, bottom: 6 }}>
+                <CartesianGrid strokeDasharray="2 7" horizontal={false} stroke="rgba(31,43,46,0.13)" />
+                <XAxis type="number" axisLine={false} tickLine={false} tick={{ fontSize: 11, fontWeight: 800, fill: '#263033' }} />
+                <YAxis
+                  type="category"
+                  dataKey="label"
+                  width={labelWidth}
+                  interval={0}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 11, fontWeight: 800, fill: '#20282b' }}
+                />
+                <Tooltip cursor={{ fill: 'rgba(0,120,120,0.06)' }} contentStyle={{ borderRadius: 0, borderColor: '#b9c7b8', fontSize: 12 }} />
+                <Bar
+                  dataKey="customer"
+                  name="Customer Report"
+                  stackId="voice"
+                  fill="#80c77f"
+                  barSize={22}
+                  cursor={onSegmentClick ? 'pointer' : 'default'}
+                  onClick={(data: { payload?: { id: string; label: string; staff: number; customer: number } }) => data.payload && onSegmentClick?.(data.payload, 'customer')}
+                >
+                  <LabelList dataKey="customer" content={renderStackedBarLabel('Customer')} />
+                </Bar>
+                <Bar
+                  dataKey="staff"
+                  name="Staff Report"
+                  stackId="voice"
+                  fill="#1fb3c4"
+                  barSize={22}
+                  cursor={onSegmentClick ? 'pointer' : 'default'}
+                  onClick={(data: { payload?: { id: string; label: string; staff: number; customer: number } }) => data.payload && onSegmentClick?.(data.payload, 'staff')}
+                  radius={[0, 4, 4, 0]}
+                >
+                  <LabelList dataKey={(entry: { staff: number; customer: number }) => entry.staff + entry.customer} position="right" style={{ fontSize: 12, fontWeight: 900, fill: JOUMPA_TEXT }} />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </>
+      )}
+    </JoumpaPanel>
+  );
+}
+
+function createInsidePieLabel(total: number) {
+  const PieInsideLabel = (props: {
+    cx?: number | string;
+    cy?: number | string;
+    midAngle?: number;
+    innerRadius?: number | string;
+    outerRadius?: number | string;
+    value?: number | string;
+  }) => {
+    const cx = Number(props.cx || 0);
+    const cy = Number(props.cy || 0);
+    const midAngle = Number(props.midAngle || 0);
+    const innerRadius = Number(props.innerRadius || 0);
+    const outerRadius = Number(props.outerRadius || 0);
+    const value = Number(props.value || 0);
+    if (!value || !total || !outerRadius) return null;
+    const radius = innerRadius + (outerRadius - innerRadius) * 0.58;
+    const x = cx + radius * Math.cos(-midAngle * Math.PI / 180);
+    const y = cy + radius * Math.sin(-midAngle * Math.PI / 180);
+    const percentage = Math.round((value / total) * 100);
+    return (
+      <text
+        x={x}
+        y={y}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fill="#102a2d"
+        paintOrder="stroke"
+        stroke="white"
+        strokeWidth={3}
+        style={{ fontSize: 12, fontWeight: 900, pointerEvents: 'none' }}
+      >
+        {value} ({percentage}%)
+      </text>
+    );
+  };
+  PieInsideLabel.displayName = 'PieInsideLabel';
+  return PieInsideLabel;
+}
+
+function JoumpaPiePanel({
+  title,
+  rows,
+  className = 'h-[16rem]',
+  onSliceClick,
+}: {
+  title: string;
+  rows: Array<{ name: string; value: number; fill: string }>;
+  className?: string;
+  onSliceClick?: (name: string) => void;
+}) {
+  const total = rows.reduce((sum, row) => sum + row.value, 0);
+
+  return (
+    <JoumpaPanel title={title} className={className} bodyClassName="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-1.5 px-1.5 py-2">
+      {rows.length === 0 ? <EmptyPanel /> : (
+        <>
+          <div className="min-h-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={rows}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="52%"
+                  outerRadius="78%"
+                  stroke="white"
+                  strokeWidth={2}
+                  label={createInsidePieLabel(total)}
+                  labelLine={false}
+                  cursor={onSliceClick ? 'pointer' : 'default'}
+                  onClick={(data) => onSliceClick?.(data.name)}
+                >
+                  {rows.map((row) => <Cell key={row.name} fill={row.fill} />)}
+                </Pie>
+                <Tooltip contentStyle={{ borderRadius: 0, borderColor: '#b9c7b8', fontSize: 12 }} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="grid grid-cols-2 gap-1">
+            {rows.map((row) => (
+              <div key={row.name} className="border border-[#dbe4d8] bg-[#fbfdf9] px-2 py-1">
+                <div className="flex items-center gap-1.5 text-[9px] font-black uppercase tracking-[0.1em] text-[#3e4749]">
+                  <span className="h-2.5 w-2.5 shrink-0" style={{ backgroundColor: row.fill }} />
+                  <span className="truncate">{row.name}</span>
+                </div>
+                <div className="mt-0.5 flex items-end justify-between gap-1">
+                  <span className="text-[14px] font-black leading-none text-[#20282b]">{row.value}</span>
+                  <span className="text-[10px] font-black text-[#687673]">{Math.round((row.value / total) * 100)}%</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </JoumpaPanel>
+  );
+}
+
+function JoumpaBarTable({
+  title,
+  headerLabel,
+  rows,
+  className = 'h-[22rem]',
+  onRowClick,
+}: {
+  title: string;
+  headerLabel: string;
+  rows: MetricRow[];
+  className?: string;
+  onRowClick?: (row: MetricRow) => void;
+}) {
+  const max = Math.max(1, ...rows.map((row) => row.value));
+
+  return (
+    <JoumpaPanel title={title} className={className} bodyClassName="overflow-auto">
+      {rows.length === 0 ? <EmptyPanel /> : (
+        <table className="min-w-[560px] w-full border-collapse text-[11px]">
+          <thead className="sticky top-0 z-20">
+            <tr className="bg-[#78c47b] text-[#102a17]">
+              <th className="border border-[#6f9b72] px-2.5 py-2 text-left text-[12px] font-black">{headerLabel}</th>
+              <th className="w-[12rem] border border-[#6f9b72] px-2.5 py-2 text-left text-[12px] font-black">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr
+                key={row.id}
+                className={`${onRowClick ? 'cursor-pointer' : ''} hover:bg-[#eef8ee]`}
+                onClick={() => onRowClick?.(row)}
+              >
+                <td className="border border-[#9da79e] px-2.5 py-2 align-middle text-[12px] font-semibold leading-5 text-[#283033]">
+                  {row.label}
+                </td>
+                <td className="border border-[#9da79e] px-2.5 py-2 align-middle">
+                  <div className="grid grid-cols-[2.2rem_minmax(5rem,1fr)] items-center gap-2">
+                    <span className="text-right text-[12px] font-black text-[#20282b]">{row.value}</span>
+                    <span className="block h-3 bg-[#47ad4c]" style={{ width: `${Math.max(10, (row.value / max) * 100)}%` }} />
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </JoumpaPanel>
+  );
+}
+
+function JoumpaMatrixTable({
+  title,
+  matrix,
+  rowLabel,
+  metricLabel,
+  className = 'h-[16rem]',
+  onRowClick,
+}: {
+  title: string;
+  matrix: ReturnType<typeof buildMatrixData<Report>>;
+  rowLabel: string;
+  metricLabel: string;
+  className?: string;
+  onRowClick?: (row: MatrixRow) => void;
+}) {
+  return (
+    <JoumpaPanel title={title} className={className} bodyClassName="overflow-y-auto overflow-x-hidden">
+      {matrix.rows.length === 0 ? <EmptyPanel /> : (
+        <table className="w-full table-fixed border-collapse text-[9px] leading-tight">
+          <thead className="sticky top-0 z-20">
+            <tr className="bg-[#78c47b] text-[#102a17]">
+              <th colSpan={matrix.columns.length + 2} className="border border-[#6f9b72] px-1 py-1 text-right text-[9px] font-black">
+                {metricLabel}
+              </th>
+            </tr>
+            <tr className="bg-white text-[#30383b]">
+              <th className="w-[31%] border border-[#9da79e] px-1 py-1 text-left font-bold">{rowLabel}</th>
+              {matrix.columns.map((column) => (
+                <th key={column} className="border border-[#9da79e] px-0.5 py-1 text-center font-bold">{column}</th>
+              ))}
+              <th className="w-[13%] border border-[#9da79e] px-0.5 py-1 text-center font-black">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {matrix.rows.map((row) => (
+              <tr
+                key={row.id}
+                className={`${onRowClick ? 'cursor-pointer' : ''} hover:bg-[#eef8ee]`}
+                onClick={() => onRowClick?.(row)}
+              >
+                <td className="border border-[#9da79e] px-1 py-1 align-middle text-[9px] font-bold leading-tight text-[#30383b]">{row.primary}</td>
+                {matrix.columns.map((column) => {
+                  const value = row.values[column] || 0;
+                  return (
+                    <td
+                      key={column}
+                      className="border border-[#9da79e] px-0.5 py-1 text-center text-[9px] font-semibold text-[#20282b]"
+                      style={{ backgroundColor: joumpaHeatColor(value, matrix.maxValue) }}
+                    >
+                      {value || '-'}
+                    </td>
+                  );
+                })}
+                <td className="border border-[#9da79e] px-0.5 py-1 text-center text-[9px] font-black text-[#20282b]">{row.total}</td>
+              </tr>
+            ))}
+            <tr className="bg-white font-black">
+              <td className="border border-[#333] px-1 py-1 text-[#20282b]">Grand total</td>
+              {matrix.columns.map((column) => (
+                <td key={column} className="border border-[#333] px-0.5 py-1 text-center text-[#20282b]">{matrix.columnTotals[column] || 0}</td>
+              ))}
+              <td className="border border-[#333] px-0.5 py-1 text-center text-[#20282b]">{matrix.grandTotal}</td>
+            </tr>
+          </tbody>
+        </table>
+      )}
+    </JoumpaPanel>
+  );
+}
+
+function VoiceSummaryTable({
+  rows,
+  className = 'h-[19rem]',
+  onRowClick,
+}: {
+  rows: Array<{ type: string; service: string; comp: number; net: number; irreg: number; compl: number; total: number }>;
+  className?: string;
+  onRowClick?: (row: { type: string; service: string; comp: number; net: number; irreg: number; compl: number; total: number }) => void;
+}) {
+  const max = Math.max(1, ...rows.flatMap((row) => [row.comp, row.net, row.irreg, row.compl]));
+
+  return (
+    <JoumpaPanel title="Summary Station" className={className} bodyClassName="overflow-auto">
+      {rows.length === 0 ? <EmptyPanel /> : (
+        <table className="min-w-[760px] w-full border-collapse text-[11px]">
+          <thead className="sticky top-0 z-20">
+            <tr className="bg-[#78c47b] text-[#102a17]">
+              <th colSpan={7} className="border border-[#6f9b72] px-2.5 py-2 text-right text-[12px] font-black">
+                Category Report / Record Count
+              </th>
+            </tr>
+            <tr className="bg-white text-[#30383b]">
+              {['Report Type', 'Joumpa Service Type', 'Compliment', 'Netral', 'Irregularity', 'Complaint', 'Grand total'].map((label, index) => (
+                <th key={label} className={`border border-[#9da79e] px-2.5 py-2 font-bold ${index > 1 ? 'text-center' : 'text-left'}`}>{label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => {
+              const prev = rows[index - 1];
+              const showType = !prev || prev.type !== row.type;
+              return (
+                <tr
+                  key={`${row.type}-${row.service}`}
+                  className={`${onRowClick ? 'cursor-pointer' : ''} hover:bg-[#eef8ee]`}
+                  onClick={() => onRowClick?.(row)}
+                >
+                  <td className="border border-[#9da79e] px-2.5 py-2 align-top text-[12px] font-bold text-[#30383b]">{showType ? row.type : ''}</td>
+                  <td className="border border-[#9da79e] px-2.5 py-2 text-[12px] text-[#30383b]">{row.service}</td>
+                  {[row.comp, row.net, row.irreg, row.compl].map((value, i) => (
+                    <td
+                      key={i}
+                      className="border border-[#9da79e] px-2.5 py-2 text-center text-[12px] font-semibold text-[#20282b]"
+                      style={{ backgroundColor: joumpaHeatColor(value, max) }}
+                    >
+                      {value || '-'}
+                    </td>
+                  ))}
+                  <td className="border border-[#9da79e] px-2.5 py-2 text-center text-[12px] font-black text-[#20282b]">{row.total}</td>
+                </tr>
+              );
+            })}
+            <tr className="bg-white font-black">
+              <td colSpan={2} className="border border-[#333] px-2.5 py-2 text-[#20282b]">Grand total</td>
+              <td className="border border-[#333] px-2.5 py-2 text-center text-[#20282b]">{rows.reduce((sum, row) => sum + row.comp, 0)}</td>
+              <td className="border border-[#333] px-2.5 py-2 text-center text-[#20282b]">{rows.reduce((sum, row) => sum + row.net, 0)}</td>
+              <td className="border border-[#333] px-2.5 py-2 text-center text-[#20282b]">{rows.reduce((sum, row) => sum + row.irreg, 0)}</td>
+              <td className="border border-[#333] px-2.5 py-2 text-center text-[#20282b]">{rows.reduce((sum, row) => sum + row.compl, 0)}</td>
+              <td className="border border-[#333] px-2.5 py-2 text-center text-[#20282b]">{rows.reduce((sum, row) => sum + row.total, 0)}</td>
+            </tr>
+          </tbody>
+        </table>
+      )}
+    </JoumpaPanel>
+  );
+}
+
 function EmptyPanel({ message = 'No data available for the current filter.' }: { message?: string }) {
   return (
-    <div className="flex flex-col items-center justify-center py-24 text-center">
-      <p className="text-sm text-[var(--text-muted)]">{message}</p>
+    <div className="flex min-h-[9rem] flex-col items-center justify-center px-4 py-8 text-center">
+      <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#677571]">{message}</p>
     </div>
   );
 }
@@ -302,9 +726,9 @@ function ErrorPanel({ message }: { message: string }) {
 
 function DetailBlock({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
-      <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">{label}</p>
-      <p className="text-sm leading-7 text-[var(--text-primary)]">{value || '-'}</p>
+    <div className="border border-[#d9e3d5] bg-white p-3">
+      <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.18em] text-[#687673]">{label}</p>
+      <p className="text-sm font-semibold leading-6 text-[#263033]">{value || '-'}</p>
     </div>
   );
 }
@@ -312,12 +736,17 @@ function DetailBlock({ label, value }: { label: string; value: string }) {
 function EvidenceLinks({ urls, raw }: { urls?: string[]; raw?: string }) {
   const links = [...(Array.isArray(urls) ? urls : []), raw].filter(Boolean).map(String);
   return (
-    <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
-      <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">Evidence Links</p>
-      <div className="space-y-2">
+    <div className="border border-[#d9e3d5] bg-white p-3">
+      <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.18em] text-[#687673]">Evidence Links</p>
+      <div className="flex flex-wrap gap-2">
         {links.length === 0
-          ? <p className="text-sm text-[var(--text-muted)]">No evidence link.</p>
-          : links.map((link, i) => <a key={i} href={link} target="_blank" rel="noopener noreferrer" className="block truncate text-sm text-[var(--brand-emerald-700)] underline-offset-2 hover:underline">{link}</a>)}
+          ? <p className="text-sm text-[#687673]">No evidence link.</p>
+          : links.map((link, i) => (
+            <a key={i} href={link} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1 border border-[#cfe1d0] bg-[#f7fbf6] px-2.5 py-1 text-[11px] font-black uppercase tracking-[0.08em] text-[#007878] hover:bg-[#edf7ed]">
+              <ExternalLink size={12} />
+              <span className="truncate">Evidence {i + 1}</span>
+            </a>
+          ))}
       </div>
     </div>
   );
@@ -330,8 +759,8 @@ function OpCauseDetailTable({ data }: { data: Report[] }) {
   if (data.length === 0) return <p className="text-xs text-[var(--text-muted)] text-center py-4">No data available</p>;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[oklch(0.86_0.03_150_/_0.9)] bg-white/70">
-      <div className="max-h-[480px] overflow-y-auto">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden border border-[#cfd8ce] bg-white">
+      <div className="min-h-0 flex-1 overflow-auto">
         <table className="min-w-full border-separate border-spacing-0 text-[11px]">
           <thead className="sticky top-0 z-20 bg-white">
             <tr>
@@ -382,7 +811,7 @@ function OpCauseDetailTable({ data }: { data: Report[] }) {
           </tbody>
         </table>
       </div>
-      <div className="border-t border-[oklch(0.88_0.02_145_/_0.75)] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">{data.length} records</div>
+      <div className="border-t border-[#cfd8ce] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#687673]">{data.length} records</div>
     </div>
   );
 }
@@ -410,8 +839,8 @@ function CompLandsideDetailTable({ data }: { data: Report[] }) {
 
   let globalIdx = 0;
   return (
-    <div className="overflow-hidden rounded-xl border border-[oklch(0.86_0.03_150_/_0.9)] bg-white/70">
-      <div className="max-h-[480px] overflow-y-auto">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden border border-[#cfd8ce] bg-white">
+      <div className="min-h-0 flex-1 overflow-auto">
         <table className="min-w-full border-separate border-spacing-0 text-[11px]">
           <thead className="sticky top-0 z-20 bg-white">
             <tr>
@@ -464,7 +893,7 @@ function CompLandsideDetailTable({ data }: { data: Report[] }) {
           </tbody>
         </table>
       </div>
-      <div className="border-t border-[oklch(0.88_0.02_145_/_0.75)] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">{filtered.length} records</div>
+      <div className="border-t border-[#cfd8ce] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#687673]">{filtered.length} records</div>
     </div>
   );
 }
@@ -476,8 +905,8 @@ function VoiceDetailTable({ data }: { data: JoumpaRecord[] }) {
   if (data.length === 0) return <p className="text-xs text-[var(--text-muted)] text-center py-4">No data available</p>;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[oklch(0.86_0.03_150_/_0.9)] bg-white/70">
-      <div className="max-h-[480px] overflow-y-auto">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden border border-[#cfd8ce] bg-white">
+      <div className="min-h-0 flex-1 overflow-auto">
         <table className="min-w-full border-separate border-spacing-0 text-[11px]">
           <thead className="sticky top-0 z-20 bg-white">
             <tr>
@@ -529,7 +958,7 @@ function VoiceDetailTable({ data }: { data: JoumpaRecord[] }) {
           </tbody>
         </table>
       </div>
-      <div className="border-t border-[oklch(0.88_0.02_145_/_0.75)] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">{data.length} records</div>
+      <div className="border-t border-[#cfd8ce] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#687673]">{data.length} records</div>
     </div>
   );
 }
@@ -550,46 +979,55 @@ function LookerQrCard({ title, url, qrUrl }: { title: string; url: string; qrUrl
 
   return (
     <>
-      <SummarySectionCard title={title} subtitle="">
-        <div className="flex h-full flex-col gap-5 rounded-[24px] border border-[oklch(0.9_0.01_90_/_0.75)] bg-white/80 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-3">
-            <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[oklch(0.65_0.18_160_/_0.12)] text-[var(--brand-emerald-700)]">
+      <JoumpaPanel title={title} className="min-h-[13rem]" bodyClassName="p-4">
+        <div className="flex h-full flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 space-y-3">
+            <div className="inline-flex h-10 w-10 items-center justify-center border border-[#b8d7c2] bg-[#eef8ee] text-[var(--brand-emerald-700)]">
               <QrCode size={20} />
             </div>
-            <a href={url} target="_blank" rel="noopener noreferrer" className="block break-all text-sm leading-6 text-[var(--text-secondary)] hover:text-[var(--text-primary)]">{url}</a>
-            <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-2xl bg-[var(--text-primary)] px-4 py-2.5 text-sm font-bold text-white transition-all hover:opacity-90 active:scale-[0.98]">
-              <ExternalLink size={18} />
+            <a href={url} target="_blank" rel="noopener noreferrer" className="block break-all text-sm leading-6 text-[#475351] hover:text-[#152224]">{url}</a>
+            <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 bg-[#007878] px-4 py-2 text-sm font-black uppercase tracking-[0.08em] text-white transition-all hover:bg-[#00676b] active:scale-[0.98]">
+              <ExternalLink size={16} />
               <span>Open Dashboard</span>
             </a>
-            <button type="button" onClick={handleCopyLink} className="ml-2 inline-flex items-center gap-2 rounded-2xl border border-[var(--surface-4)] bg-white px-4 py-2.5 text-sm font-bold text-[var(--text-primary)] transition-all hover:bg-[var(--surface-2)] active:scale-[0.98]">
-              <Copy size={18} />
+            <button type="button" onClick={handleCopyLink} className="ml-2 inline-flex items-center gap-2 border border-[#cfd8ce] bg-white px-4 py-2 text-sm font-black uppercase tracking-[0.08em] text-[#263033] transition-all hover:bg-[#f4f8f2] active:scale-[0.98]">
+              <Copy size={16} />
               <span>{copied ? 'Link Copied' : 'Copy Link'}</span>
             </button>
           </div>
           <div className="flex justify-center sm:justify-end">
-            <button type="button" onClick={() => setShowQrModal(true)} className="rounded-[24px] border border-[var(--surface-4)] bg-white p-3 shadow-sm transition hover:bg-[var(--surface-2)]" aria-label={`Show QR code ${title}`}>
-              <img src={qrUrl} alt={`QR code ${title}`} className="h-36 w-36 rounded-2xl object-contain" loading="lazy" decoding="async" />
+            <button type="button" onClick={() => setShowQrModal(true)} className="border border-[#cfd8ce] bg-white p-3 shadow-sm transition hover:bg-[#f4f8f2]" aria-label={`Show QR code ${title}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={qrUrl} alt={`QR code ${title}`} className="h-36 w-36 object-contain" loading="lazy" decoding="async" />
             </button>
           </div>
         </div>
-      </SummarySectionCard>
+      </JoumpaPanel>
 
       {showQrModal ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 px-4 backdrop-blur-sm">
-          <div className="relative z-10 w-full max-w-md rounded-[30px] border border-[oklch(0.88_0.01_90_/_0.85)] bg-white p-6 shadow-[0_32px_80px_-28px_rgba(15,23,42,0.45)]">
-            <h3 className="text-xl font-black tracking-[-0.03em] text-[var(--text-primary)]">{title}</h3>
-            <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">Scan the QR code or open the Looker dashboard directly.</p>
+          <div className="relative z-10 w-full max-w-md border border-[#cfd8ce] bg-white p-6 shadow-[0_32px_80px_-28px_rgba(15,23,42,0.45)]">
+            <button
+              type="button"
+              onClick={() => setShowQrModal(false)}
+              className="absolute right-4 top-4 inline-flex h-9 w-9 items-center justify-center border border-[#cfd8ce] bg-white text-[#263033] hover:bg-[#f4f8f2]"
+              aria-label="Close QR modal"
+            >
+              <X size={18} />
+            </button>
+            <h3 className="pr-10 text-xl font-black tracking-[-0.03em] text-[#20282b]">{title}</h3>
             <div className="mt-5 flex justify-center">
-              <div className="rounded-[28px] border border-[var(--surface-4)] bg-white p-4 shadow-sm">
-                <img src={qrUrl} alt={`QR code ${title}`} className="h-64 w-64 rounded-2xl object-contain" loading="lazy" decoding="async" />
+              <div className="border border-[#cfd8ce] bg-white p-4 shadow-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={qrUrl} alt={`QR code ${title}`} className="h-64 w-64 object-contain" loading="lazy" decoding="async" />
               </div>
             </div>
-            <a href={url} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-[var(--text-primary)] px-4 py-2.5 text-sm font-bold text-white transition-all hover:opacity-90 active:scale-[0.98]">
-              <ExternalLink size={18} />
+            <a href={url} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex items-center gap-2 bg-[#007878] px-4 py-2 text-sm font-black uppercase tracking-[0.08em] text-white transition-all hover:bg-[#00676b] active:scale-[0.98]">
+              <ExternalLink size={16} />
               <span>Open Dashboard</span>
             </a>
-            <button type="button" onClick={handleCopyLink} className="mt-3 inline-flex items-center gap-2 rounded-2xl border border-[var(--surface-4)] bg-white px-4 py-2.5 text-sm font-bold text-[var(--text-primary)] transition-all hover:bg-[var(--surface-2)] active:scale-[0.98]">
-              <Copy size={18} />
+            <button type="button" onClick={handleCopyLink} className="ml-2 mt-5 inline-flex items-center gap-2 border border-[#cfd8ce] bg-white px-4 py-2 text-sm font-black uppercase tracking-[0.08em] text-[#263033] transition-all hover:bg-[#f4f8f2] active:scale-[0.98]">
+              <Copy size={16} />
               <span>{copied ? 'Link Copied' : 'Copy Link'}</span>
             </button>
           </div>
@@ -767,241 +1205,173 @@ export function JoumpaServiceTab({ allReports, reports }: JoumpaServiceTabProps)
     return c.includes('compliment') || c.includes('netral');
   }), [filteredVoice]);
 
+  const voiceMonthlyRows = useMemo(
+    () => voiceMonthlyStacked.map((row) => ({
+      id: row.month,
+      label: row.month,
+      staff: row.staff,
+      customer: row.customer,
+    })),
+    [voiceMonthlyStacked]
+  );
+
+  const voiceCategoryRows = useMemo(
+    () => voiceCategoryStacked.map((row) => ({
+      id: row.category,
+      label: row.category,
+      staff: row.staff,
+      customer: row.customer,
+    })),
+    [voiceCategoryStacked]
+  );
+
   return (
     <div className="space-y-8 pb-10">
-
-      {/* SECTION 1 */}
-      <SummarySectionCard
-        title="OPERATIONAL FEEDBACK REPORT"
-        subtitle="Summary of operational reports from internal and external staff, as well as operational reports from airlines as customers."
-      >
-        <div className="grid gap-4 xl:grid-cols-3">
-          <ChartCard title="Total Report per Month">
-            {opMonthly.length === 0 ? <EmptyPanel /> : (
-              <div className="max-h-[300px]">
-                <ResponsiveContainer width="100%" height={200}>
-                  <BarChart data={opMonthly} layout="vertical" margin={{ top: 4, right: 40, left: 40, bottom: 4 }}>
-                    <CartesianGrid strokeDasharray="2 6" horizontal={false} stroke="oklch(0 0 0 / 0.05)" />
-                    <XAxis type="number" hide />
-                    <YAxis type="category" dataKey="label" tick={<WrappedYAxisTick />} axisLine={false} tickLine={false} width={80} interval={0} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Bar dataKey="value" fill={CHART_COLORS.emerald} radius={[0, 4, 4, 0]} maxBarSize={28} cursor="pointer" onClick={(data: any) => { const label = data.payload?.label || data.label; openDrilldown(operationalReports.filter(r => monthLabel(parseCalendarDate(r.date_of_event || r.created_at) as Date) === label), `Detail Reports in ${label}`); }}>
-                      <LabelList dataKey="value" position="right" style={{ fontSize: 11, fontWeight: 700 }} />
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+      <JoumpaSection title="OPERATIONAL FEEDBACK REPORT">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-4">
+          <JoumpaHorizontalBarPanel
+            title="Total Report per Month"
+            rows={opMonthly}
+            className="h-[14rem]"
+            labelWidth={70}
+            onRowClick={(row) => openDrilldown(
+              operationalReports.filter((report) => {
+                const date = parseCalendarDate(report.date_of_event || report.created_at);
+                return date ? monthLabel(date) === row.label : false;
+              }),
+              `Detail Reports in ${row.label}`
             )}
-          </ChartCard>
-
-          <ChartCard title="Report by Category">
-            {opCategory.length === 0 ? <EmptyPanel /> : (
-              <div className="max-h-[300px]">
-                <ResponsiveContainer width="100%" height={200}>
-                  <BarChart data={opCategory} layout="vertical" margin={{ top: 4, right: 40, left: 40, bottom: 4 }}>
-                    <CartesianGrid strokeDasharray="2 6" horizontal={false} stroke="oklch(0 0 0 / 0.05)" />
-                    <XAxis type="number" hide />
-                    <YAxis type="category" dataKey="label" tick={<WrappedYAxisTick />} axisLine={false} tickLine={false} width={110} interval={0} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Bar dataKey="value" fill={CHART_COLORS.emerald} radius={[0, 4, 4, 0]} maxBarSize={28} cursor="pointer" onClick={(data: any) => { const label = data.payload?.label || data.label; openDrilldown(operationalReports.filter(r => normalizeText(r.remarks_case, '-') === label), `Detail Reports in ${label}`); }}>
-                      <LabelList dataKey="value" position="right" style={{ fontSize: 11, fontWeight: 700 }} />
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+          />
+          <JoumpaHorizontalBarPanel
+            title="Report by Category"
+            rows={opCategory}
+            className="h-[14rem]"
+            labelWidth={94}
+            onRowClick={(row) => openDrilldown(
+              operationalReports.filter((report) => normalizeText(report.remarks_case, '-') === row.label),
+              `Detail Reports in ${row.label}`
             )}
-          </ChartCard>
-
-          <ChartCard title="Category Distribution of Report">
-            {opDist.length === 0 ? <EmptyPanel /> : (
-              <div className="h-[220px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie data={opDist} dataKey="value" nameKey="name" innerRadius={0} outerRadius={72} strokeWidth={1} stroke="white" label={renderPieLabel} labelLine={PIE_LABEL_LINE_PROPS} onClick={(data) => { const name = data.payload?.name || data.name; openDrilldown(operationalReports.filter(r => normalizeText(r.accident_incident, 'Unknown') === name), `Detail Reports for ${name}`); }} cursor="pointer">
-                      {opDist.map((e) => <Cell key={e.name} fill={e.name.toLowerCase().includes('complaint') ? CHART_COLORS.teal : CHART_COLORS.amber} />)}
-                    </Pie>
-                    <Tooltip content={<CustomTooltip />} />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
+          />
+          <JoumpaPiePanel
+            title="Category Distribution of Report"
+            rows={opDist}
+            className="h-[14rem]"
+            onSliceClick={(name) => openDrilldown(
+              operationalReports.filter((report) => normalizeText(report.accident_incident, 'Unknown') === name),
+              `Detail Reports for ${name}`
             )}
-          </ChartCard>
+          />
+          <JoumpaMatrixTable
+            title="Report by Station Airlines"
+            matrix={opStationAirlineMatrix}
+            rowLabel="Airlines"
+            metricLabel="Branch / Total"
+            className="h-[14rem]"
+            onRowClick={(row) => openDrilldown(
+              operationalReports.filter((report) => normalizeText(report.airlines || report.airline, '-') === row.primary),
+              `Detail Airline: ${row.primary}`
+            )}
+          />
         </div>
 
-        <div className="mt-4 grid gap-4 xl:grid-cols-[1fr,1.5fr]">
-          <HeatmapTableCard title="Breakdown of Identified Causes">
-            <CategoryBarList
-              data={opCauses.map(d => ({ name: d.label, value: d.value }))}
-              color={CHART_COLORS.emerald}
-              onClick={(item) => openDrilldown(operationalReports.filter(r => normalizeText(r.case_classification, '-') === item.name), `Detail Causes: ${item.name}`)}
-            />
-          </HeatmapTableCard>
-
-          <HeatmapTableCard title="Root Cause Identification">
-            <CategoryBarList
-              data={opRootCauses.map(d => ({ name: d.label, value: d.value }))}
-              color={CHART_COLORS.emerald}
-              onClick={(item) => openDrilldown(operationalReports.filter(r => normalizeText(r.identification_of_root, '-') === item.name), `Detail Roots: ${item.name}`)}
-            />
-          </HeatmapTableCard>
-        </div>
-
-        <div className="mt-4">
-          <HeatmapTableCard title="Report by Station Airlines">
-            {opStationAirlineMatrix.rows.length === 0 ? <EmptyPanel /> : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs min-w-[360px]">
-                  <thead className="bg-emerald-50 text-emerald-900 border-b border-emerald-200">
-                    <tr>
-                      <th className="text-left py-2 px-3">Airlines</th>
-                      {opStationAirlineMatrix.columns.map(c => <th key={c} className="text-center py-2 px-2">{c}</th>)}
-                      <th className="text-center py-2 px-2 bg-emerald-100">Grand total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {opStationAirlineMatrix.rows.map(row => (
-                      <tr key={row.id} className="border-b border-gray-100 hover:bg-gray-50 cursor-pointer" onClick={() => openDrilldown(operationalReports.filter(r => normalizeText(r.airlines || r.airline, '-') === row.primary), `Detail Airline: ${row.primary}`)}>
-                        <td className="py-1.5 px-3 font-medium text-gray-800">{row.primary}</td>
-                        {opStationAirlineMatrix.columns.map(c => {
-                          const v = row.values[c] || 0;
-                          return <td key={c} className={`py-1.5 px-2 text-center ${v>0?'bg-emerald-500 text-white font-bold':''}`}>{v || '-'}</td>;
-                        })}
-                        <td className="py-1.5 px-2 text-center font-bold">{row.total}</td>
-                      </tr>
-                    ))}
-                    <tr className="bg-gray-50 border-t-2 border-emerald-200 font-bold">
-                      <td className="py-2 px-3 text-gray-800">Grand total</td>
-                      {opStationAirlineMatrix.columns.map(c => <td key={c} className="py-2 px-2 text-center text-gray-800">{opStationAirlineMatrix.columnTotals[c] || 0}</td>)}
-                      <td className="py-2 px-2 text-center text-gray-800">{opStationAirlineMatrix.grandTotal}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <JoumpaBarTable
+            title="Breakdown of Identified Causes"
+            headerLabel="Case Classification"
+            rows={opCauses}
+            className="h-[23rem]"
+            onRowClick={(row) => openDrilldown(
+              operationalReports.filter((report) => normalizeText(report.case_classification, '-') === row.label),
+              `Detail Causes: ${row.label}`
             )}
-          </HeatmapTableCard>
+          />
+          <JoumpaBarTable
+            title="Root Cause Identification"
+            headerLabel="Identification of Root"
+            rows={opRootCauses}
+            className="h-[23rem]"
+            onRowClick={(row) => openDrilldown(
+              operationalReports.filter((report) => normalizeText(report.identification_of_root, '-') === row.label),
+              `Detail Roots: ${row.label}`
+            )}
+          />
         </div>
 
-        <div className="mt-4">
-          <HeatmapTableCard title="Breakdown of Identified Causes (Detail)">
-            <OpCauseDetailTable data={operationalReports} />
-          </HeatmapTableCard>
-        </div>
-      </SummarySectionCard>
+        <JoumpaPanel title="Breakdown of Identified Causes" className="h-[24rem]" bodyClassName="overflow-hidden p-3">
+          <OpCauseDetailTable data={operationalReports} />
+        </JoumpaPanel>
+      </JoumpaSection>
 
-
-      {/* SECTION 2 */}
-      <SummarySectionCard title="COMPLIMENT FROM OPERATIONAL FEEDBACK REPORT" subtitle="Apresiasi terhadap kualitas pelaksanaan prosedur operasional dan efektivitas service handling sebagai dasar identifikasi elemen kinerja yang perlu dipertahankan">
-        <div className="grid gap-4 xl:grid-cols-[1fr,2fr]">
-          <HeatmapTableCard title="Landside Area">
-            <CategoryBarList data={compLandside.map(d => ({ name: d.label, value: d.value }))} color={CHART_COLORS.emerald} onClick={(item) => openDrilldown(compReports.filter(r => normalizeText(r.identification_of_root, '-') === item.name), `Detail: ${item.name}`)} />
-          </HeatmapTableCard>
-          <HeatmapTableCard title="Landside Area - Detail Root Cause Identification">
+      <JoumpaSection title="COMPLIMENT FROM OPERATIONAL FEEDBACK REPORT">
+        <div className="grid gap-4 xl:grid-cols-[0.82fr_1.38fr]">
+          <JoumpaBarTable
+            title="Landside Area"
+            headerLabel="Identification of Root"
+            rows={compLandside}
+            className="h-[22rem]"
+            onRowClick={(row) => openDrilldown(
+              compReports.filter((report) => normalizeText(report.identification_of_root, '-') === row.label),
+              `Detail: ${row.label}`
+            )}
+          />
+          <JoumpaPanel title="Landside Area - Detail Root Cause Identification" className="h-[22rem]" bodyClassName="overflow-hidden p-3">
             <CompLandsideDetailTable data={compReports} />
-          </HeatmapTableCard>
+          </JoumpaPanel>
         </div>
-      </SummarySectionCard>
+      </JoumpaSection>
 
-
-      {/* SECTION 3 */}
-      <SummarySectionCard title="VOICE OF PASSENGER REPORT" subtitle="Rekap Laporan operasional yang disampaikan bersumber langsung dari penumpang dalam periode pelaporan.">
+      <JoumpaSection title="VOICE OF PASSENGER REPORT">
         {voiceLoading ? <LoadingPanel message="Loading Voice Data..." /> : voiceError ? <ErrorPanel message={voiceError} /> : (
           <>
-            <div className="grid gap-4 xl:grid-cols-2">
-              <ChartCard title="Total Report per Month">
-                {voiceMonthlyStacked.length === 0 ? <EmptyPanel /> : (
-                  <div className="h-[250px]">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={voiceMonthlyStacked} layout="vertical" margin={{ left: 30, right: 30 }}>
-                        <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                        <XAxis type="number" hide />
-                        <YAxis type="category" dataKey="month" axisLine={false} tickLine={false} width={80} />
-                        <Tooltip />
-                        <Legend />
-                        <Bar dataKey="staff" stackId="a" name="Staff Report" fill={CHART_COLORS.emerald} cursor="pointer" onClick={(data: any) => { const month = data.payload?.month || data.month; openVoiceDrilldown(filteredVoice.filter(r => normalizeLower(r.reportType).includes('staff') && monthLabel(parseCalendarDate(r.date||r.timestamp) as Date) === month), `Detail Voice (Staff) in ${month}`); }} />
-                        <Bar dataKey="customer" stackId="a" name="Customer Report" fill={CHART_COLORS.teal} cursor="pointer" onClick={(data: any) => { const month = data.payload?.month || data.month; openVoiceDrilldown(filteredVoice.filter(r => !normalizeLower(r.reportType).includes('staff') && monthLabel(parseCalendarDate(r.date||r.timestamp) as Date) === month), `Detail Voice (Customer) in ${month}`); }}>
-                          <LabelList dataKey="customer" position="right" />
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
+            <div className="grid gap-4 xl:grid-cols-[0.8fr_0.8fr_1.45fr]">
+              <JoumpaStackedBarPanel
+                title="Total Report per Month"
+                rows={voiceMonthlyRows}
+                labelWidth={98}
+                onSegmentClick={(row, type) => openVoiceDrilldown(
+                  filteredVoice.filter((record) => {
+                    const date = parseCalendarDate(record.date || record.timestamp);
+                    const isStaff = normalizeLower(record.reportType).includes('staff');
+                    return Boolean(date && monthLabel(date) === row.label && (type === 'staff' ? isStaff : !isStaff));
+                  }),
+                  `Detail Voice (${type === 'staff' ? 'Staff' : 'Customer'}) in ${row.label}`
                 )}
-              </ChartCard>
-              <ChartCard title="Total Report per Category">
-                {voiceCategoryStacked.length === 0 ? <EmptyPanel /> : (
-                  <div className="h-[250px]">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={voiceCategoryStacked} layout="vertical" margin={{ left: 30, right: 30 }}>
-                        <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                        <XAxis type="number" hide />
-                        <YAxis type="category" dataKey="category" axisLine={false} tickLine={false} width={80} />
-                        <Tooltip />
-                        <Legend />
-                        <Bar dataKey="staff" stackId="a" name="Staff Report" fill={CHART_COLORS.emerald} cursor="pointer" onClick={(data: any) => { const category = data.payload?.category || data.category; openVoiceDrilldown(filteredVoice.filter(r => normalizeLower(r.reportType).includes('staff') && normalizeText(r.category, 'Unknown') === category), `Detail Voice (Staff) for ${category}`); }} />
-                        <Bar dataKey="customer" stackId="a" name="Customer Report" fill={CHART_COLORS.teal} cursor="pointer" onClick={(data: any) => { const category = data.payload?.category || data.category; openVoiceDrilldown(filteredVoice.filter(r => !normalizeLower(r.reportType).includes('staff') && normalizeText(r.category, 'Unknown') === category), `Detail Voice (Customer) for ${category}`); }}>
-                          <LabelList dataKey="customer" position="right" />
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
+              />
+              <JoumpaStackedBarPanel
+                title="Total Report per Category"
+                rows={voiceCategoryRows}
+                labelWidth={112}
+                onSegmentClick={(row, type) => openVoiceDrilldown(
+                  filteredVoice.filter((record) => {
+                    const isStaff = normalizeLower(record.reportType).includes('staff');
+                    return normalizeText(record.category, 'Unknown') === row.label && (type === 'staff' ? isStaff : !isStaff);
+                  }),
+                  `Detail Voice (${type === 'staff' ? 'Staff' : 'Customer'}) for ${row.label}`
                 )}
-              </ChartCard>
+              />
+              <VoiceSummaryTable
+                rows={voiceSummaryMatrix}
+                onRowClick={(row) => openVoiceDrilldown(
+                  filteredVoice.filter((record) => normalizeText(record.reportType, '-') === row.type && normalizeText(record.serviceType, '-') === row.service),
+                  `Detail: ${row.type} - ${row.service}`
+                )}
+              />
             </div>
 
-            <div className="mt-4">
-              <HeatmapTableCard title="Summary Station">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs min-w-[500px]">
-                    <thead className="bg-emerald-50 border-b border-emerald-200 text-left">
-                      <tr>
-                        <th className="py-2 px-3">Report Type</th>
-                        <th className="py-2 px-3">Joumpa Service Type</th>
-                        <th className="py-2 px-3 text-center">Compliment</th>
-                        <th className="py-2 px-3 text-center">Netral</th>
-                        <th className="py-2 px-3 text-center">Irregularity</th>
-                        <th className="py-2 px-3 text-center">Complaint</th>
-                        <th className="py-2 px-3 text-center font-bold">Grand total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {voiceSummaryMatrix.map((row, idx) => {
-                        const prev = voiceSummaryMatrix[idx - 1];
-                        const showType = !prev || prev.type !== row.type;
-                        return (
-                          <tr key={`${row.type}-${row.service}`} className="border-b border-gray-100 hover:bg-gray-50 cursor-pointer" onClick={() => openVoiceDrilldown(filteredVoice.filter(r => normalizeText(r.reportType, '-') === row.type && normalizeText(r.serviceType, '-') === row.service), `Detail: ${row.type} - ${row.service}`)}>
-                            <td className="py-1.5 px-3 font-semibold text-gray-800">{showType ? row.type : ''}</td>
-                            <td className="py-1.5 px-3 text-gray-700">{row.service}</td>
-                            <td className={`py-1.5 px-3 text-center ${row.comp>0?'bg-emerald-400 text-white':''}`}>{row.comp || '-'}</td>
-                            <td className="py-1.5 px-3 text-center">{row.net || '-'}</td>
-                            <td className="py-1.5 px-3 text-center">{row.irreg || '-'}</td>
-                            <td className="py-1.5 px-3 text-center">{row.compl || '-'}</td>
-                            <td className="py-1.5 px-3 text-center font-bold">{row.total}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </HeatmapTableCard>
-            </div>
-
-            <div className="mt-4">
-              <HeatmapTableCard title="Detail Irregularity & Complaint from Customer Joumpa Feedback">
-                <VoiceDetailTable data={voiceIrregCompl} />
-              </HeatmapTableCard>
-            </div>
+            <JoumpaPanel title="Detail Irregularity & Complaint from Customer Joumpa Feedback" className="h-[23rem]" bodyClassName="overflow-hidden p-3">
+              <VoiceDetailTable data={voiceIrregCompl} />
+            </JoumpaPanel>
           </>
         )}
-      </SummarySectionCard>
+      </JoumpaSection>
 
-
-      {/* SECTION 4 */}
-      <SummarySectionCard title="COMPLIMENT FROM VOICE OF PASSENGER REPORT" subtitle="Rekap Laporan operasional yang disampaikan bersumber langsung dari penumpang dalam periode pelaporan.">
+      <JoumpaSection title="COMPLIMENT FROM VOICE OF PASSENGER REPORT">
         {voiceLoading ? <LoadingPanel message="Loading Voice Data..." /> : voiceError ? <ErrorPanel message={voiceError} /> : (
-          <HeatmapTableCard title="Detail Compliment & Netral Customer Joumpa Feedback">
+          <JoumpaPanel title="Detail Compliment & Netral Customer Joumpa Feedback" className="h-[26rem]" bodyClassName="overflow-hidden p-3">
             <VoiceDetailTable data={voiceCompNetral} />
-          </HeatmapTableCard>
+          </JoumpaPanel>
         )}
-      </SummarySectionCard>
+      </JoumpaSection>
 
       <div className="mt-6">
         <LookerQrCard title="Joumpa Service Dashboard Lookers Version" url={joumpaLookerUrl} qrUrl={joumpaLookerQr} />

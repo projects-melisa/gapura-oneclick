@@ -2,9 +2,20 @@
 
 import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
+import {
+  Bar,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import type { Report } from '@/types';
-import { SummarySectionCard } from './summary/SummarySectionCard';
 import { useDrilldown } from '@/components/chart-detail/useDrilldown';
+import { ChartAiAnalysisButton, type ChartAiContext } from '@/components/dashboard/ai/ChartAiAnalysisButton';
+import { SectionAiSummaryInsightButton } from '@/components/dashboard/ai/SectionAiSummaryInsightButton';
 
 interface SummaryReportTabProps {
   reports: Report[];
@@ -44,10 +55,46 @@ type YearComparisonRow = {
   direction: 'improvement' | 'decline' | 'flat' | 'no-baseline';
 };
 
+type AiFeatureHint =
+  | 'forecasting'
+  | 'seasonality'
+  | 'subcategory'
+  | 'rootCause'
+  | 'riskScoring'
+  | 'summarization'
+  | 'similaritySearch'
+  | 'actionRecommendation';
+
+function summaryReportFeatureHints(title: string): AiFeatureHint[] {
+  const normalized = title.toLowerCase();
+  if (normalized.includes('summary category') || normalized.includes('mom') || normalized.includes('yoy')) {
+    return ['forecasting', 'seasonality', 'summarization'];
+  }
+  if (normalized.includes('summary station') || normalized.includes('summary airlines')) {
+    return ['riskScoring', 'seasonality', 'summarization'];
+  }
+  if (normalized.includes('case classification')) {
+    return ['subcategory', 'riskScoring', 'similaritySearch', 'actionRecommendation'];
+  }
+  if (normalized.includes('identification of root')) {
+    return ['rootCause', 'riskScoring', 'similaritySearch', 'actionRecommendation'];
+  }
+  return ['summarization'];
+}
+
+function compactRows<T>(rows: Array<T | null | undefined>): T[] {
+  return rows.filter((row): row is T => Boolean(row));
+}
+
 const CATEGORY_ORDER: string[] = [];
 
-const PIVOT_HEADER = 'bg-[oklch(0.76_0.13_145_/_0.9)] text-[oklch(0.24_0.05_145)]';
-const BORDER = 'border-[oklch(0.84_0.03_145_/_0.85)]';
+const PIVOT_HEADER = 'bg-[#72bf75] text-[#0f2415]';
+const BORDER = 'border-[#8a8a8a]';
+const TABLE_VIEWPORT_CLASS =
+  'h-full min-w-0 overflow-auto overscroll-contain [scrollbar-gutter:stable_both-edges]';
+const TABLE_FRAME_CLASS =
+  'flex h-[22rem] min-w-0 flex-col overflow-hidden border border-[#cfd8ce] bg-white shadow-[0_2px_10px_rgba(15,23,42,0.16)]';
+const TABLE_TITLE_CLASS = 'min-w-0 truncate text-[16px] font-black leading-none tracking-[-0.01em] text-[#1f2a2d]';
 
 function normalizeText(value: unknown, fallback = '-') {
   const normalized = String(value || '').trim();
@@ -162,7 +209,7 @@ function buildCategorySummaryRows(reports: Report[], monthColumns: MonthColumn[]
 
     return {
       id: month.key,
-      label: `${month.label} ${month.year}`,
+      label: month.label,
       values,
       total: monthTotals.get(month.key) || 0,
     };
@@ -280,6 +327,72 @@ function cellShade(value: number, maxValue: number) {
   const ratio = Math.min(1, value / maxValue);
   const alpha = 0.1 + ratio * 0.35;
   return `oklch(0.67 0.16 145 / ${alpha.toFixed(3)})`;
+}
+
+type TrendDirection = 'down' | 'up' | 'auto';
+
+function computeDeltaPct(current: number, previous: number) {
+  if (current === 0 && previous === 0) return null;
+  if (previous === 0) return current > 0 ? 100 : 0;
+  return Math.round((Math.abs(current - previous) / previous) * 100);
+}
+
+function computeRowTrend(
+  row: { values: Record<string, number> },
+  monthColumns: MonthColumn[]
+): { current: number; previous: number; deltaPct: number } | null {
+  if (monthColumns.length < 2) return null;
+
+  const lastMonth = monthColumns[monthColumns.length - 1];
+  const prevMonth = monthColumns[monthColumns.length - 2];
+  const current = row.values[lastMonth.key] || 0;
+  const previous = row.values[prevMonth.key] || 0;
+  const deltaPct = computeDeltaPct(current, previous);
+
+  if (deltaPct === null) return null;
+  return { current, previous, deltaPct };
+}
+
+function isPositiveTrendForLabel(label: string): boolean | null {
+  const lower = label.toLowerCase();
+  if (lower.includes('compliment')) return true;
+  if (lower.includes('irregular') || lower.includes('complaint') || lower.includes('complain')) return false;
+  return null;
+}
+
+function TrendBadge({
+  trend,
+  positiveTrend,
+  rowLabel,
+}: {
+  trend: { current: number; previous: number; deltaPct: number } | null;
+  positiveTrend: TrendDirection;
+  rowLabel?: string;
+}) {
+  if (!trend) return <span className="text-[10px] font-semibold text-[#333]">-</span>;
+
+  const { current, previous, deltaPct } = trend;
+  if (current === previous) return <span className="text-[10px] font-black text-[#333]">→0%</span>;
+
+  const isDown = current < previous;
+  const isUp = current > previous;
+  let isGood: boolean;
+
+  if (positiveTrend === 'down') {
+    isGood = isDown;
+  } else if (positiveTrend === 'up') {
+    isGood = isUp;
+  } else {
+    const labelResult = rowLabel ? isPositiveTrendForLabel(rowLabel) : null;
+    if (labelResult === true) isGood = isUp;
+    else if (labelResult === false) isGood = isDown;
+    else isGood = isDown;
+  }
+
+  const color = isGood ? 'text-[#18833a]' : 'text-[#df2935]';
+  const arrow = isDown ? '↓' : '↑';
+
+  return <span className={`text-[11px] font-black ${color}`}>{arrow}{deltaPct}%</span>;
 }
 
 function buildYearlyMonthRows(
@@ -422,12 +535,10 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
   // Drilldown Hook
   const { openDrilldown, DrilldownRenderer } = useDrilldown();
 
-  const monthColumns = useMemo(() => buildMonthColumns(reports), [reports]);
   const currentYearReports = useMemo(
     () => reports.filter((report) => {
       const month = extractMonthColumn(report);
       const isCurrentYear = month && month.year === 2026;
-      console.log('Report:', report.id, 'Date:', report.date_of_event || report.created_at, 'Extracted month:', month, 'Is 2026:', isCurrentYear);
       return isCurrentYear;
     }),
     [reports]
@@ -436,9 +547,6 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
     () => buildMonthColumns(currentYearReports),
     [currentYearReports]
   );
-  console.log('All monthColumns:', monthColumns);
-  console.log('Current year monthColumns:', currentYearMonthColumns);
-  console.log('Total reports:', reports.length, 'Current year reports:', currentYearReports.length);
   const summaryBranchOptions = useMemo(
     () =>
       Array.from(
@@ -577,16 +685,6 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
     [currentYearReports]
   );
 
-  const airsideReports = useMemo(
-    () => currentYearReports.filter((report) => hasMeaningfulValue(report.apron_area_category)),
-    [currentYearReports]
-  );
-
-  const generalServiceReports = useMemo(
-    () => currentYearReports.filter((report) => hasMeaningfulValue(report.general_category)),
-    [currentYearReports]
-  );
-
   const landsideCategorySummary = useMemo(
     () =>
       buildSingleDimensionRows(
@@ -608,6 +706,11 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
     [landsideReports, currentYearMonthColumns]
   );
 
+  const airsideReports = useMemo(
+    () => currentYearReports.filter((report) => hasMeaningfulValue(report.apron_area_category)),
+    [currentYearReports]
+  );
+
   const airsideCategorySummary = useMemo(
     () =>
       buildSingleDimensionRows(
@@ -627,6 +730,11 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
         (report) => normalizeText(report.apron_area_category)
       ),
     [airsideReports, currentYearMonthColumns]
+  );
+
+  const generalServiceReports = useMemo(
+    () => currentYearReports.filter((report) => hasMeaningfulValue(report.general_category)),
+    [currentYearReports]
   );
 
   const generalServiceCategorySummary = useMemo(
@@ -719,13 +827,33 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
     }
   };
 
+  const sectionAiContext = useMemo(() => ({
+    section: 'Summary Report',
+    title: 'Summary Report',
+    chartType: 'section_summary_report',
+    chartData: [
+      ...categorySummary.rows.map((row) => ({ label: `Category ${row.label}`, value: row.total, values: row.values })),
+      ...stationSummary.rows.slice(0, 12).map((row) => ({ label: `Station ${row.primary} / ${row.secondary || '-'}`, value: row.total, values: row.values })),
+      ...airlineSummary.rows.slice(0, 12).map((row) => ({ label: `Airline ${row.primary} / ${row.secondary || '-'}`, value: row.total, values: row.values })),
+      ...yearComparisonRows.map((row) => ({ label: `YoY ${row.label}`, value: row.current, secondary: `${Math.round(row.deltaPct)}% vs previous year` })),
+    ],
+    featureHints: ['forecasting', 'seasonality', 'riskScoring', 'summarization', 'actionRecommendation'],
+  }), [airlineSummary.rows, categorySummary.rows, stationSummary.rows, yearComparisonRows]);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-7 bg-[#fbfdf8] px-2 py-2 tabular-nums text-[#2f2f2f]">
+      <div className="flex flex-col gap-3 border-t border-[#d8ded7] bg-white/35 px-2 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="h-8 w-[4px] shrink-0 bg-[#007073] shadow-[6px_0_0_#d9911e]" aria-hidden="true" />
+          <h2 className="min-w-0 text-pretty text-[22px] font-black leading-tight tracking-[-0.015em] text-[#007073]">
+            Summary Report
+          </h2>
+        </div>
+        <SectionAiSummaryInsightButton context={sectionAiContext} />
+      </div>
+
       {hasComparableSummaryYears && previousYearSummary && currentYearSummary && previousYear !== null && comparisonCurrentYear !== null ? (
-        <SummarySectionCard
-          title="Report Summary"
-          subtitle=""
-        >
+        <section>
           <AnnualReportSummary
             previousYear={previousYear}
             currentYear={comparisonCurrentYear}
@@ -739,67 +867,55 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             onBranchChange={setSelectedSummaryBranch}
             onAirlineChange={setSelectedSummaryAirline}
           />
-        </SummarySectionCard>
+        </section>
       ) : selectedSummaryBranch !== 'all' || selectedSummaryAirline !== 'all' ? (
-        <SummarySectionCard
-          title="Report Summary"
-          subtitle=""
-        >
-          <div className="rounded-[18px] border border-[oklch(0.88_0.03_145_/_0.9)] bg-white px-5 py-5 text-sm font-semibold text-[var(--text-secondary)]">
-            Filter saat ini tidak memiliki data yang cukup untuk membandingkan dua tahun.
-          </div>
-        </SummarySectionCard>
+        <section className="border border-[#8a8a8a] bg-white px-4 py-3 text-sm font-semibold text-[#333]">
+          Filter saat ini tidak memiliki data yang cukup untuk membandingkan dua tahun.
+        </section>
       ) : null}
 
-      <SummarySectionCard
-        title="Summary Report Overview - Category Station Airlines"
-        subtitle=""
-      >
-        <div className="space-y-5">
+      <SummarySection title="Summary Report Overview - Category Station Airlines">
+        <div className="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-[0.82fr_1.02fr_1.15fr]">
           <CategoryMonthPivotTable
             title="Summary Category"
             categories={categorySummary.categories}
-            rows={categorySummary.rows}
-            columnTotals={categorySummary.columnTotals}
-            grandTotal={categorySummary.grandTotal}
-            onCellClick={handleCategoryCellClick}
-          />
+          rows={categorySummary.rows}
+          columnTotals={categorySummary.columnTotals}
+          grandTotal={categorySummary.grandTotal}
+          scrollable
+          onCellClick={handleCategoryCellClick}
+        />
           <HierarchicalMonthPivotTable
             title="Summary Station"
             primaryHeader="Station"
-            secondaryHeader="Category"
+            secondaryHeader="Report Category"
             monthColumns={currentYearMonthColumns}
             rows={stationSummary.rows}
-            monthTotals={stationSummary.monthTotals}
-            grandTotal={stationSummary.grandTotal}
-            scrollable
-            positiveTrend="auto"
-            onCellClick={(monthKey, primaryValue, secondaryValue) =>
-              handleHierarchicalCellClick('summary-station', monthKey, primaryValue, secondaryValue)
-            }
+          monthTotals={stationSummary.monthTotals}
+          grandTotal={stationSummary.grandTotal}
+          scrollable
+          onCellClick={(monthKey, primaryValue, secondaryValue) =>
+            handleHierarchicalCellClick('summary-station', monthKey, primaryValue, secondaryValue)
+          }
           />
           <HierarchicalMonthPivotTable
             title="Summary Airlines"
             primaryHeader="Airlines"
-            secondaryHeader="Category"
+            secondaryHeader="Report Category"
             monthColumns={currentYearMonthColumns}
             rows={airlineSummary.rows}
-            monthTotals={airlineSummary.monthTotals}
-            grandTotal={airlineSummary.grandTotal}
-            scrollable
-            positiveTrend="auto"
-            onCellClick={(monthKey, primaryValue, secondaryValue) =>
-              handleHierarchicalCellClick('summary-airlines', monthKey, primaryValue, secondaryValue)
-            }
+          monthTotals={airlineSummary.monthTotals}
+          grandTotal={airlineSummary.grandTotal}
+          scrollable
+          onCellClick={(monthKey, primaryValue, secondaryValue) =>
+            handleHierarchicalCellClick('summary-airlines', monthKey, primaryValue, secondaryValue)
+          }
           />
         </div>
-      </SummarySectionCard>
+      </SummarySection>
 
-      <SummarySectionCard
-        title="Summary Report Case Classification and Identification of Root"
-        subtitle=""
-      >
-        <div className="space-y-5">
+      <SummarySection title="Summary Report Case Classification and Identification of Root">
+        <div className="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-2">
           <SingleDimensionMonthPivotTable
             title="Report Case Classification"
             primaryHeader="Case Classification"
@@ -814,7 +930,7 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             }
           />
           <SingleDimensionMonthPivotTable
-            title="Report Identification of Root"
+            title="Report identification of Root"
             primaryHeader="Identification of Root"
             monthColumns={currentYearMonthColumns}
             rows={rootCauseSummary.rows}
@@ -827,13 +943,10 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             }
           />
         </div>
-      </SummarySectionCard>
+      </SummarySection>
 
-      <SummarySectionCard
-        title="Summary Report Landside Area Category"
-        subtitle=""
-      >
-        <div className="space-y-5">
+      <SummarySection title="Summary Report Landside Area Category">
+        <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]">
           <SingleDimensionMonthPivotTable
             title="Report Landside Category Area"
             primaryHeader="Terminal Area Category"
@@ -862,13 +975,10 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             }
           />
         </div>
-      </SummarySectionCard>
+      </SummarySection>
 
-      <SummarySectionCard
-        title="Summary Report Airside Area Category"
-        subtitle=""
-      >
-        <div className="space-y-5">
+      <SummarySection title="Summary Report Airside/Apron Area Category">
+        <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]">
           <SingleDimensionMonthPivotTable
             title="Report Airside Category Area"
             primaryHeader="Apron Area Category"
@@ -897,13 +1007,10 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             }
           />
         </div>
-      </SummarySectionCard>
+      </SummarySection>
 
-      <SummarySectionCard
-        title="Summary Report General Service Category"
-        subtitle=""
-      >
-        <div className="space-y-5">
+      <SummarySection title="Summary Report General Service Category">
+        <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]">
           <SingleDimensionMonthPivotTable
             title="Report General Service"
             primaryHeader="General Category"
@@ -932,10 +1039,190 @@ export function SummaryReportTab({ reports }: SummaryReportTabProps) {
             }
           />
         </div>
-      </SummarySectionCard>
+      </SummarySection>
 
       {/* Drilldown Drawer */}
       <DrilldownRenderer />
+    </div>
+  );
+}
+
+function SummarySection({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-3 border-t border-[#d8ded7] bg-white/35 px-2 py-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="h-8 w-[4px] shrink-0 bg-[#007073] shadow-[6px_0_0_#d9911e]" aria-hidden="true" />
+        <h2 className="min-w-0 text-pretty text-[22px] font-black leading-tight tracking-[-0.015em] text-[#007073]">
+          {title}
+        </h2>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function AnnualMetricStrip({
+  previousYear,
+  currentYear,
+  previousRows,
+  currentRows,
+  comparisonRows,
+}: {
+  previousYear: number;
+  currentYear: number;
+  previousRows: YearlyCategoryMonthRow[];
+  currentRows: YearlyCategoryMonthRow[];
+  comparisonRows: YearComparisonRow[];
+}) {
+  const previousTotal = previousRows.reduce((sum, row) => sum + row.total, 0);
+  const currentTotal = currentRows.reduce((sum, row) => sum + row.total, 0);
+  const activeMonths = currentRows.filter((row) => row.total > 0).length;
+  const peakMonth = currentRows.reduce<YearlyCategoryMonthRow | null>(
+    (peak, row) => (!peak || row.total > peak.total ? row : peak),
+    null
+  );
+  const totalComparison = comparisonRows.find((row) => row.id === 'total');
+  const isLower = currentTotal < previousTotal;
+  const deltaLabel = totalComparison
+    ? `${isLower ? '↓' : currentTotal > previousTotal ? '↑' : '→'}${Math.round(totalComparison.deltaPct)}%`
+    : '-';
+
+  const items = [
+    {
+      label: String(currentYear),
+      value: currentTotal,
+      detail: 'current total',
+      tone: 'text-[#007073]',
+    },
+    {
+      label: String(previousYear),
+      value: previousTotal,
+      detail: 'previous total',
+      tone: 'text-[#324047]',
+    },
+    {
+      label: 'YoY',
+      value: deltaLabel,
+      detail: isLower ? 'lower volume' : 'higher volume',
+      tone: isLower ? 'text-[#18833a]' : 'text-[#df2935]',
+    },
+    {
+      label: 'Peak',
+      value: peakMonth ? peakMonth.monthLabel : '-',
+      detail: `${activeMonths}/12 active months`,
+      tone: 'text-[#8a5a00]',
+    },
+  ];
+
+  return (
+    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+      {items.map((item) => (
+        <div
+          key={item.label}
+          className="min-w-0 border border-[#cfd8ce] bg-white px-3 py-2 shadow-[0_1px_4px_rgba(15,23,42,0.08)]"
+        >
+          <div className="text-[0.58rem] font-black uppercase tracking-[0.16em] text-[#61706a]">
+            {item.label}
+          </div>
+          <div className={`mt-1 truncate text-[1.35rem] font-black leading-none ${item.tone}`}>
+            {item.value}
+          </div>
+          <div className="mt-1 truncate text-[0.68rem] font-bold uppercase tracking-[0.08em] text-[#6a756e]">
+            {item.detail}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function YearTrendChartPanel({
+  previousYear,
+  currentYear,
+  previousRows,
+  currentRows,
+}: {
+  previousYear: number;
+  currentYear: number;
+  previousRows: YearlyCategoryMonthRow[];
+  currentRows: YearlyCategoryMonthRow[];
+}) {
+  const chartData = currentRows.map((row, index) => ({
+    month: row.monthLabel,
+    [String(previousYear)]: previousRows[index]?.total || 0,
+    [String(currentYear)]: row.total,
+  }));
+
+  return (
+    <div className={TABLE_FRAME_CLASS}>
+      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[#d7ded2] bg-[#fbfdf8] px-2">
+        <h3 className={TABLE_TITLE_CLASS}>Monthly Total Trend</h3>
+        <ChartAiAnalysisButton
+          context={{
+            section: 'Summary Report',
+            chartTitle: `Monthly Trend ${previousYear} vs ${currentYear}`,
+            chartType: 'monthly_trend_combo_chart',
+            chartData,
+            featureHints: summaryReportFeatureHints(`Monthly Trend ${previousYear} vs ${currentYear}`),
+          }}
+        />
+      </div>
+      <div className="sr-only">
+        Monthly total trend chart comparing {previousYear} and {currentYear}.
+      </div>
+      <div className="min-h-0 flex-1 px-2 pb-2 pt-2">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart
+            accessibilityLayer
+            data={chartData}
+            margin={{ top: 10, right: 10, bottom: 0, left: -8 }}
+            role="img"
+            aria-label={`Monthly total trend comparing ${previousYear} and ${currentYear}`}
+          >
+            <CartesianGrid stroke="#dce5dc" strokeDasharray="3 3" vertical={false} />
+            <XAxis
+              dataKey="month"
+              tick={{ fill: '#3f4742', fontSize: 10, fontWeight: 700 }}
+              axisLine={{ stroke: '#aeb8ad' }}
+              tickLine={false}
+            />
+            <YAxis
+              allowDecimals={false}
+              tick={{ fill: '#3f4742', fontSize: 10, fontWeight: 700 }}
+              axisLine={{ stroke: '#aeb8ad' }}
+              tickLine={false}
+              width={34}
+            />
+            <Tooltip
+              cursor={{ fill: 'rgba(0,112,115,0.08)' }}
+              contentStyle={{
+                border: '1px solid #b9c9b6',
+                borderRadius: 0,
+                boxShadow: '0 8px 20px rgba(15,23,42,0.12)',
+                fontSize: 12,
+                fontWeight: 700,
+              }}
+              labelStyle={{ color: '#007073', fontWeight: 900 }}
+            />
+            <Bar dataKey={String(previousYear)} name={String(previousYear)} fill="#c5d5cb" barSize={12} radius={[2, 2, 0, 0]} />
+            <Line
+              type="monotone"
+              dataKey={String(currentYear)}
+              name={String(currentYear)}
+              stroke="#007073"
+              strokeWidth={2.4}
+              dot={{ r: 2.5, fill: '#007073', strokeWidth: 0 }}
+              activeDot={{ r: 5, fill: '#007073', stroke: '#ffffff', strokeWidth: 2 }}
+            />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
     </div>
   );
 }
@@ -966,15 +1253,17 @@ function AnnualReportSummary({
   onAirlineChange: (value: string) => void;
 }) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 border border-[#d7ded2] border-l-4 border-l-[#007073] bg-[#fdfefa] px-3 py-3 shadow-[0_2px_12px_rgba(15,23,42,0.1)]">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div className="flex items-center gap-3">
-          <span className="h-11 w-[5px] rounded-full bg-[linear-gradient(180deg,oklch(0.68_0.18_160),oklch(0.58_0.19_145))]" />
           <div className="space-y-1">
-            <div className="flex items-center gap-2.5 text-[0.64rem] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-              <span className="rounded-full bg-[var(--surface-2)] px-2.5 py-0.5">Periode</span>
+            <div className="flex items-center gap-2.5 text-[0.64rem] font-black uppercase tracking-[0.16em] text-[#444]">
+              <span className="border border-[#8a8a8a] bg-white px-2.5 py-0.5 shadow-[inset_0_-2px_0_rgba(0,112,115,0.12)]">Periode</span>
               <span>{previousYear} &amp; {currentYear}</span>
             </div>
+            <h2 className="text-pretty text-[22px] font-black leading-tight tracking-[-0.015em] text-[#007073]">
+              MoM &amp; YoY Report Summary
+            </h2>
           </div>
         </div>
 
@@ -986,7 +1275,7 @@ function AnnualReportSummary({
             <select
               value={selectedBranch}
               onChange={(event) => onBranchChange(event.target.value)}
-              className="h-10 rounded-xl border border-[oklch(0.88_0.03_145_/_0.9)] bg-white px-3 text-sm font-semibold text-[var(--text-primary)] outline-none transition focus:border-[oklch(0.68_0.18_160)]"
+              className="h-9 border border-[#8a8a8a] bg-white px-3 text-sm font-semibold text-[#333] outline-none transition-[border-color,box-shadow] focus:border-[#007073] focus-visible:ring-2 focus-visible:ring-[#007073]/25"
             >
               <option value="all">All Branch</option>
               {branchOptions.map((branch) => (
@@ -1004,7 +1293,7 @@ function AnnualReportSummary({
             <select
               value={selectedAirline}
               onChange={(event) => onAirlineChange(event.target.value)}
-              className="h-10 rounded-xl border border-[oklch(0.88_0.03_145_/_0.9)] bg-white px-3 text-sm font-semibold text-[var(--text-primary)] outline-none transition focus:border-[oklch(0.68_0.18_160)]"
+              className="h-9 border border-[#8a8a8a] bg-white px-3 text-sm font-semibold text-[#333] outline-none transition-[border-color,box-shadow] focus:border-[#007073] focus-visible:ring-2 focus-visible:ring-[#007073]/25"
             >
               <option value="all">All Airlines</option>
               {airlineOptions.map((airline) => (
@@ -1017,16 +1306,32 @@ function AnnualReportSummary({
         </div>
       </div>
 
+      <AnnualMetricStrip
+        previousYear={previousYear}
+        currentYear={currentYear}
+        previousRows={previousRows}
+        currentRows={currentRows}
+        comparisonRows={comparisonRows}
+      />
+
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <YearCategorySummaryTable year={previousYear} rows={previousRows} />
         <YearCategorySummaryTable year={currentYear} rows={currentRows} />
       </div>
 
-      <YearImprovementSummaryTable
-        previousYear={previousYear}
-        currentYear={currentYear}
-        rows={comparisonRows}
-      />
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,0.58fr)_minmax(0,0.42fr)]">
+        <YearImprovementSummaryTable
+          previousYear={previousYear}
+          currentYear={currentYear}
+          rows={comparisonRows}
+        />
+        <YearTrendChartPanel
+          previousYear={previousYear}
+          currentYear={currentYear}
+          previousRows={previousRows}
+          currentRows={currentRows}
+        />
+      </div>
     </div>
   );
 }
@@ -1039,41 +1344,61 @@ function YearCategorySummaryTable({
   rows: YearlyCategoryMonthRow[];
 }) {
   return (
-    <div className="overflow-hidden rounded-[22px] border border-[oklch(0.88_0.03_145_/_0.9)] bg-[linear-gradient(180deg,oklch(0.995_0.01_145),white)] shadow-[0_18px_40px_-30px_rgba(15,23,42,0.16)]">
-      <div className="border-b border-[oklch(0.9_0.02_145_/_0.8)] bg-[oklch(0.985_0.01_145)] px-4 py-3 text-center">
-        <h4 className="text-[1.02rem] font-black tracking-[0.16em] text-[var(--text-primary)]">{year}</h4>
+    <div className={TABLE_FRAME_CLASS}>
+      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[#d7ded2] bg-[#fbfdf8] px-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="h-4 w-[3px] shrink-0 bg-[#d9911e]" aria-hidden="true" />
+          <h4 className={TABLE_TITLE_CLASS}>{year}</h4>
+        </div>
+        <ChartAiAnalysisButton
+          context={{
+            section: 'Summary Report',
+            chartTitle: `MoM ${year}`,
+            chartType: 'year_month_category_table',
+            chartData: rows,
+            featureHints: summaryReportFeatureHints(`MoM ${year}`),
+          }}
+        />
       </div>
-      <div className="overflow-auto">
-        <table className="min-w-full border-separate border-spacing-0 text-[10px] sm:text-[11px]">
-          <thead>
+      <div className={TABLE_VIEWPORT_CLASS}>
+        <table className="w-full min-w-[760px] border-collapse text-[10px] sm:text-[11px]">
+          <thead className="sticky top-0 z-20">
             <tr className={PIVOT_HEADER}>
-              <th className="rounded-tl-[16px] border-r border-[oklch(0.84_0.03_145_/_0.4)] px-3 py-2.5 text-left text-[0.72rem] font-black uppercase tracking-[0.12em]">Month</th>
-              <th className="border-r border-[oklch(0.84_0.03_145_/_0.4)] px-3 py-2.5 text-center text-[0.72rem] font-black uppercase tracking-[0.12em]">Irregularity</th>
-              <th className="border-r border-[oklch(0.84_0.03_145_/_0.4)] px-3 py-2.5 text-center text-[0.72rem] font-black uppercase tracking-[0.12em]">Complaint</th>
-              <th className="border-r border-[oklch(0.84_0.03_145_/_0.4)] px-3 py-2.5 text-center text-[0.72rem] font-black uppercase tracking-[0.12em]">Compliment</th>
-              <th className="rounded-tr-[16px] px-3 py-2.5 text-center text-[0.72rem] font-black uppercase tracking-[0.12em]">Total</th>
+              <th className="border border-[#6f6f6f] px-3 py-2 text-left text-[0.72rem] font-black">Month</th>
+              <th className="border border-[#6f6f6f] px-3 py-2 text-center text-[0.72rem] font-black">Irregularity</th>
+              <th className="border border-[#6f6f6f] px-3 py-2 text-center text-[0.72rem] font-black">Complaint</th>
+              <th className="border border-[#6f6f6f] px-3 py-2 text-center text-[0.72rem] font-black">Compliment</th>
+              <th className="border border-[#6f6f6f] px-3 py-2 text-center text-[0.72rem] font-black">Total</th>
+              <th className="border border-[#6f6f6f] px-3 py-2 text-center text-[0.72rem] font-black uppercase tracking-[0.16em]">VS PREV MO</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
+            {rows.map((row, index) => {
+              const previous = index > 0 ? rows[index - 1].total : 0;
+              const deltaPct = index > 0 ? computeDeltaPct(row.total, previous) : null;
+              const trend = deltaPct === null ? null : { current: row.total, previous, deltaPct };
+              return (
               <tr key={row.id} className="hover:bg-[var(--surface-2)]/45">
-                <td className={`border-b ${BORDER} px-3 py-2.5 font-black uppercase tracking-[0.08em] text-[oklch(0.5_0.04_250)]`}>
+                <td className={`border ${BORDER} px-3 py-2 font-black uppercase tracking-[0.08em] text-[#333]`}>
                   {row.monthLabel}
                 </td>
-                <td className={`border-b ${BORDER} px-3 py-2.5 text-center text-[0.98rem] font-medium text-[oklch(0.38_0.04_250)]`}>
+                <td className={`border ${BORDER} px-3 py-2 text-center text-[0.98rem] font-medium text-[#333]`}>
                   {row.irregularity > 0 ? row.irregularity : '-'}
                 </td>
-                <td className={`border-b ${BORDER} px-3 py-2.5 text-center text-[0.98rem] font-medium text-[oklch(0.38_0.04_250)]`}>
+                <td className={`border ${BORDER} px-3 py-2 text-center text-[0.98rem] font-medium text-[#333]`}>
                   {row.complaint > 0 ? row.complaint : '-'}
                 </td>
-                <td className={`border-b ${BORDER} px-3 py-2.5 text-center text-[0.98rem] font-black text-[oklch(0.66_0.19_245)]`}>
+                <td className={`border ${BORDER} px-3 py-2 text-center text-[0.98rem] font-black text-[#333]`}>
                   {row.compliment > 0 ? row.compliment : '-'}
                 </td>
-                <td className={`border-b ${BORDER} px-3 py-2.5 text-center text-[1rem] font-black text-[var(--text-primary)]`}>
+                <td className={`border ${BORDER} px-3 py-2 text-center text-[1rem] font-black text-[#222]`}>
                   {row.total > 0 ? row.total : '-'}
                 </td>
+                <td className={`border ${BORDER} px-3 py-2 text-center`}>
+                  <TrendBadge trend={trend} positiveTrend="down" rowLabel="total" />
+                </td>
               </tr>
-            ))}
+            );})}
           </tbody>
         </table>
       </div>
@@ -1091,17 +1416,33 @@ function YearImprovementSummaryTable({
   rows: YearComparisonRow[];
 }) {
   return (
-    <div className="overflow-hidden rounded-[22px] border border-[oklch(0.88_0.03_145_/_0.9)] bg-[linear-gradient(180deg,oklch(0.995_0.01_145),white)] shadow-[0_18px_40px_-30px_rgba(15,23,42,0.16)]">
-      <table className="min-w-full border-separate border-spacing-0 text-[10px] sm:text-[11px]">
-        <thead>
+    <div className={TABLE_FRAME_CLASS}>
+      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[#d7ded2] bg-[#fbfdf8] px-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="h-4 w-[3px] shrink-0 bg-[#d9911e]" aria-hidden="true" />
+          <h3 className={TABLE_TITLE_CLASS}>Full-Year Comparison</h3>
+        </div>
+        <ChartAiAnalysisButton
+          context={{
+            section: 'Summary Report',
+            chartTitle: `YoY ${previousYear} vs ${currentYear}`,
+            chartType: 'year_comparison_table',
+            chartData: rows,
+            featureHints: summaryReportFeatureHints(`YoY ${previousYear} vs ${currentYear}`),
+          }}
+        />
+      </div>
+      <div className={TABLE_VIEWPORT_CLASS}>
+      <table className="w-full min-w-[760px] border-collapse text-[10px] sm:text-[11px]">
+        <thead className="sticky top-0 z-20">
           <tr className={PIVOT_HEADER}>
-            <th className="px-5 py-3 text-left text-[0.72rem] font-black uppercase tracking-[0.12em]">Category</th>
-            <th className="px-3 py-3 text-right text-[0.72rem] font-black uppercase tracking-[0.12em]">{previousYear}</th>
-            <th className="px-3 py-3 text-right text-[0.72rem] font-black uppercase tracking-[0.12em]">{currentYear}</th>
-            <th className="px-5 py-3 text-right text-[0.72rem] font-black uppercase tracking-[0.12em]">Improvement</th>
+            <th className="border border-[#6f6f6f] px-5 py-2 text-left text-[0.72rem] font-black">Category</th>
+            <th className="border border-[#6f6f6f] px-3 py-2 text-right text-[0.72rem] font-black">{previousYear}</th>
+            <th className="border border-[#6f6f6f] px-3 py-2 text-right text-[0.72rem] font-black">{currentYear}</th>
+            <th className="border border-[#6f6f6f] px-5 py-2 text-right text-[0.72rem] font-black">YoY</th>
           </tr>
-          <tr className="bg-[oklch(0.985_0.01_145)]">
-            <th className="border-b border-[oklch(0.9_0.02_145_/_0.8)] px-5 py-1.5 text-left text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[var(--text-secondary)]" colSpan={4}>
+          <tr className="bg-white">
+            <th className="border border-[#8a8a8a] px-5 py-1.5 text-left text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#444]" colSpan={4}>
               Full-year comparison: {previousYear} vs {currentYear}
             </th>
           </tr>
@@ -1116,11 +1457,11 @@ function YearImprovementSummaryTable({
             let bgClass: string;
 
             if (row.direction === 'flat') {
-              tone = 'text-white/70';
+              tone = 'text-[#333]';
               icon = '→';
               bgClass = 'bg-slate-100';
             } else if (row.direction === 'no-baseline') {
-              tone = 'text-white/70';
+              tone = 'text-[#333]';
               icon = '→';
               bgClass = 'bg-slate-100';
             } else {
@@ -1146,18 +1487,18 @@ function YearImprovementSummaryTable({
             return (
               <tr
                 key={row.id}
-                className={`${rowBackground} hover:bg-[var(--surface-2)]/45`}
+                className={`${rowBackground} hover:bg-[#eef7ef]`}
               >
-                <td className="border-b border-[oklch(0.9_0.02_145_/_0.8)] px-5 py-4 text-[0.98rem] font-black text-[var(--text-primary)]">
+                <td className="border border-[#8a8a8a] px-5 py-3 text-[0.98rem] font-black text-[#222]">
                   {row.label}
                 </td>
-                <td className="border-b border-[oklch(0.9_0.02_145_/_0.8)] px-3 py-4 text-right text-[0.98rem] font-black text-[var(--text-secondary)]">
+                <td className="border border-[#8a8a8a] px-3 py-3 text-right text-[0.98rem] font-black text-[#444]">
                   {row.previous}
                 </td>
-                <td className="border-b border-[oklch(0.9_0.02_145_/_0.8)] px-3 py-4 text-right text-[0.98rem] font-black text-[var(--text-primary)]">
+                <td className="border border-[#8a8a8a] px-3 py-3 text-right text-[0.98rem] font-black text-[#222]">
                   {row.current}
                 </td>
-                <td className="border-b border-[oklch(0.9_0.02_145_/_0.8)] px-5 py-4 text-right">
+                <td className="border border-[#8a8a8a] px-5 py-3 text-right">
                   <span className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[0.82rem] font-black ${tone} ${bgClass}`}>
                     <span>{icon}</span>
                     <span>{row.direction === 'no-baseline' ? 'N/A' : `${Math.round(row.deltaPct)}%`}</span>
@@ -1168,96 +1509,8 @@ function YearImprovementSummaryTable({
           })}
         </tbody>
       </table>
+      </div>
     </div>
-  );
-}
-
-type TrendDirection = 'down' | 'up' | 'auto';
-
-function computeRowTrend(
-  row: { values: Record<string, number> },
-  monthColumns: MonthColumn[]
-): { current: number; previous: number; deltaPct: number; prevMonthLabel: string } | null {
-  if (monthColumns.length < 2) return null;
-
-  const lastMonth = monthColumns[monthColumns.length - 1];
-  const prevMonth = monthColumns[monthColumns.length - 2];
-
-  const current = row.values[lastMonth.key] || 0;
-  const previous = row.values[prevMonth.key] || 0;
-
-  if (current === 0 && previous === 0) return null;
-
-  const deltaPct = previous === 0 ? (current > 0 ? 100 : 0) : Math.round((Math.abs(current - previous) / previous) * 100);
-
-  return {
-    current,
-    previous,
-    deltaPct,
-    prevMonthLabel: `${prevMonth.label} ${prevMonth.year}`,
-  };
-}
-
-function isPositiveTrendForLabel(label: string): boolean | null {
-  const lower = label.toLowerCase();
-  if (lower.includes('compliment')) return true;
-  if (lower.includes('irregular') || lower.includes('complaint') || lower.includes('complain')) return false;
-  return null;
-}
-
-function TrendBadge({
-  trend,
-  positiveTrend,
-  rowLabel,
-}: {
-  trend: { current: number; previous: number; deltaPct: number; prevMonthLabel: string } | null;
-  positiveTrend: TrendDirection;
-  rowLabel?: string;
-}) {
-  if (!trend) return <span className="text-[8px] text-[var(--text-muted)]">-</span>;
-
-  const { current, previous, deltaPct, prevMonthLabel } = trend;
-  const isDown = current < previous;
-  const isUp = current > previous;
-  const isFlat = current === previous;
-
-  if (isFlat) {
-    return (
-      <span
-        className="inline-flex items-center gap-1 text-[8px] font-bold text-[var(--text-muted)]"
-        title={`vs ${prevMonthLabel}: no change (${current} = ${previous})`}
-      >
-        → 0%
-      </span>
-    );
-  }
-
-  let isGood: boolean;
-  if (positiveTrend === 'down') {
-    isGood = isDown;
-  } else if (positiveTrend === 'up') {
-    isGood = isUp;
-  } else {
-    const labelResult = rowLabel ? isPositiveTrendForLabel(rowLabel) : null;
-    if (labelResult === true) isGood = isUp;
-    else if (labelResult === false) isGood = isDown;
-    else isGood = isDown;
-  }
-
-  const color = isGood
-    ? 'text-[oklch(0.55_0.15_145)]'
-    : 'text-[oklch(0.58_0.2_25)]';
-
-  const arrow = isDown ? '↓' : '↑';
-  const directionWord = isDown ? 'turun' : 'naik';
-
-  return (
-    <span
-      className={`inline-flex items-center gap-0.5 text-[8px] font-black ${color}`}
-      title={`vs ${prevMonthLabel}: ${directionWord} dari ${previous} → ${current} (${deltaPct}%)`}
-    >
-      {arrow}{deltaPct}%
-    </span>
   );
 }
 
@@ -1271,7 +1524,6 @@ function SingleDimensionMonthPivotTable({
   compact = false,
   onCellClick,
   scrollable = false,
-  positiveTrend = 'down',
 }: {
   title: string;
   primaryHeader: string;
@@ -1282,63 +1534,77 @@ function SingleDimensionMonthPivotTable({
   compact?: boolean;
   onCellClick?: (monthKey: string, primaryValue: string) => void;
   scrollable?: boolean;
-  positiveTrend?: TrendDirection;
 }) {
-  const maxValue = Math.max(1, ...rows.flatMap((row) => monthColumns.map((month) => row.values[month.key] || 0)));
+  const safeRows = compactRows(rows);
+  const maxValue = Math.max(1, ...safeRows.flatMap((row) => monthColumns.map((month) => row.values[month.key] || 0)));
   const cellPadding = compact ? 'px-1.5 py-1' : 'px-2 py-1.5';
   const tableText = compact ? 'text-[9px] sm:text-[10px]' : 'text-[10px] sm:text-[11px]';
 
   function getPrimaryRowSpan(rowIndex: number) {
-    const primary = rows[rowIndex]?.primary;
+    const primary = safeRows[rowIndex]?.primary;
     if (!primary) return 1;
 
     let span = 1;
-    for (let nextIndex = rowIndex + 1; nextIndex < rows.length; nextIndex += 1) {
-      if (rows[nextIndex].primary !== primary) break;
+    for (let nextIndex = rowIndex + 1; nextIndex < safeRows.length; nextIndex += 1) {
+      if (safeRows[nextIndex].primary !== primary) break;
       span += 1;
     }
 
     return span;
   }
 
-  const stickyHeader = scrollable ? 'sticky top-0 z-10' : '';
+  const stickyBand = scrollable ? 'sticky top-0 z-20' : '';
+  const stickyLabels = scrollable ? 'sticky top-[2.05rem] z-20' : '';
 
   return (
-    <TableShell title={title} scrollable={scrollable}>
-      <div className="overflow-auto" style={scrollable ? { maxHeight: 'calc(11 * 2.25rem)' } : undefined}>
-        <table className={`min-w-full border-separate border-spacing-0 ${tableText}`}>
+    <TableShell
+      title={title}
+      scrollable={scrollable}
+      aiContext={{
+        section: 'Summary Report',
+        chartTitle: title,
+        chartType: 'month_pivot',
+        chartData: safeRows.map((row) => ({ name: row.primary, value: row.total, values: row.values })),
+        featureHints: summaryReportFeatureHints(title),
+      }}
+    >
+      {safeRows.length === 0 ? (
+        <EmptyTableState label={title} />
+      ) : (
+      <div className={TABLE_VIEWPORT_CLASS}>
+        <table className={`w-full min-w-[860px] border-collapse ${tableText}`}>
           <thead>
-            <tr className={`${PIVOT_HEADER} ${stickyHeader}`}>
-              <th className={`border-b ${BORDER} px-3 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em]`} colSpan={monthColumns.length + 3}>
-                Date of Event (Month) / Record Count
+            <tr className={`${PIVOT_HEADER} ${stickyBand}`}>
+              <th className={`border ${BORDER} px-3 py-2 text-right text-[10px] font-black`} colSpan={monthColumns.length + 3}>
+                Date of Event (Date) / Record Count
               </th>
             </tr>
-            <tr className={`bg-white ${stickyHeader}`}>
-              <th className={`border-b ${BORDER} ${cellPadding} text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]`}>
+            <tr className={`bg-white ${stickyLabels}`}>
+              <th className={`border ${BORDER} ${cellPadding} text-left text-[10px] font-normal text-[#333]`}>
                 {primaryHeader}
               </th>
               {monthColumns.map((month) => (
-                <th key={month.key} className={`border-b ${BORDER} ${cellPadding} text-center text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap`}>
-                  {month.label} {month.year}
+                <th key={month.key} className={`border ${BORDER} ${cellPadding} text-center text-[10px] font-normal text-[#333] whitespace-nowrap`}>
+                  {month.label}
                 </th>
               ))}
-              <th className={`border-b ${BORDER} ${cellPadding} text-right text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap`}>
+              <th className={`border ${BORDER} ${cellPadding} text-right text-[10px] font-black text-[#333] whitespace-nowrap`}>
                 Grand total
               </th>
-              <th className={`border-b ${BORDER} ${cellPadding} text-center text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap`} title="Perbandingan bulan terakhir vs bulan sebelumnya">
-                vs Prev Mo
+              <th className={`border ${BORDER} ${cellPadding} text-center text-[10px] font-black uppercase tracking-[0.16em] text-[#111] whitespace-nowrap`}>
+                VS PREV MO
               </th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, index) => {
-              const showPrimary = index === 0 || rows[index - 1].primary !== row.primary;
+            {safeRows.map((row, index) => {
+              const showPrimary = index === 0 || safeRows[index - 1].primary !== row.primary;
               const primaryRowSpan = showPrimary ? getPrimaryRowSpan(index) : 0;
               const trend = computeRowTrend(row, monthColumns);
               return (
-              <tr key={row.id} className="hover:bg-[var(--surface-2)]/50">
+              <tr key={row.id} className="hover:bg-[#eef7ef]">
                 {showPrimary ? (
-                  <td rowSpan={primaryRowSpan} className={`border-b ${BORDER} ${cellPadding} align-top font-semibold text-[var(--text-primary)] ${compact ? 'max-w-[220px]' : ''}`}>
+                  <td rowSpan={primaryRowSpan} className={`border ${BORDER} ${cellPadding} align-top font-semibold text-[#333] ${compact ? 'max-w-[420px]' : ''}`}>
                     {row.primary}
                   </td>
                 ) : null}
@@ -1348,7 +1614,7 @@ function SingleDimensionMonthPivotTable({
                   return (
                     <td
                       key={`${row.id}-${month.key}`}
-                      className={`border-b ${BORDER} ${cellPadding} text-center font-semibold text-[var(--text-primary)] ${isClickable ? 'cursor-pointer hover:scale-110 hover:shadow-lg hover:z-10 hover:ring-2 hover:ring-[var(--brand-primary)]/30 transition-all duration-200' : ''}`}
+                      className={`border ${BORDER} ${cellPadding} text-center font-semibold text-[#333] ${isClickable ? 'cursor-pointer transition-[transform,box-shadow,ring-color] duration-200 hover:z-10 hover:scale-110 hover:shadow-lg hover:ring-2 hover:ring-[#007073]/30' : ''}`}
                       style={{ backgroundColor: cellShade(value, maxValue) }}
                       onClick={() => isClickable && onCellClick(month.key, row.primary)}
                       title={`${row.primary} - ${month.label} ${month.year}: ${value} records`}
@@ -1357,30 +1623,30 @@ function SingleDimensionMonthPivotTable({
                     </td>
                   );
                 })}
-                <td className={`border-b ${BORDER} ${cellPadding} text-right font-black text-[var(--text-primary)] whitespace-nowrap`}>{row.total}</td>
-                <td className={`border-b ${BORDER} ${cellPadding} text-center whitespace-nowrap`}>
-                  <TrendBadge trend={trend} positiveTrend={positiveTrend} rowLabel={row.primary} />
+                <td className={`border ${BORDER} ${cellPadding} text-right font-black text-[#222] whitespace-nowrap`}>{row.total}</td>
+                <td className={`border ${BORDER} ${cellPadding} text-center whitespace-nowrap`}>
+                  <TrendBadge trend={trend} positiveTrend="down" rowLabel={row.primary} />
                 </td>
               </tr>
             );})}
           </tbody>
-          <tfoot>
+          <tfoot className="sticky bottom-0 z-10 shadow-[0_-1px_0_#8a8a8a]">
             <tr className="bg-white">
-              <td className={`border-t ${BORDER} px-3 py-2 font-black text-[var(--text-primary)]`}>
+              <td className={`border ${BORDER} px-3 py-2 font-black text-[#222]`}>
                 Grand total
               </td>
               {monthColumns.map((month) => (
-                <td key={month.key} className={`border-t ${BORDER} px-3 py-2 text-center font-black text-[var(--text-primary)]`}>
+                <td key={month.key} className={`border ${BORDER} px-3 py-2 text-center font-black text-[#222]`}>
                   {monthTotals[month.key] || '-'}
                 </td>
               ))}
-              <td className={`border-t ${BORDER} px-3 py-2 text-right font-black text-[var(--text-primary)]`}>{grandTotal}</td>
-              <td className={`border-t ${BORDER} px-3 py-2`}></td>
+              <td className={`border ${BORDER} px-3 py-2 text-right font-black text-[#222]`}>{grandTotal}</td>
+              <td className={`border ${BORDER} px-3 py-2`}></td>
             </tr>
           </tfoot>
         </table>
       </div>
-      <TrendLegend positiveTrend={positiveTrend} />
+      )}
     </TableShell>
   );
 }
@@ -1389,35 +1655,33 @@ function TableShell({
   title,
   children,
   scrollable,
+  aiContext,
 }: {
   title: string;
   children: ReactNode;
   scrollable?: boolean;
+  aiContext?: ChartAiContext;
 }) {
   return (
-    <div className="overflow-hidden rounded-[18px] border border-[oklch(0.88_0.02_145_/_0.85)] bg-white/75 shadow-[0_18px_42px_-28px_rgba(15,23,42,0.28)]">
-      <div className="border-b border-[oklch(0.9_0.02_145_/_0.8)] bg-white px-4 py-3">
-        <h3 className="text-sm font-black text-[var(--text-primary)]">{title}</h3>
+    <div className={TABLE_FRAME_CLASS}>
+      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[#d7ded2] bg-[#fbfdf8] px-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="h-4 w-[3px] shrink-0 bg-[#d9911e]" aria-hidden="true" />
+          <h3 className={TABLE_TITLE_CLASS}>{title}</h3>
+        </div>
+        {aiContext ? <ChartAiAnalysisButton context={aiContext} /> : null}
       </div>
-      <div className={scrollable ? 'relative' : ''}>
+      <div className={scrollable ? 'relative min-h-0 flex-1' : 'min-h-0 flex-1'}>
         {children}
       </div>
     </div>
   );
 }
 
-function TrendLegend({ positiveTrend }: { positiveTrend: TrendDirection }) {
-  const legendText = positiveTrend === 'up'
-    ? '↑ naik = baik (hijau) · ↓ turun = buruk (merah)'
-    : positiveTrend === 'down'
-      ? '↓ turun = baik (hijau) · ↑ naik = buruk (merah)'
-      : '↓ turun Irregularity/Complaint = baik (hijau) · ↑ naik Compliment = baik (hijau)';
-
+function EmptyTableState({ label }: { label: string }) {
   return (
-    <div className="border-t border-[oklch(0.9_0.02_145_/_0.6)] bg-[oklch(0.985_0.005_145_/_0.6)] px-4 py-2">
-      <p className="text-[8px] font-bold uppercase tracking-[0.15em] text-[var(--text-muted)]">
-        Trend: vs bulan sebelumnya — {legendText}
-      </p>
+    <div className="flex h-full min-h-[10rem] items-center justify-center border-t border-[#d7ded2] bg-[#fbfdf8] px-4 text-center text-[0.72rem] font-black uppercase tracking-[0.12em] text-[#61706a]">
+      No {label} Data
     </div>
   );
 }
@@ -1439,60 +1703,76 @@ function CategoryMonthPivotTable({
   onCellClick?: (monthKey: string, category: string) => void;
   scrollable?: boolean;
 }) {
-  const maxValue = Math.max(1, ...rows.flatMap((row) => categories.map((category) => row.values[category] || 0)));
+  const safeRows = compactRows(rows);
+  const maxValue = Math.max(1, ...safeRows.flatMap((row) => categories.map((category) => row.values[category] || 0)));
 
   function getLabelRowSpan(rowIndex: number) {
-    const label = rows[rowIndex]?.label;
+    const label = safeRows[rowIndex]?.label;
     if (!label) return 1;
 
     let span = 1;
-    for (let nextIndex = rowIndex + 1; nextIndex < rows.length; nextIndex += 1) {
-      if (rows[nextIndex].label !== label) break;
+    for (let nextIndex = rowIndex + 1; nextIndex < safeRows.length; nextIndex += 1) {
+      if (safeRows[nextIndex].label !== label) break;
       span += 1;
     }
 
     return span;
   }
 
-  const stickyHeader = scrollable ? 'sticky top-0 z-10' : '';
+  const stickyBand = scrollable ? 'sticky top-0 z-20' : '';
+  const stickyLabels = scrollable ? 'sticky top-[2.05rem] z-20' : '';
 
   return (
-    <TableShell title={title} scrollable={scrollable}>
-      <div className="overflow-auto" style={scrollable ? { maxHeight: 'calc(11 * 2.25rem)' } : undefined}>
-        <table className="min-w-full border-separate border-spacing-0 text-[10px] sm:text-[11px]">
+    <TableShell
+      title={title}
+      scrollable={scrollable}
+      aiContext={{
+        section: 'Summary Report',
+        chartTitle: title,
+        chartType: 'category_month_pivot',
+        chartData: safeRows.map((row) => ({ name: row.label, value: row.total, values: row.values })),
+        featureHints: summaryReportFeatureHints(title),
+      }}
+    >
+      {safeRows.length === 0 ? (
+        <EmptyTableState label={title} />
+      ) : (
+      <div className={TABLE_VIEWPORT_CLASS}>
+        <table className="w-full min-w-[760px] border-collapse text-[10px] sm:text-[11px]">
           <thead>
-            <tr className={`${PIVOT_HEADER} ${stickyHeader}`}>
-              <th className={`border-b ${BORDER} px-3 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em]`} colSpan={categories.length + 3}>
+            <tr className={`${PIVOT_HEADER} ${stickyBand}`}>
+              <th className={`border ${BORDER} px-3 py-2 text-right text-[10px] font-black`} colSpan={categories.length + 3}>
                 Accident / Record Count
               </th>
             </tr>
-            <tr className={`bg-white ${stickyHeader}`}>
-              <th className={`border-b ${BORDER} px-3 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]`}>
+            <tr className={`bg-white ${stickyLabels}`}>
+              <th className={`border ${BORDER} px-3 py-2 text-left text-[10px] font-normal text-[#333]`}>
                 Date
               </th>
               {categories.map((category) => (
-                <th key={category} className={`border-b ${BORDER} px-3 py-2 text-center text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]`}>
+                <th key={category} className={`border ${BORDER} px-3 py-2 text-center text-[10px] font-normal text-[#333]`}>
                   {category}
                 </th>
               ))}
-              <th className={`border-b ${BORDER} px-3 py-2 text-right text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]`}>
+              <th className={`border ${BORDER} px-3 py-2 text-right text-[10px] font-black text-[#333]`}>
                 Grand total
               </th>
-              <th className={`border-b ${BORDER} px-3 py-2 text-center text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap`} title="Perbandingan total bulan ini vs bulan sebelumnya">
-                vs Prev Mo
+              <th className={`border ${BORDER} px-3 py-2 text-center text-[10px] font-black uppercase tracking-[0.16em] text-[#111] whitespace-nowrap`}>
+                VS PREV MO
               </th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, index) => {
-              const showLabel = index === 0 || rows[index - 1].label !== row.label;
+            {safeRows.map((row, index) => {
+              const showLabel = index === 0 || safeRows[index - 1].label !== row.label;
               const labelRowSpan = showLabel ? getLabelRowSpan(index) : 0;
-              const prevRow = index > 0 ? rows[index - 1] : null;
-              const trendData = prevRow ? { current: row.total, previous: prevRow.total, deltaPct: prevRow.total === 0 ? (row.total > 0 ? 100 : 0) : Math.round((Math.abs(row.total - prevRow.total) / prevRow.total) * 100), prevMonthLabel: prevRow.label } : null;
+              const previous = index > 0 ? safeRows[index - 1].total : 0;
+              const deltaPct = index > 0 ? computeDeltaPct(row.total, previous) : null;
+              const trend = deltaPct === null ? null : { current: row.total, previous, deltaPct };
               return (
-              <tr key={row.id} className="hover:bg-[var(--surface-2)]/50">
+              <tr key={row.id} className="hover:bg-[#eef7ef]">
                 {showLabel ? (
-                  <td rowSpan={labelRowSpan} className={`border-b ${BORDER} px-2 py-1.5 font-semibold text-[var(--text-primary)] whitespace-nowrap`}>{row.label}</td>
+                  <td rowSpan={labelRowSpan} className={`border ${BORDER} px-2 py-1.5 font-semibold text-[#333] whitespace-nowrap`}>{row.label}</td>
                 ) : null}
                 {categories.map((category) => {
                   const value = row.values[category] || 0;
@@ -1500,7 +1780,7 @@ function CategoryMonthPivotTable({
                   return (
                     <td
                       key={`${row.id}-${category}`}
-                      className={`border-b ${BORDER} px-2 py-1.5 text-center font-semibold text-[var(--text-primary)] ${isClickable ? 'cursor-pointer hover:scale-110 hover:shadow-lg hover:z-10 hover:ring-2 hover:ring-[var(--brand-primary)]/30 transition-all duration-200' : ''}`}
+                      className={`border ${BORDER} px-2 py-1.5 text-center font-semibold text-[#333] ${isClickable ? 'cursor-pointer transition-[transform,box-shadow,ring-color] duration-200 hover:z-10 hover:scale-110 hover:shadow-lg hover:ring-2 hover:ring-[#007073]/30' : ''}`}
                       style={{ backgroundColor: cellShade(value, maxValue) }}
                       onClick={() => isClickable && onCellClick(row.id, category)}
                       title={`${row.label} - ${category}: ${value} records`}
@@ -1509,28 +1789,28 @@ function CategoryMonthPivotTable({
                     </td>
                   );
                 })}
-                <td className={`border-b ${BORDER} px-2 py-1.5 text-right font-black text-[var(--text-primary)]`}>{row.total}</td>
-                <td className={`border-b ${BORDER} px-2 py-1.5 text-center whitespace-nowrap`}>
-                  <TrendBadge trend={trendData} positiveTrend="down" rowLabel="total" />
+                <td className={`border ${BORDER} px-2 py-1.5 text-right font-black text-[#222]`}>{row.total}</td>
+                <td className={`border ${BORDER} px-2 py-1.5 text-center whitespace-nowrap`}>
+                  <TrendBadge trend={trend} positiveTrend="down" rowLabel="total" />
                 </td>
               </tr>
             );})}
           </tbody>
-          <tfoot>
+          <tfoot className="sticky bottom-0 z-10 shadow-[0_-1px_0_#8a8a8a]">
             <tr className="bg-white">
-              <td className={`border-t ${BORDER} px-3 py-2 font-black text-[var(--text-primary)]`}>Grand total</td>
+              <td className={`border ${BORDER} px-3 py-2 font-black text-[#222]`}>Grand total</td>
               {categories.map((category) => (
-                <td key={category} className={`border-t ${BORDER} px-3 py-2 text-center font-black text-[var(--text-primary)]`}>
+                <td key={category} className={`border ${BORDER} px-3 py-2 text-center font-black text-[#222]`}>
                   {columnTotals[category] || '-'}
                 </td>
               ))}
-              <td className={`border-t ${BORDER} px-3 py-2 text-right font-black text-[var(--text-primary)]`}>{grandTotal}</td>
-              <td className={`border-t ${BORDER} px-3 py-2`}></td>
+              <td className={`border ${BORDER} px-3 py-2 text-right font-black text-[#222]`}>{grandTotal}</td>
+              <td className={`border ${BORDER} px-3 py-2`}></td>
             </tr>
           </tfoot>
         </table>
       </div>
-      <TrendLegend positiveTrend="down" />
+      )}
     </TableShell>
   );
 }
@@ -1546,7 +1826,7 @@ function HierarchicalMonthPivotTable({
   compact = false,
   onCellClick,
   scrollable = false,
-  positiveTrend = 'down',
+  maxRows,
 }: {
   title: string;
   primaryHeader: string;
@@ -1558,70 +1838,92 @@ function HierarchicalMonthPivotTable({
   compact?: boolean;
   onCellClick?: (monthKey: string, primaryValue: string, secondaryValue: string) => void;
   scrollable?: boolean;
-  positiveTrend?: TrendDirection;
+  maxRows?: number;
 }) {
-  const maxValue = Math.max(1, ...rows.flatMap((row) => monthColumns.map((month) => row.values[month.key] || 0)));
+  const safeRows = compactRows(rows);
+  const visibleRows = typeof maxRows === 'number' ? safeRows.slice(0, maxRows) : safeRows;
+  const maxValue = Math.max(1, ...visibleRows.flatMap((row) => monthColumns.map((month) => row.values[month.key] || 0)));
   const cellPadding = compact ? 'px-1.5 py-1' : 'px-2 py-1.5';
   const tableText = compact ? 'text-[9px] sm:text-[10px]' : 'text-[10px] sm:text-[11px]';
 
   function getPrimaryRowSpan(rowIndex: number) {
-    const primary = rows[rowIndex]?.primary;
+    const primary = visibleRows[rowIndex]?.primary;
     if (!primary) return 1;
 
     let span = 1;
-    for (let nextIndex = rowIndex + 1; nextIndex < rows.length; nextIndex += 1) {
-      if (rows[nextIndex].primary !== primary) break;
+    for (let nextIndex = rowIndex + 1; nextIndex < visibleRows.length; nextIndex += 1) {
+      if (visibleRows[nextIndex].primary !== primary) break;
       span += 1;
     }
 
     return span;
   }
 
-  const stickyHeader = scrollable ? 'sticky top-0 z-10' : '';
+  const stickyBand = scrollable ? 'sticky top-0 z-20' : '';
+  const stickyLabels = scrollable ? 'sticky top-[2.05rem] z-20' : '';
 
   return (
-    <TableShell title={title} scrollable={scrollable}>
-      <div className="overflow-auto" style={scrollable ? { maxHeight: 'calc(11 * 2.25rem)' } : undefined}>
-        <table className={`min-w-full border-separate border-spacing-0 ${tableText}`}>
+    <TableShell
+      title={title}
+      scrollable={scrollable}
+      aiContext={{
+        section: 'Summary Report',
+        chartTitle: title,
+        chartType: 'hierarchical_month_pivot',
+          chartData: safeRows.map((row) => ({
+          name: `${row.primary} / ${row.secondary || '-'}`,
+          value: row.total,
+          primary: row.primary,
+          secondary: row.secondary,
+          values: row.values,
+        })),
+        featureHints: summaryReportFeatureHints(title),
+      }}
+    >
+      {visibleRows.length === 0 ? (
+        <EmptyTableState label={title} />
+      ) : (
+      <div className={TABLE_VIEWPORT_CLASS}>
+        <table className={`w-full min-w-[980px] border-collapse ${tableText}`}>
           <thead>
-            <tr className={`${PIVOT_HEADER} ${stickyHeader}`}>
-              <th className={`border-b ${BORDER} px-3 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em]`} colSpan={monthColumns.length + 4}>
+            <tr className={`${PIVOT_HEADER} ${stickyBand}`}>
+              <th className={`border ${BORDER} px-3 py-2 text-right text-[10px] font-black`} colSpan={monthColumns.length + 4}>
                 Date of Event (Month) / Record Count
               </th>
             </tr>
-            <tr className={`bg-white ${stickyHeader}`}>
-              <th className={`border-b border-r ${BORDER} ${cellPadding} text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]`}>
+            <tr className={`bg-white ${stickyLabels}`}>
+              <th className={`border ${BORDER} ${cellPadding} text-left text-[10px] font-normal text-[#333]`}>
                 {primaryHeader}
               </th>
-              <th className={`border-b border-r ${BORDER} ${cellPadding} text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]`}>
+              <th className={`border ${BORDER} ${cellPadding} text-left text-[10px] font-normal text-[#333]`}>
                 {secondaryHeader}
               </th>
               {monthColumns.map((month) => (
-                <th key={month.key} className={`border-b ${BORDER} ${cellPadding} text-center text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap`}>
-                  {month.label} {month.year}
+                <th key={month.key} className={`border ${BORDER} ${cellPadding} text-center text-[10px] font-normal text-[#333] whitespace-nowrap`}>
+                  {month.label}
                 </th>
               ))}
-              <th className={`border-b ${BORDER} ${cellPadding} text-right text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap`}>
+              <th className={`border ${BORDER} ${cellPadding} text-right text-[10px] font-black text-[#333] whitespace-nowrap`}>
                 Grand total
               </th>
-              <th className={`border-b ${BORDER} ${cellPadding} text-center text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap`} title="Perbandingan bulan terakhir vs bulan sebelumnya">
-                vs Prev Mo
+              <th className={`border ${BORDER} ${cellPadding} text-center text-[10px] font-black uppercase tracking-[0.16em] text-[#111] whitespace-nowrap`}>
+                VS PREV MO
               </th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, index) => {
-              const showPrimary = index === 0 || rows[index - 1].primary !== row.primary;
+            {visibleRows.map((row, index) => {
+              const showPrimary = index === 0 || visibleRows[index - 1].primary !== row.primary;
               const primaryRowSpan = showPrimary ? getPrimaryRowSpan(index) : 0;
               const trend = computeRowTrend(row, monthColumns);
               return (
-                <tr key={row.id} className="hover:bg-[var(--surface-2)]/50">
+                <tr key={row.id} className="hover:bg-[#eef7ef]">
                   {showPrimary ? (
-                    <td rowSpan={primaryRowSpan} className={`border-b border-r ${BORDER} bg-white ${cellPadding} align-top font-semibold text-[var(--text-primary)] ${compact ? 'max-w-[120px]' : ''}`}>
+                    <td rowSpan={primaryRowSpan} className={`border ${BORDER} bg-white ${cellPadding} align-top font-semibold text-[#333] ${compact ? 'max-w-[120px]' : ''}`}>
                       {row.primary}
                     </td>
                   ) : null}
-                  <td className={`border-b border-r ${BORDER} ${cellPadding} align-top text-[var(--text-primary)] ${compact ? 'max-w-[220px]' : ''}`}>
+                  <td className={`border ${BORDER} ${cellPadding} align-top text-[#333] ${compact ? 'max-w-[220px]' : ''}`}>
                     {row.secondary}
                   </td>
                   {monthColumns.map((month) => {
@@ -1630,7 +1932,7 @@ function HierarchicalMonthPivotTable({
                     return (
                       <td
                         key={`${row.id}-${month.key}`}
-                        className={`border-b ${BORDER} ${cellPadding} text-center font-semibold text-[var(--text-primary)] ${isClickable ? 'cursor-pointer hover:scale-110 hover:shadow-lg hover:z-10 hover:ring-2 hover:ring-[var(--brand-primary)]/30 transition-all duration-200' : ''}`}
+                        className={`border ${BORDER} ${cellPadding} text-center font-semibold text-[#333] ${isClickable ? 'cursor-pointer transition-[transform,box-shadow,ring-color] duration-200 hover:z-10 hover:scale-110 hover:shadow-lg hover:ring-2 hover:ring-[#007073]/30' : ''}`}
                         style={{ backgroundColor: cellShade(value, maxValue) }}
                         onClick={() => isClickable && onCellClick(month.key, row.primary, row.secondary || '')}
                         title={`${row.primary} / ${row.secondary} - ${month.label} ${month.year}: ${value} records`}
@@ -1639,31 +1941,31 @@ function HierarchicalMonthPivotTable({
                       </td>
                     );
                   })}
-                  <td className={`border-b ${BORDER} ${cellPadding} text-right font-black text-[var(--text-primary)] whitespace-nowrap`}>{row.total}</td>
-                  <td className={`border-b ${BORDER} ${cellPadding} text-center whitespace-nowrap`}>
-                    <TrendBadge trend={trend} positiveTrend={positiveTrend} rowLabel={row.secondary} />
+                  <td className={`border ${BORDER} ${cellPadding} text-right font-black text-[#222] whitespace-nowrap`}>{row.total}</td>
+                  <td className={`border ${BORDER} ${cellPadding} text-center whitespace-nowrap`}>
+                    <TrendBadge trend={trend} positiveTrend="auto" rowLabel={row.secondary} />
                   </td>
                 </tr>
               );
             })}
           </tbody>
-          <tfoot>
+          <tfoot className="sticky bottom-0 z-10 shadow-[0_-1px_0_#8a8a8a]">
             <tr className="bg-white">
-              <td className={`border-t ${BORDER} px-3 py-2 font-black text-[var(--text-primary)]`} colSpan={2}>
+              <td className={`border ${BORDER} px-3 py-2 font-black text-[#222]`} colSpan={2}>
                 Grand total
               </td>
               {monthColumns.map((month) => (
-                <td key={month.key} className={`border-t ${BORDER} px-3 py-2 text-center font-black text-[var(--text-primary)]`}>
+                <td key={month.key} className={`border ${BORDER} px-3 py-2 text-center font-black text-[#222]`}>
                   {monthTotals[month.key] || '-'}
                 </td>
               ))}
-              <td className={`border-t ${BORDER} px-3 py-2 text-right font-black text-[var(--text-primary)]`}>{grandTotal}</td>
-              <td className={`border-t ${BORDER} px-3 py-2`}></td>
+              <td className={`border ${BORDER} px-3 py-2 text-right font-black text-[#222]`}>{grandTotal}</td>
+              <td className={`border ${BORDER} px-3 py-2`}></td>
             </tr>
           </tfoot>
         </table>
       </div>
-      <TrendLegend positiveTrend={positiveTrend} />
+      )}
     </TableShell>
   );
 }

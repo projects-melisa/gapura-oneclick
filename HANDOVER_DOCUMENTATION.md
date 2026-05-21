@@ -78,7 +78,7 @@ Gapura IRRS (Incident Reporting & Response System) adalah aplikasi berbasis web 
   - bcryptjs 3.0.3 untuk password hashing
   
 - **AI/ML Integration**:
-  - Groq SDK 0.37.0 untuk LLM calls
+  - OpenRouter Chat Completions API untuk LLM calls
   - Custom AI service via Hugging Face Spaces
   
 - **Email Services**:
@@ -129,10 +129,10 @@ Gapura IRRS (Incident Reporting & Response System) adalah aplikasi berbasis web 
 | `NEXT_PUBLIC_SUPABASE_URL` | URL database Supabase | `https://iahgbzjdnfbtlrizottx.supabase.co` | 🟡 NO (Public) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Anon key Supabase (client access) | `eyJhbGciOiJIUzI1NiIsInR5cCI...` | 🟡 NO (Public) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Service role key (admin access) | `eyJhbGciOiJIUzI1NiIsInR5cCI...` | 🔴 YA |
-| `GROQ_API_KEY` | API key untuk Groq LLM service | `REDACTED_GROQ_API_KEY` | 🔴 YA |
+| `OPENROUTER_API_KEY` | API key untuk OpenRouter LLM service | `sk-or-v1-...` | 🔴 YA |
 | `NEXT_PUBLIC_GOOGLE_SHEET_ID` | ID Google Sheet utama | `1n0bVEXD9h7v03Q_7REJQuvycGZVhWZI4u1zg1I1fqh8` | 🟡 NO (Public) |
 | `GOOGLE_SHEET_ID` | ID Google Sheet untuk backend sync | `1n0bVEXD9h7v03Q_7REJQuvycGZVhWZI4u1zg1I1fqh8` | 🔴 YA |
-| `GOOGLE_PRIVATE_KEY` | Private key untuk Service Account | `-----BEGIN PRIVATE KEY-----\nMIIEvAIBADA...` | 🔴 YA |
+| `GOOGLE_PRIVATE_KEY` | Private key untuk Service Account | `-----BEGIN PRIVATE KEY-----\n...` | 🔴 YA |
 | `GOOGLE_SERVICE_ACCOUNT_EMAIL` | Email service account Google | `sheets@gapura-487706.iam.gserviceaccount.com` | 🟡 NO |
 
 ### Variables Opsional
@@ -223,7 +223,7 @@ Untuk environment production:
 │       │            │            │                   │
 │       ▼            ▼            ▼                   │
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐        │
-│  │Supabase  │  │  Groq    │  │  Google  │        │
+│  │Supabase  │  │  OpenRouter    │  │  Google  │        │
 │  │Database  │  │  AI      │  │  Sheets  │        │
 │  │(Postgres)│  │  API     │  │   API    │        │
 │  └──────────┘  └──────────┘  └──────────┘        │
@@ -251,7 +251,7 @@ Untuk environment production:
 - **Cache Layer**: Dashboard query cache, AI response cache
 
 #### 3. AI Integration Layer
-- **Groq SDK**: Primary LLM service
+- **OpenRouter API**: Primary LLM service via `lib/ai/openrouter.ts`, default model `meta-llama/llama-3-70b-instruct`
 - **Hugging Face Spaces**: Custom AI endpoints
 - **Caching Strategy**: AI insights caching untuk performance
 - **Fallback Mechanism**: Error handling dan retry logic
@@ -670,7 +670,6 @@ app/api/dashboards/
 ├── query/route.ts               # POST (execute query)
 ├── query/batch/route.ts         # POST (execute multiple queries)
 ├── filter-options/route.ts       # GET (get available filters)
-├── insights/route.ts            # POST (generate AI insights)
 ├── ai-generate/route.ts        # POST (AI-assisted dashboard creation)
 ├── export-insights/route.ts     # POST (export insights to PPT)
 └── summary/severity/route.ts    # GET (severity summary)
@@ -773,7 +772,7 @@ app/api/ai/
 1. Fetch report details
 2. Fetch historical similar reports
 3. Prepare prompt untuk LLM
-4. Call Groq API
+4. Call OpenRouter API
 5. Parse response
 6. Cache result
 7. Return structured insights
@@ -2184,7 +2183,6 @@ const reportSchema = z.object({
 - `/api/auth/*` - Auth endpoints
 - `/api/reports/public` - Public report submission
 - `/api/master-data` - Master data
-- `/api/dashboards/insights` - Public insights
 - `/api/uploads/evidence/token` - Evidence upload tokens
 
 **Role-Based Route Protection**:
@@ -2575,7 +2573,7 @@ DIVISION_PASSWORD_OS=Unitosnew2026
 DIVISION_PASSWORD_HC=Unithcnew2026!
 
 # AI Services
-GROQ_API_KEY=your_groq_api_key
+OPENROUTER_API_KEY=your_openrouter_api_key
 AI_SERVICE_URL=https://your-ai-service.com
 NEXT_PUBLIC_AI_SERVICE_URL=https://your-ai-service.com
 
@@ -2875,7 +2873,7 @@ Password harus dalam format: `$2a$10$...` (bcrypt)
 
 ##### Langkah 2: Migrasi JWT Secret
 **Dari Environment Variable**:
-- Saat ini: `JWT_SECRET=gapura_irrs_secret_key_2025_stable`
+- Saat ini: gunakan `JWT_SECRET` kuat dari secret manager, bukan nilai hardcoded
 - Di Ubuntu Server: Gunakan secret yang sama untuk backward compatibility
 
 **Atau Generate Secret Baru**:
@@ -4201,7 +4199,7 @@ node scripts/test-email.js
 
 #### 8. AI Integration Issues
 
-**Issue**: Groq API timeout
+**Issue**: OpenRouter API timeout
 **Solution**:
 ```typescript
 // Increase timeout di lib/hf-client.ts
@@ -4214,12 +4212,12 @@ const response = await fetch(url, {
 ```
 
 ```bash
-# Check Groq API status
-curl -I https://api.groq.com/openai/v1/models
+# Check OpenRouter API status
+curl -I https://openrouter.ai/api/v1/models
 
 # Check API key validity
 curl -H "Authorization: Bearer YOUR_API_KEY" \
-     https://api.groq.com/openai/v1/models
+     https://openrouter.ai/api/v1/models
 ```
 
 **Issue**: AI insights not updating
@@ -4482,7 +4480,7 @@ Data dari Google Sheets sudah disinkronisasi ke `reports_sync` table. Opsi:
 **Jawab**:
 **Tidak perlu** jika:
 - Menggunakan endpoint AI yang sama
-- API key Groq masih valid
+- API key OpenRouter masih valid
 
 **Perlu update** jika:
 - Mengganti ke LLM provider lain (OpenAI, Anthropic, dll.)
@@ -4493,7 +4491,7 @@ Data dari Google Sheets sudah disinkronisasi ke `reports_sync` table. Opsi:
 ```typescript
 // lib/ai-client.ts (file baru)
 
-// Ganti Groq dengan OpenAI
+// Ganti provider LLM
 import OpenAI from 'openai';
 
 const openai = new OpenAI({
@@ -4759,4 +4757,3 @@ volumes:
 **STATUS**: Ready for Handover
 
 ---
-

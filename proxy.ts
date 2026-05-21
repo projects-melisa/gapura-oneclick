@@ -93,7 +93,6 @@ export default async function proxy(request: NextRequest) {
     const isDevelopment = process.env.NODE_ENV === 'development';
     const isPublicEmbedPath = path.startsWith('/embed') || 
                              path.startsWith('/api/embed') ||
-                             path.startsWith('/api/dashboards/insights') ||
                              path.startsWith('/api/master-data') ||
                              // Public report submission & evidence upload
                              path.startsWith('/api/reports/public') ||

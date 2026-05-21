@@ -120,44 +120,6 @@ interface DivisionAnalystDashboardProps {
 
 type DashboardView = 'dashboard' | 'reports';
 
-interface ExecutiveShortcutConfig {
-  label: string;
-  href: string;
-  gradientClass: string;
-  shadowClass: string;
-  icon: ReactNode;
-  sourceBadge?: 'OT' | 'UQ';
-}
-
-const ExecutiveShortcutButton = memo(function ExecutiveShortcutButton({
-  shortcut,
-  onNavigate,
-}: {
-  shortcut: ExecutiveShortcutConfig;
-  onNavigate: (href: string) => void;
-}) {
-  return (
-    <button
-      onClick={() => onNavigate(shortcut.href)}
-      className={`group flex min-h-[68px] w-full items-center justify-between gap-3 rounded-[22px] px-4 py-3 text-left text-white transition-all duration-300 active:scale-[0.98] shadow-lg hover:shadow-xl ${shortcut.gradientClass} ${shortcut.shadowClass}`}
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/12">
-          {shortcut.icon}
-        </span>
-        <span className="truncate text-sm font-bold tracking-tight sm:text-[15px]">
-          {shortcut.label}
-        </span>
-      </div>
-      {shortcut.sourceBadge && (
-        <span className="inline-flex shrink-0 items-center rounded-full border border-white/20 bg-white/14 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.24em] text-white/92">
-          {shortcut.sourceBadge}
-        </span>
-      )}
-    </button>
-  );
-});
-
 const DeferredChartRegion = memo(function DeferredChartRegion({
   children,
 }: {
@@ -589,101 +551,6 @@ export function DivisionAnalystDashboard({
 
   const isOpDivision = division.code === 'OP';
 
-  const handleExecutiveShortcutNavigation = useCallback(
-    (href: string) => {
-      router.push(href);
-    },
-    [router]
-  );
-
-  const executiveShortcuts = useMemo<ExecutiveShortcutConfig[]>(
-    () => [
-      {
-        label: 'Complaint per Category',
-        href: '/dashboard/op/complaint-by-category',
-        gradientClass: 'bg-gradient-to-br from-amber-500 to-orange-600',
-        shadowClass: 'shadow-amber-500/25 hover:shadow-amber-500/35',
-        icon: (
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M16 2v4" />
-            <path d="M8 2v4" />
-            <rect x="3" y="4" width="18" height="18" rx="2" />
-            <path d="M3 10h18" />
-          </svg>
-        ),
-      },
-      {
-        label: 'Dominant Root Cause',
-        href: '/dashboard/op/root-cause-dominant',
-        gradientClass: 'bg-gradient-to-br from-violet-500 to-indigo-600',
-        shadowClass: 'shadow-violet-500/25 hover:shadow-violet-500/35',
-        icon: (
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="10" />
-            <path d="M12 6v6l4 2" />
-          </svg>
-        ),
-      },
-      {
-        label: 'Joumpa Handling',
-        href: '/dashboard/op/joumpa',
-        gradientClass: 'bg-gradient-to-br from-blue-500 to-indigo-600',
-        shadowClass: 'shadow-blue-500/25 hover:shadow-blue-500/35',
-        icon: (
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <rect width="7" height="9" x="3" y="3" rx="1" />
-            <rect width="7" height="5" x="14" y="3" rx="1" />
-            <rect width="7" height="9" x="14" y="12" rx="1" />
-            <rect width="7" height="5" x="3" y="16" rx="1" />
-          </svg>
-        ),
-      },
-      {
-        label: 'GSE Dashboard',
-        href: '/dashboard/ot/gse',
-        gradientClass: 'bg-gradient-to-br from-emerald-500 to-teal-600',
-        shadowClass: 'shadow-emerald-500/25 hover:shadow-emerald-500/35',
-        sourceBadge: 'OT',
-        icon: (
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
-          </svg>
-        ),
-      },
-      {
-        label: 'Effectiveness Monitoring',
-        href: '/dashboard/charts/monthly-report/detail?hideFilters=true&sourcePage=uq',
-        gradientClass: 'bg-gradient-to-br from-emerald-500 to-teal-600',
-        shadowClass: 'shadow-emerald-500/25 hover:shadow-emerald-500/35',
-        sourceBadge: 'UQ',
-        icon: (
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 3v18h18" />
-            <path d="M18 17V9" />
-            <path d="M13 17V5" />
-            <path d="M8 17v-3" />
-          </svg>
-        ),
-      },
-      {
-        label: 'Standards Compliance Monitoring',
-        href: '/dashboard/charts/category-by-area/detail?hideFilters=true&sourcePage=uq',
-        gradientClass: 'bg-gradient-to-br from-violet-500 to-indigo-600',
-        shadowClass: 'shadow-violet-500/25 hover:shadow-violet-500/35',
-        sourceBadge: 'UQ',
-        icon: (
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <rect width="7" height="9" x="3" y="3" rx="1" />
-            <rect width="7" height="5" x="14" y="3" rx="1" />
-            <rect width="7" height="9" x="14" y="12" rx="1" />
-            <rect width="7" height="5" x="3" y="16" rx="1" />
-          </svg>
-        ),
-      },
-    ],
-    []
-  );
-
   if (loading) {
     return (
       <DashboardWorkspaceSkeleton
@@ -839,19 +706,6 @@ export function DivisionAnalystDashboard({
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
                 <span>GSE Dashboard</span>
               </button>
-            </div>
-          )}
-          {view === 'dashboard' && division.code === 'OP' && (
-            <div className="mt-4 rounded-[28px] border border-slate-200/80 bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(248,250,252,0.98))] p-4 sm:p-5 md:p-6 shadow-[0_24px_70px_rgba(15,23,42,0.05)]">
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-2">
-                {executiveShortcuts.map((shortcut) => (
-                  <ExecutiveShortcutButton
-                    key={shortcut.label}
-                    shortcut={shortcut}
-                    onNavigate={handleExecutiveShortcutNavigation}
-                  />
-                ))}
-              </div>
             </div>
           )}
           {division.code === 'UQ' && (

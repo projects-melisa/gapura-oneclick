@@ -1426,7 +1426,9 @@ Indikator khusus yang menampilkan:
 
 ### 33.5 AI Insight Block
 
-Komponen ringkasan AI harus memuat:
+Komponen ringkasan AI hanya dipakai untuk ringkasan section/dashboard atau workflow AI eksplisit. AI insight per chart tidak ditampilkan lagi.
+
+Komponen ringkasan AI yang masih aktif harus memuat:
 
 - title,
 - insight bullets,
@@ -2927,11 +2929,13 @@ Berikut daftar fitur yang secara eksplisit tampak di source code.
 
 ### 68.5 Alur AI Insight
 
-1. Dashboard atau route UI tertentu membutuhkan insight.
+1. Dashboard section, chat analyst, export, atau route UI non-chart tertentu membutuhkan insight.
 2. Endpoint AI internal dipanggil.
 3. Service AI wrapper menghubungi AI service eksternal.
 4. Response diterima, dinormalisasi, mungkin dicache.
 5. Hasil dipresentasikan di UI sebagai AI layer terpisah.
+
+AI insight per chart sudah dinonaktifkan: tombol chart-level tidak merender UI, panel AI di halaman detail chart dihapus, dan route `/api/dashboards/insights` tidak tersedia.
 
 ## 69. Kesimpulan Revisi Berbasis Kode
 

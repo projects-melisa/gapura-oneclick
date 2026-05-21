@@ -2,12 +2,14 @@
 
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { ChartAiAnalysisButton, type ChartAiContext } from '@/components/dashboard/ai/ChartAiAnalysisButton';
 
 interface SummarySectionCardProps {
   title: string;
   subtitle?: string;
   badge?: string;
   toolbar?: ReactNode;
+  aiContext?: ChartAiContext;
   children: ReactNode;
   className?: string;
   bodyClassName?: string;
@@ -18,6 +20,7 @@ export function SummarySectionCard({
   subtitle,
   badge,
   toolbar,
+  aiContext,
   children,
   className,
   bodyClassName,
@@ -46,7 +49,12 @@ export function SummarySectionCard({
               </p>
             ) : null}
           </div>
-          {toolbar ? <div className="flex shrink-0 items-center gap-2 self-start">{toolbar}</div> : null}
+          {toolbar || aiContext ? (
+            <div className="flex shrink-0 items-center gap-2 self-start">
+              {aiContext ? <ChartAiAnalysisButton context={aiContext} /> : null}
+              {toolbar}
+            </div>
+          ) : null}
         </div>
       </div>
       <div className={cn('relative z-10 p-5 sm:p-6', bodyClassName)}>{children}</div>

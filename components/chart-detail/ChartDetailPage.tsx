@@ -5,60 +5,20 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, X, Loader2 } from 'lucide-react';
 import { saveAs } from 'file-saver';
 import { Download, FileText, Link as LinkIcon, Check, Share2 } from 'lucide-react';
-import type { DashboardTile, QueryResult, QueryFilter } from '@/types/builder';
+import type { DashboardTile, QueryResult } from '@/types/builder';
 import { EnlargedChart } from './EnlargedChart';
 import { InvestigativeTable } from './InvestigativeTable';
-import { AIInsightsPanel } from './AIInsightsPanel';
-import { SummaryCards } from './SummaryCards';
 import { SupportingCharts } from './SupportingCharts';
-import { GlobalControlBar, ViewMode, Normalization } from './GlobalControlBar';
-import { InsightPanel } from '@/components/chart-detail/InsightPanel';
+import { ViewMode, Normalization } from './GlobalControlBar';
 import { generateAnalyticalCharts, fetchAnalyticalChartData } from '@/lib/chart-detail-generator';
 import type { AnalyticalChart } from '@/lib/chart-detail-generator';
-import { MapPin, Plane, Layers, Crosshair, Target, Bug, Sparkles } from 'lucide-react';
-import { AirlineAIVisualization } from './ai/AirlineAIVisualization';
-import { BranchAIVisualization } from './ai/BranchAIVisualization';
+import { MapPin, Plane, Layers, Crosshair, Target, Bug } from 'lucide-react';
 
 interface ChartDetailData {
   tile: DashboardTile;
   result: QueryResult;
   dashboardId?: string;
 }
-
-interface StructuredFinding {
-  diagnosa: string;
-  data: Record<string, any>;
-  impactScore: number;
-}
-
-interface AIInsight {
-  ringkasan: string;
-  temuanUtama: (string | StructuredFinding)[];
-  tren: Array<{
-    label: string;
-    arah: string;
-    persentase: number;
-    deskripsi: string;
-  }>;
-  rekomendasi: string[];
-  anomali: Array<{
-    label: string;
-    nilai: number | string;
-    deskripsi: string;
-  }>;
-  kesimpulan: string;
-  saranEksplorasi?: string[];
-  supportingCharts?: Array<{
-    visualization: DashboardTile['visualization'];
-    query: DashboardTile['query'];
-    explanation: string;
-  }>;
-}
-
-// Helper to format chart type for AI context
-const formatChartType = (type: string) => {
-  return type.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
-};
 
 // ─── CONTEXT RIBBON COMPONENT ───────────────────────────────────────────────
 
@@ -105,8 +65,6 @@ function ContextRibbon({ query }: { query: DashboardTile['query'] }) {
 export default function ChartDetailPage({ isPublic = false }: { isPublic?: boolean }) {
   const router = useRouter();
   const [data, setData] = useState<ChartDetailData | null>(null);
-  const [insights, setInsights] = useState<AIInsight | null>(null);
-  const [insightsLoading, setInsightsLoading] = useState(false);
   const [fullData, setFullData] = useState<QueryResult | null>(null);
   const [copied, setCopied] = useState(false);
   const [loadingTile, setLoadingTile] = useState(false);
@@ -114,8 +72,8 @@ export default function ChartDetailPage({ isPublic = false }: { isPublic?: boole
   const chartRef = useRef<HTMLDivElement>(null);
 
   // Global Analytical State
-  const [viewMode, setViewMode] = useState<ViewMode>('values');
-  const [normalization, setNormalization] = useState<Normalization>('none');
+  const [viewMode] = useState<ViewMode>('values');
+  const [normalization] = useState<Normalization>('none');
 
   // Analytical supporting charts — cross-dimensional breakdown from real data
   const [analyticalCharts, setAnalyticalCharts] = useState<AnalyticalChart[]>([]);
@@ -124,25 +82,6 @@ export default function ChartDetailPage({ isPublic = false }: { isPublic?: boole
 
   // Debug panel state
   const [showDebug, setShowDebug] = useState(false);
-
-  // AI Context detection
-  const [aiContext, setAiContext] = useState<'airline' | 'branch' | null>(null);
-
-  // Helper to detect main context from filters
-  const detectContext = useCallback((filters: QueryFilter[]): 'airline' | 'branch' | null => {
-    const hasAirlineFilter = filters.some(f => 
-      ['airline', 'airlines'].includes(f.field.toLowerCase())
-    );
-    if (hasAirlineFilter) return 'airline';
-
-    const hasBranchFilter = filters.some(f => 
-      ['branch', 'reporting_branch', 'station_code'].includes(f.field.toLowerCase())
-    );
-    if (hasBranchFilter) return 'branch';
-
-    // Check query dimensions
-    return null;
-  }, []);
 
   // Compute chart definitions from tile + result (synchronous, no fetch)
   // Complexity: Time O(1) | Space O(charts)
@@ -183,107 +122,6 @@ export default function ChartDetailPage({ isPublic = false }: { isPublic?: boole
     // Pure fetcher: return empty result on failure to avoid loops
     return { columns: [], rows: [], rowCount: 0, executionTimeMs: 0 };
   }, []); // No dependencies for stability
-
-  const generateInsights = useCallback(async (detailData: ChartDetailData): Promise<AIInsight | null> => {
-    setInsightsLoading(true);
-    try {
-      // Calculate statistics
-      const result = detailData.result;
-      
-      // Determine metric column safely
-      const viz = detailData.tile.visualization;
-      // 1. explicit metric
-      let metricCol = viz.colorField;
-      
-      // 2. or find first numeric column that isn't an axis
-      if (!metricCol && result.rows.length > 0) {
-        const x = viz.xAxis;
-        const y = Array.isArray(viz.yAxis) ? viz.yAxis : [viz.yAxis];
-        metricCol = result.columns.find(c => 
-          c !== x && 
-          !y.includes(c) && 
-          (typeof result.rows[0][c] === 'number' || (!isNaN(Number(result.rows[0][c])) && result.rows[0][c] !== ''))
-        );
-      }
-      
-      // 3. fallback to last column
-      if (!metricCol) {
-        metricCol = result.columns[result.columns.length - 1];
-      }
-
-      const values = result.rows.map((row: Record<string, unknown>) => {
-        const val = Number(row[metricCol!]);
-        return isNaN(val) ? 0 : val;
-      });
-      
-      const total = values.reduce((a, b) => a + b, 0);
-      const avg = total / values.length || 0;
-      const max = Math.max(...values);
-      const min = Math.min(...values);
-      
-      // Clear previous insights and set loading
-      setInsights(null);
-      setInsightsLoading(true);
-
-      const response = await fetch('/api/dashboards/insights', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chartTitle: detailData.tile.visualization.title,
-          chartType: detailData.tile.visualization.chartType,
-          dashboardId: detailData.dashboardId,
-          tileId: detailData.tile.id,
-          totalRows: result.rows.length,
-          dataSample: result.rows.slice(0, 100),
-          supportingCharts: analyticalCharts.map(ac => ({
-            title: ac.visualization.title,
-            chartType: ac.visualization.chartType,
-            dimensions: ac.query.dimensions,
-            measures: ac.query.measures
-          })),
-          statistics: {
-            total,
-            average: avg,
-            maximum: max,
-            minimum: min,
-            variance: max - min,
-            rowCount: result.rows.length
-          },
-          context: `Berikan analisis SANGAT MENDALAM untuk ${formatChartType(detailData.tile.visualization.chartType)} berjudul "${detailData.tile.visualization.title}". 
-          Gunakan pendekatan data storytelling. Hubungkan total volume (${total.toLocaleString('id-ID')}) dengan rata-rata (${avg.toLocaleString('id-ID')}). 
-          Identifikasi siapa atau apa yang menjadi penyumbang terbesar (Pareto) dan berikan rekomendasi strategis tanpa batasan panjang analisis.`
-        })
-      });
-
-      const responseData = await response.json();
-      
-      if (response.ok && responseData.insights) {
-        return responseData.insights as AIInsight;
-      } else if (responseData.fallback) {
-        console.warn('Using fallback insights due to API error:', responseData.error);
-        return responseData.fallback;
-      }
-    } catch (error) {
-      console.error('Failed to generate insights:', error);
-      // Fallback insights structure
-      return {
-        ringkasan: "Tidak dapat memuat analisis AI saat ini. Silakan coba beberapa saat lagi.",
-        temuanUtama: [
-          "Data visualisasi telah berhasil dimuat.",
-          "Analisis mendalam membutuhkan koneksi ke layanan AI.", 
-          "Periksa koneksi internet Anda."
-        ],
-        tren: [],
-        rekomendasi: ["Lakukan analisis manual berdasarkan data tabel."],
-        anomali: [],
-        kesimpulan: "Data tabel tersedia untuk direview secara manual."
-      };
-    } finally {
-      setInsightsLoading(false);
-    }
-    
-    return null;
-  }, [analyticalCharts]);
 
   const handleDownloadImage = async () => {
     if (chartRef.current) {
@@ -388,30 +226,14 @@ export default function ChartDetailPage({ isPublic = false }: { isPublic?: boole
     };
 
     loadTileData();
-  }, [router, isPublic, fetchFullData, loadingTile, data?.tile.id]); 
+  }, [router, isPublic, fetchFullData, loadingTile, data?.tile.id, fetchError]); 
 
   // Fetch full data once on mount or when tile ID changes
   useEffect(() => {
     if (data && !fullData) {
       fetchFullData(data.tile).then(setFullData);
     }
-  }, [data?.tile.id, fullData, fetchFullData]);
-
-  // Generate insights once data is available
-  useEffect(() => {
-    if (data && !insights && !insightsLoading && analyticalCharts.length > 0) {
-      generateInsights(data).then(setInsights);
-    }
-  }, [data?.tile.id, insights, insightsLoading, analyticalCharts.length, generateInsights]);
-
-  // Detect AI context (airline vs branch) from filters
-  useEffect(() => {
-    if (data) {
-      const filters = data.tile.query.filters || [];
-      const context = detectContext(filters);
-      setAiContext(context);
-    }
-  }, [data?.tile.id, detectContext]);
+  }, [data, fullData, fetchFullData]);
 
   // Fetch cross-dimensional analytical chart data once definitions are ready
   // Complexity: Time O(k * API_latency) parallelized | Space O(k * n)
@@ -427,7 +249,7 @@ export default function ChartDetailPage({ isPublic = false }: { isPublic?: boole
         setAnalyticalDataMap(fullMap);
       })
       .finally(() => setAnalyticalLoading(false));
-  }, [chartDefs?.charts]); // Depend on charts count/length to avoid frequent re-runs
+  }, [chartDefs, analyticalCharts.length]);
 
   const handleSharePublic = () => {
     if (!data?.tile.id) return;
@@ -469,11 +291,6 @@ export default function ChartDetailPage({ isPublic = false }: { isPublic?: boole
 
   const displayData = fullData || data.result;
   const tile = data.tile;
-
-  // Prepare insights for the panel
-  const insightStrings = insights 
-    ? [insights.ringkasan, ...insights.temuanUtama]
-    : [];
 
   return (
     <div className="min-h-screen bg-[#f5f5f5]">
@@ -563,53 +380,15 @@ export default function ChartDetailPage({ isPublic = false }: { isPublic?: boole
           {/* CONTEXT RIBBON */}
           <ContextRibbon query={tile.query} />
 
-          {/* MAIN CONTENT GRID */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            
-            {/* HERO CHART (Left - 8 cols) */}
-            <div className="lg:col-span-8 space-y-4">
-              <EnlargedChart 
-                tile={tile} 
-                result={displayData}
-                viewMode={viewMode}
-                normalization={normalization}
-              />
-            </div>
+          {/* HERO CHART */}
+          <EnlargedChart 
+            tile={tile} 
+            result={displayData}
+            viewMode={viewMode}
+            normalization={normalization}
+          />
 
-            {/* INSIGHT PANEL (Right - 4 cols) */}
-            <div className="lg:col-span-4 space-y-4">
-              <div className="lg:sticky lg:top-24">
-                <InsightPanel 
-                  insights={insightStrings} 
-                  isLoading={insightsLoading} 
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* AI CONTEXT VISUALIZATION */}
-          {aiContext && (
-            <div className="space-y-4 pt-4 border-t border-gray-100">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-[#6b8e3d]" />
-                <h3 className="text-lg font-bold text-gray-800">
-                  AI Context Analysis
-                </h3>
-              </div>
-              {aiContext === 'airline' && (
-                <AirlineAIVisualization 
-                  filters={tile.query.filters?.map(f => ({ field: f.field, value: String(f.value) }))}
-                />
-              )}
-              {aiContext === 'branch' && (
-                <BranchAIVisualization 
-                  filters={tile.query.filters?.map(f => ({ field: f.field, value: String(f.value) }))}
-                />
-              )}
-            </div>
-          )}
-
-        {(insightsLoading || analyticalLoading) && (
+        {analyticalLoading && (
           <div className="flex justify-center p-12">
              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
           </div>

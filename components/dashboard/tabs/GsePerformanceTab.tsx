@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useDeferredValue, useMemo, useState } from 'react';
+import { Fragment, useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink } from 'lucide-react';
 import {
   Bar,
@@ -8,7 +8,6 @@ import {
   CartesianGrid,
   Cell,
   LabelList,
-  Legend,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -19,8 +18,8 @@ import {
 import type { Report } from '@/types';
 import { normalizeText } from './summary/summary-utils';
 import { useDrilldown } from '@/components/chart-detail/useDrilldown';
-import { SummarySectionCard } from './summary/SummarySectionCard';
-import { renderPieLabel, PIE_LABEL_LINE_PROPS } from './shared/chart-ui';
+import { ChartAiAnalysisButton, type ChartAiContext } from '@/components/dashboard/ai/ChartAiAnalysisButton';
+import { SectionAiSummaryInsightButton } from '@/components/dashboard/ai/SectionAiSummaryInsightButton';
 
 interface GsePerformanceTabProps {
   reports: Report[];
@@ -53,6 +52,26 @@ type DetailRow = {
   evidenceLinks: string[];
   rawReports: Report[];
 };
+
+type AiFeatureHint =
+  | 'forecasting'
+  | 'seasonality'
+  | 'subcategory'
+  | 'rootCause'
+  | 'riskScoring'
+  | 'summarization'
+  | 'similaritySearch'
+  | 'actionRecommendation';
+
+function gseFeatureHints(title: string): AiFeatureHint[] {
+  const normalized = title.toLowerCase();
+  if (normalized.includes('monthly')) return ['forecasting', 'seasonality', 'summarization'];
+  if (normalized.includes('root cause classification')) return ['subcategory', 'riskScoring', 'actionRecommendation'];
+  if (normalized.includes('category')) return ['riskScoring', 'summarization', 'actionRecommendation'];
+  if (normalized.includes('detail')) return ['rootCause', 'riskScoring', 'similaritySearch', 'actionRecommendation'];
+  if (normalized.includes('root') || normalized.includes('motorize')) return ['rootCause', 'riskScoring', 'actionRecommendation'];
+  return ['summarization'];
+}
 
 function isIncludedServiceType(report: Report) {
   return normalizeLower(report.service_business_type) === 'gse service performance';
@@ -87,6 +106,9 @@ const EXCLUDED_REMARKS_CASES_NON_MOTORIZE = [
 const PIE_COLORS = ['#ff9800', '#1488b5', '#e53935', '#43a047', '#8e24aa', '#00897b'];
 
 const EXCLUDED_ROOT_LABELS = new Set(['unknown', '#n/a', '-']);
+const GSE_PANEL_FRAME =
+  'flex min-h-0 min-w-0 flex-col overflow-hidden border border-[#cfd8ce] bg-white shadow-[0_2px_10px_rgba(15,23,42,0.16)]';
+const GSE_TEXT = '#1f2b2e';
 
 function normalizeLower(value: unknown) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -234,6 +256,230 @@ function Pager({
   );
 }
 
+function GseSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="border-t border-[#d6ddd4] pt-6">
+      <div className="mb-4 flex items-center gap-3">
+        <span className="h-11 w-1.5 bg-[var(--brand-emerald-700)]" aria-hidden="true" />
+        <span className="h-11 w-1.5 bg-[#e49418]" aria-hidden="true" />
+        <h2 className="min-w-0 text-[26px] font-black leading-tight tracking-[-0.035em] text-[#006b70] md:text-[32px]">
+          {title}
+        </h2>
+      </div>
+      <div className="space-y-4">{children}</div>
+    </section>
+  );
+}
+
+function GsePanel({
+  title,
+  children,
+  className = '',
+  bodyClassName = '',
+  aiContext,
+}: {
+  title: string;
+  children: ReactNode;
+  className?: string;
+  bodyClassName?: string;
+  aiContext?: ChartAiContext;
+}) {
+  return (
+    <div className={`${GSE_PANEL_FRAME} ${className}`}>
+      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#d7dfd4] bg-white px-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="h-6 w-1 bg-[#e49418]" aria-hidden="true" />
+          <h3 className="min-w-0 truncate text-[17px] font-black leading-none tracking-[-0.02em] text-[#20282b]">
+            {title}
+          </h3>
+        </div>
+        {aiContext ? <ChartAiAnalysisButton context={aiContext} /> : null}
+      </div>
+      <div className={`min-h-0 flex-1 ${bodyClassName}`}>{children}</div>
+    </div>
+  );
+}
+
+function createInsidePieLabel(total: number) {
+  const InsidePieLabel = (props: {
+    cx?: number | string;
+    cy?: number | string;
+    midAngle?: number;
+    innerRadius?: number | string;
+    outerRadius?: number | string;
+    value?: number | string;
+  }) => {
+    const cx = Number(props.cx || 0);
+    const cy = Number(props.cy || 0);
+    const midAngle = Number(props.midAngle || 0);
+    const innerRadius = Number(props.innerRadius || 0);
+    const outerRadius = Number(props.outerRadius || 0);
+    const value = Number(props.value || 0);
+    if (!value || !total || !outerRadius) return null;
+    const radius = innerRadius + (outerRadius - innerRadius) * 0.62;
+    const x = cx + radius * Math.cos(-midAngle * Math.PI / 180);
+    const y = cy + radius * Math.sin(-midAngle * Math.PI / 180);
+    return (
+      <text
+        x={x}
+        y={y}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fill="#102a2d"
+        paintOrder="stroke"
+        stroke="white"
+        strokeWidth={3}
+        style={{ fontSize: 11, fontWeight: 900, pointerEvents: 'none' }}
+      >
+        {value}
+      </text>
+    );
+  };
+  InsidePieLabel.displayName = 'InsidePieLabel';
+  return InsidePieLabel;
+}
+
+function GseMonthlyPanel({
+  rows,
+  reports,
+  onOpenDetail,
+}: {
+  rows: MonthMetricRow[];
+  reports: Report[];
+  onOpenDetail: (reports: Report[], context: string) => void;
+}) {
+  const chartHeight = Math.max(170, rows.length * 34);
+
+  return (
+    <GsePanel
+      title="Monthly Report"
+      className="h-[19rem]"
+      bodyClassName="overflow-auto px-2 py-3"
+      aiContext={{
+        section: 'GSE Performance',
+        chartTitle: 'Monthly Report',
+        chartType: 'monthly_bar',
+        chartData: rows.map((row) => ({ month: row.displayLabel, total: row.total })),
+        featureHints: gseFeatureHints('Monthly Report'),
+      }}
+    >
+      {rows.length === 0 ? (
+        <div className="flex min-h-[9rem] items-center justify-center text-xs font-bold uppercase tracking-[0.12em] text-[#687673]">No data available</div>
+      ) : (
+        <div style={{ height: chartHeight }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={rows} layout="vertical" margin={{ top: 6, right: 36, left: 4, bottom: 4 }}>
+              <CartesianGrid strokeDasharray="2 7" horizontal={false} stroke="rgba(31,43,46,0.13)" />
+              <XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 800, fill: '#263033' }} />
+              <YAxis
+                type="category"
+                dataKey="displayLabel"
+                width={82}
+                interval={0}
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 10, fontWeight: 800, fill: '#20282b' }}
+              />
+              <Tooltip cursor={{ fill: 'rgba(0,120,120,0.06)' }} contentStyle={{ borderRadius: 0, borderColor: '#b9c7b8', fontSize: 12 }} />
+              <Bar
+                dataKey="total"
+                fill="oklch(0.65 0.18 160)"
+                radius={[0, 4, 4, 0]}
+                barSize={20}
+                cursor="pointer"
+                onClick={(value: unknown) => {
+                  const row = value as MonthMetricRow | undefined;
+                  if (!row?.monthKey) return;
+                  onOpenDetail(reports.filter((report) => getMonthInfo(report)?.monthKey === row.monthKey), `Monthly Report: ${row.displayLabel}`);
+                }}
+              >
+                <LabelList dataKey="total" position="right" style={{ fill: GSE_TEXT, fontSize: 11, fontWeight: 900 }} />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </GsePanel>
+  );
+}
+
+function GsePiePanel({
+  rows,
+  reports,
+  onOpenDetail,
+}: {
+  rows: MetricRow[];
+  reports: Report[];
+  onOpenDetail: (reports: Report[], context: string) => void;
+}) {
+  const total = rows.reduce((sum, row) => sum + row.total, 0);
+
+  return (
+    <GsePanel
+      title="Report Category"
+      className="h-[19rem]"
+      bodyClassName="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-2 px-2 py-3"
+      aiContext={{
+        section: 'GSE Performance',
+        chartTitle: 'Report Category',
+        chartType: 'donut',
+        chartData: rows.map((row) => ({ name: row.label, total: row.total })),
+        featureHints: gseFeatureHints('Report Category'),
+      }}
+    >
+      {rows.length === 0 ? (
+        <div className="flex min-h-[9rem] items-center justify-center text-xs font-bold uppercase tracking-[0.12em] text-[#687673]">No data available</div>
+      ) : (
+        <>
+          <div className="min-h-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={rows}
+                  dataKey="total"
+                  nameKey="label"
+                  cx="50%"
+                  cy="52%"
+                  outerRadius="82%"
+                  stroke="white"
+                  strokeWidth={2}
+                  label={createInsidePieLabel(total)}
+                  labelLine={false}
+                  cursor="pointer"
+                  onClick={(value: unknown) => {
+                    const row = (value as { payload?: MetricRow } | undefined)?.payload;
+                    if (!row?.label) return;
+                    onOpenDetail(reports.filter((report) => normalizeText(report.remarks_case) === row.label), `Report Category: ${row.label}`);
+                  }}
+                >
+                  {rows.map((row, index) => (
+                    <Cell key={row.id} fill={PIE_COLORS[index % PIE_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip contentStyle={{ borderRadius: 0, borderColor: '#b9c7b8', fontSize: 12 }} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            {rows.slice(0, 4).map((row, index) => (
+              <div key={row.id} className="border border-[#dbe4d8] bg-[#fbfdf9] px-2.5 py-1.5">
+                <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.12em] text-[#3e4749]">
+                  <span className="h-3 w-3 shrink-0" style={{ backgroundColor: PIE_COLORS[index % PIE_COLORS.length] }} />
+                  <span className="truncate">{row.label}</span>
+                </div>
+                <div className="mt-1 flex items-end justify-between gap-2">
+                  <span className="text-[17px] font-black leading-none text-[#20282b]">{row.total}</span>
+                  <span className="text-[12px] font-black text-[#687673]">{total ? Math.round((row.total / total) * 100) : 0}%</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </GsePanel>
+  );
+}
+
 function MetricTable({
   title,
   firstColumnLabel,
@@ -257,15 +503,26 @@ function MetricTable({
   const end = rows.length === 0 ? 0 : startIndex + pagedRows.length;
 
   return (
-    <SummarySectionCard title={title} badge="GSE Performance">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[450px] text-[12px] text-[var(--text-primary)]">
-          <thead>
-            <tr className="border-b border-[oklch(0.9_0.01_90_/_0.7)]">
-              <th className="px-2 py-1.5 text-left text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
+    <GsePanel
+      title={title}
+      className="h-[19rem]"
+      bodyClassName="flex min-h-0 flex-col"
+      aiContext={{
+        section: 'GSE Performance',
+        chartTitle: title,
+        chartType: firstColumnLabel.toLowerCase().includes('root') ? 'root_cause_table' : 'category_table',
+        chartData: rows.slice(0, 20).map((row) => ({ name: row.label, total: row.total })),
+        featureHints: gseFeatureHints(title),
+      }}
+    >
+      <div className="min-h-0 flex-1 overflow-auto">
+        <table className="w-full min-w-[440px] border-collapse text-[11px] text-[#20282b]">
+          <thead className="sticky top-0 z-20">
+            <tr className="bg-[#78c47b] text-[#102a17]">
+              <th className="border border-[#6f9b72] px-2 py-2 text-left text-[12px] font-black">
                 {firstColumnLabel}
               </th>
-              <th className="w-[180px] px-2 py-1.5 text-left text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)]">
+              <th className="w-[170px] border border-[#6f9b72] px-2 py-2 text-left text-[12px] font-black">
                 Total
               </th>
             </tr>
@@ -273,7 +530,7 @@ function MetricTable({
           <tbody>
             {pagedRows.length === 0 ? (
               <tr>
-                <td colSpan={2} className="px-3 py-8 text-center text-xs text-[var(--text-muted)]">
+                <td colSpan={2} className="border border-[#9da79e] px-3 py-8 text-center text-xs font-bold uppercase tracking-[0.12em] text-[#687673]">
                   No data available
                 </td>
               </tr>
@@ -283,25 +540,25 @@ function MetricTable({
                 return (
                   <tr
                     key={row.id}
-                    className="border-b border-[oklch(0.9_0.01_90_/_0.5)] transition hover:bg-[oklch(0.97_0.01_145_/_0.4)]"
+                    className="transition hover:bg-[#eef8ee]"
                   >
-                    <td className="px-2 py-1.5 align-middle">
+                    <td className="border border-[#9da79e] px-2 py-1.5 align-middle">
                       <button
                         type="button"
-                        className="w-full text-left text-[12px] font-semibold transition hover:text-[var(--brand-emerald-700)]"
+                        className="w-full text-left text-[12px] font-semibold leading-5 transition hover:text-[var(--brand-emerald-700)]"
                         onClick={() => onRowClick?.(row.label)}
                       >
                         {row.label}
                       </button>
                     </td>
-                    <td className="px-2 py-1.5 align-middle">
+                    <td className="border border-[#9da79e] px-2 py-1.5 align-middle">
                       <div className="flex items-center gap-2">
-                        <span className="w-5 text-right text-[11px] font-bold tabular-nums">
+                        <span className="w-5 text-right text-[11px] font-black tabular-nums">
                           {row.total}
                         </span>
-                        <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[oklch(0.95_0.01_90_/_0.6)]">
+                        <div className="h-3 flex-1 bg-[#edf5ec]">
                           <div
-                            className="h-full rounded-full bg-[var(--brand-emerald-500)]"
+                            className="h-full bg-[#47ad4c]"
                             style={{ width: `${width}%` }}
                           />
                         </div>
@@ -323,17 +580,17 @@ function MetricTable({
         onPrev={() => setPage((current) => Math.max(0, current - 1))}
         onNext={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
       />
-    </SummarySectionCard>
+    </GsePanel>
   );
 }
 
 function DetailBlock({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
-      <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
+    <div className="border border-[#d9e3d5] bg-white p-3">
+      <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.18em] text-[#687673]">
         {label}
       </p>
-      <p className="text-sm leading-7 text-[var(--text-primary)]">{value}</p>
+      <p className="text-sm font-semibold leading-6 text-[#263033]">{value}</p>
     </div>
   );
 }
@@ -372,13 +629,27 @@ function DetailGseTable({
   }, [pageRows]);
 
   return (
-    <SummarySectionCard
+    <GsePanel
       title="Detail GSE Report Identification of Root"
-      badge="GSE Performance"
+      className="h-[30rem]"
+      bodyClassName="flex min-h-0 flex-col p-3"
+      aiContext={{
+        section: 'GSE Performance',
+        chartTitle: 'Detail GSE Report Identification of Root',
+        chartType: 'root_cause_detail_table',
+        chartData: rows.slice(0, 20).map((row) => ({
+          branch: row.branch,
+          airline: row.airline,
+          category: row.category,
+          root: row.root,
+          total: row.rawReports.length,
+        })),
+        featureHints: gseFeatureHints('Detail GSE Report Identification of Root'),
+      }}
     >
-      <div className="overflow-hidden rounded-xl border border-[oklch(0.86_0.03_150_/_0.9)] bg-white/70">
-        <div className="overflow-auto">
-          <table className="min-w-full border-separate border-spacing-0 text-[11px]">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden border border-[#cfd8ce] bg-white">
+        <div className="min-h-0 flex-1 overflow-auto">
+          <table className="min-w-[1080px] w-full border-collapse text-[11px]">
             <thead className="sticky top-0 z-20 bg-white">
               <tr>
                 {[
@@ -392,7 +663,7 @@ function DetailGseTable({
                 ].map((label, index) => (
                   <th
                     key={label}
-                    className={`border-b border-[oklch(0.88_0.02_145_/_0.75)] px-2 py-2 text-left text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] ${
+                    className={`border border-[#9da79e] px-2 py-2 text-left text-[11px] font-black text-[#263033] ${
                       index === 6 ? 'text-right' : ''
                     }`}
                   >
@@ -404,7 +675,7 @@ function DetailGseTable({
             <tbody>
               {pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-xs text-[var(--text-muted)]">
+                  <td colSpan={7} className="border border-[#9da79e] px-4 py-8 text-center text-xs font-bold uppercase tracking-[0.12em] text-[#687673]">
                     Tidak ada data
                   </td>
                 </tr>
@@ -413,44 +684,42 @@ function DetailGseTable({
                   group.rows.map((row, index) => {
                     const isExpanded = Boolean(expandedIds[row.id]);
                     const isGroupLast = index === group.rows.length - 1 && !isExpanded;
-                    const borderColor = !isGroupLast
-                      ? 'border-b border-[oklch(0.9_0.01_90_/_0.5)]'
-                      : '';
+                    const borderColor = !isGroupLast ? 'border-b border-[#a7b0a8]' : '';
 
                     return (
                       <Fragment key={row.id}>
-                        <tr className="hover:bg-[var(--surface-2)]/60">
+                        <tr className="hover:bg-[#eef8ee]">
                           {index === 0 ? (
                             <td
                               rowSpan={group.rows.length}
-                              className="border-b border-[oklch(0.9_0.01_90_/_0.5)] px-2 py-2 align-top font-bold text-[var(--text-primary)]"
+                              className="border border-[#9da79e] bg-[#e8f4e8] px-2 py-2 align-top font-bold text-[#263033]"
                             >
                               {group.remarkCase}
                             </td>
                           ) : null}
-                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
+                          <td className={`border-l border-r border-[#9da79e] px-2 py-2 align-top text-[#263033] ${borderColor}`}>
                             {row.branch}
                           </td>
-                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
+                          <td className={`border-l border-r border-[#9da79e] px-2 py-2 align-top text-[#263033] ${borderColor}`}>
                             {row.airline}
                           </td>
-                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
+                          <td className={`border-l border-r border-[#9da79e] px-2 py-2 align-top text-[#263033] ${borderColor}`}>
                             {row.category}
                           </td>
-                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
+                          <td className={`border-l border-r border-[#9da79e] px-2 py-2 align-top text-[#263033] ${borderColor}`}>
                             {row.requirement}
                           </td>
-                          <td className={`px-2 py-2 align-top text-[var(--text-primary)] ${borderColor}`}>
+                          <td className={`border-l border-r border-[#9da79e] px-2 py-2 align-top text-[#263033] ${borderColor}`}>
                             {row.root}
                           </td>
-                          <td className={`px-2 py-2 text-right align-top ${borderColor}`}>
+                          <td className={`border-l border-r border-[#9da79e] px-2 py-2 text-right align-top ${borderColor}`}>
                             <button
                               type="button"
                               onClick={() => toggleRow(row.id)}
-                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] transition-all ${
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] transition-all ${
                                 isExpanded
-                                  ? 'border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)]'
-                                  : 'border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] text-white'
+                                  ? 'border border-[#98c3a4] bg-white text-[#007878]'
+                                  : 'border border-[#007878] bg-[#007878] text-white'
                               }`}
                             >
                               {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
@@ -459,20 +728,20 @@ function DetailGseTable({
                           </td>
                         </tr>
                         {isExpanded ? (
-                          <tr className="bg-[var(--surface-0)]/80">
-                            <td colSpan={7} className="border-b border-[oklch(0.9_0.01_90_/_0.5)] px-4 py-4">
+                          <tr className="bg-[#f3faf2]">
+                            <td colSpan={7} className="border border-[#7ca884] px-4 py-4">
                               <div className="grid gap-4 lg:grid-cols-2">
                                 <DetailBlock label="Detail Root Caused" value={row.detailRoot} />
                                 <DetailBlock label="Action Taken" value={row.action} />
                                 <DetailBlock label="Preventive Action" value={row.preventive} />
                                 <DetailBlock label="Status" value={row.status} />
-                                <div className="rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 p-4">
-                                  <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
+                                <div className="border border-[#d9e3d5] bg-white p-3">
+                                  <p className="mb-2 text-[0.65rem] font-black uppercase tracking-[0.18em] text-[#687673]">
                                     Evidence Links
                                   </p>
-                                  <div className="space-y-2">
+                                  <div className="flex flex-wrap gap-2">
                                     {row.evidenceLinks.length === 0 ? (
-                                      <p className="text-sm text-[var(--text-muted)]">No evidence link.</p>
+                                      <p className="text-sm text-[#687673]">No evidence link.</p>
                                     ) : (
                                       row.evidenceLinks.map((link, linkIndex) => (
                                         <a
@@ -480,20 +749,21 @@ function DetailGseTable({
                                           href={link}
                                           target="_blank"
                                           rel="noopener noreferrer"
-                                          className="block truncate text-sm text-[var(--brand-emerald-700)] underline-offset-2 hover:underline"
+                                          className="inline-flex max-w-full items-center gap-1 border border-[#cfe1d0] bg-[#f7fbf6] px-2.5 py-1 text-[11px] font-black uppercase tracking-[0.08em] text-[#007878] hover:bg-[#edf7ed]"
                                         >
-                                          {link}
+                                          <ExternalLink size={12} />
+                                          <span className="truncate">Evidence {linkIndex + 1}</span>
                                         </a>
                                       ))
                                     )}
                                   </div>
                                 </div>
-                                <div className="flex items-center justify-between rounded-2xl border border-[oklch(0.9_0.01_90_/_0.7)] bg-white/80 px-4 py-3">
+                                <div className="flex items-center justify-between border border-[#d9e3d5] bg-white px-4 py-3">
                                   <div>
-                                    <p className="text-[0.65rem] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
+                                    <p className="text-[0.65rem] font-black uppercase tracking-[0.18em] text-[#687673]">
                                       Total Reports
                                     </p>
-                                    <p className="text-lg font-black text-[var(--text-primary)]">
+                                    <p className="text-lg font-black text-[#263033]">
                                       {row.rawReports.length}
                                     </p>
                                   </div>
@@ -505,7 +775,7 @@ function DetailGseTable({
                                   onClick={() =>
                                     onOpenDetail(row.rawReports, `${row.remarkCase}: ${row.root}`)
                                   }
-                                  className="inline-flex items-center gap-2 rounded-full border border-[var(--brand-emerald-500)] bg-[var(--brand-emerald-500)] px-3 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-white"
+                                  className="inline-flex items-center gap-2 border border-[#007878] bg-[#007878] px-3 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-white"
                                 >
                                   <ExternalLink size={12} />
                                   Open Detail
@@ -523,7 +793,7 @@ function DetailGseTable({
           </table>
         </div>
         {rows.length > PAGE_SIZE && (
-          <div className="flex items-center justify-between border-t border-[oklch(0.88_0.02_145_/_0.75)] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+          <div className="flex items-center justify-between border-t border-[#cfd8ce] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#687673]">
             <span>
               {startIdx}-{endIdx} of {rows.length}
             </span>
@@ -532,7 +802,7 @@ function DetailGseTable({
                 type="button"
                 onClick={() => setPage((current) => Math.max(0, current - 1))}
                 disabled={safePage === 0}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
+                className="inline-flex h-7 w-7 items-center justify-center border border-[#cfd8ce] bg-white text-[#263033] disabled:opacity-35"
               >
                 <ChevronLeft size={12} />
               </button>
@@ -543,7 +813,7 @@ function DetailGseTable({
                 type="button"
                 onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
                 disabled={safePage >= totalPages - 1}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[oklch(0.9_0.01_90_/_0.9)] bg-white text-[var(--text-secondary)] disabled:opacity-35"
+                className="inline-flex h-7 w-7 items-center justify-center border border-[#cfd8ce] bg-white text-[#263033] disabled:opacity-35"
               >
                 <ChevronRight size={12} />
               </button>
@@ -551,7 +821,7 @@ function DetailGseTable({
           </div>
         )}
       </div>
-    </SummarySectionCard>
+    </GsePanel>
   );
 }
 
@@ -654,169 +924,93 @@ export function GsePerformanceTab({ reports }: GsePerformanceTabProps) {
   );
 
   const detailRows = useMemo(() => aggregateDetailRows(gseReports), [gseReports]);
+  const sectionAiContext = useMemo(() => ({
+    section: 'GSE Performance',
+    title: 'GSE Performance',
+    chartType: 'section_gse_performance',
+    chartData: [
+      ...monthlyRows.map((row) => ({ label: `Monthly ${row.displayLabel}`, value: row.total })),
+      ...reportCategoryRows.map((row) => ({ label: `Category ${row.label}`, value: row.total })),
+      ...rootClassificationRows.slice(0, 12).map((row) => ({ label: `Classification ${row.label}`, value: row.total })),
+      ...motorizedRootRows.slice(0, 12).map((row) => ({ label: `Motorized ${row.label}`, value: row.total })),
+      ...nonMotorizedRootRows.slice(0, 12).map((row) => ({ label: `Non-motorized ${row.label}`, value: row.total })),
+      ...detailRows.slice(0, 12).map((row) => ({ label: `Detail ${row.remarkCase} / ${row.requirement}`, value: row.rawReports.length, secondary: row.root })),
+    ],
+    featureHints: ['forecasting', 'seasonality', 'rootCause', 'riskScoring', 'summarization', 'actionRecommendation'],
+  }), [detailRows, monthlyRows, motorizedRootRows, nonMotorizedRootRows, reportCategoryRows, rootClassificationRows]);
 
   return (
-    <div className="space-y-6">
-      <div className="grid gap-5 xl:grid-cols-3">
-        <SummarySectionCard title="Monthly Report" badge="GSE Performance">
-          <div className="h-[255px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={monthlyRows}
-                layout="vertical"
-                margin={{ top: 4, right: 40, left: 12, bottom: 4 }}
-              >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  horizontal={false}
-                  stroke="oklch(0.9 0.01 90 / 0.7)"
-                />
-                <XAxis
-                  type="number"
-                  allowDecimals={false}
-                  tick={{ fontSize: 10, fill: 'var(--text-muted)' }}
-                  axisLine={{ stroke: 'oklch(0.9 0.01 90 / 0.5)' }}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="displayLabel"
-                  width={90}
-                  tick={{ fontSize: 10, fontWeight: 700, fill: 'var(--text-primary)' }}
-                  axisLine={{ stroke: 'oklch(0.9 0.01 90 / 0.5)' }}
-                />
-                <Tooltip
-                  contentStyle={{
-                    background: 'oklch(1 0 0 / 0.9)',
-                    border: '1px solid oklch(0.9 0.01 90 / 0.7)',
-                    borderRadius: '12px',
-                    fontSize: '11px',
-                    backdropFilter: 'blur(12px)',
-                  }}
-                />
-                <Bar
-                  dataKey="total"
-                  fill="oklch(0.65 0.18 160)"
-                  radius={[0, 6, 6, 0]}
-                  maxBarSize={32}
-                  className="cursor-pointer hover:opacity-80 transition-opacity"
-                  onClick={(value: unknown) => {
-                    const row = value as MonthMetricRow | undefined;
-                    if (!row?.monthKey) return;
-                    const filtered = gseReports.filter(
-                      (report) => getMonthInfo(report)?.monthKey === row.monthKey
-                    );
-                    openDrilldown(filtered, `Monthly Report: ${row.displayLabel}`);
-                  }}
-                >
-                  <LabelList dataKey="total" position="right" style={{ fill: 'var(--text-primary)', fontSize: 11, fontWeight: 700 }} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </SummarySectionCard>
-
-        <SummarySectionCard title="Report Category" badge="GSE Performance">
-          <div className="h-[255px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={reportCategoryRows}
-                  dataKey="total"
-                  nameKey="label"
-                  outerRadius={75}
-                  innerRadius={40}
-                  strokeWidth={0}
-                  paddingAngle={2}
-                  label={renderPieLabel}
-                  labelLine={PIE_LABEL_LINE_PROPS}
-                  className="cursor-pointer hover:opacity-80 transition-opacity"
-                  onClick={(value: unknown) => {
-                    const row = (value as { payload?: MetricRow } | undefined)?.payload;
-                    if (!row?.label) return;
-                    const filtered = pieReports.filter(
-                      (report) => normalizeText(report.remarks_case) === row.label
-                    );
-                    openDrilldown(filtered, `Report Category: ${row.label}`);
-                  }}
-                >
-                  {reportCategoryRows.map((row, index) => (
-                    <Cell
-                      key={row.id}
-                      fill={PIE_COLORS[index % PIE_COLORS.length]}
-                    />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={{
-                    background: 'oklch(1 0 0 / 0.9)',
-                    border: '1px solid oklch(0.9 0.01 90 / 0.7)',
-                    borderRadius: '12px',
-                    fontSize: '11px',
-                    backdropFilter: 'blur(12px)',
-                  }}
-                />
-                <Legend
-                  verticalAlign="bottom"
-                  align="center"
-                  iconType="circle"
-                  iconSize={8}
-                  formatter={(value) => (
-                    <span className="text-[10px] font-bold text-[var(--text-primary)]">
-                      {String(value)}
-                    </span>
-                  )}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </SummarySectionCard>
-
-        <MetricTable
-          title="Report GSE Root Cause Classification"
-          firstColumnLabel="Case Classification"
-          rows={rootClassificationRows}
-          itemsPerPage={5}
-          onRowClick={(label) => {
-            const filtered = gseReports.filter(
-              (report) => normalizeText(report.case_classification) === label
-            );
-            openDrilldown(filtered, `Root Cause Classification: ${label}`);
-          }}
-        />
+    <div className="space-y-8 pb-10">
+      <div className="flex flex-col gap-3 border-t border-[#d6ddd4] pt-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="h-11 w-1.5 bg-[var(--brand-emerald-700)]" aria-hidden="true" />
+          <span className="h-11 w-1.5 bg-[#e49418]" aria-hidden="true" />
+          <h2 className="min-w-0 text-[26px] font-black leading-tight tracking-[-0.035em] text-[#006b70] md:text-[32px]">
+            GSE Performance
+          </h2>
+        </div>
+        <SectionAiSummaryInsightButton context={sectionAiContext} />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
-        <MetricTable
-          title="GSE MOTORIZE - GSE Root Cause Report"
-          firstColumnLabel="Identification of Root"
-          rows={motorizedRootRows}
-          itemsPerPage={5}
-          onRowClick={(label) => {
-            const filtered = motorizedReports.filter(
-              (report) => normalizeText(report.identification_of_root || report.root_caused) === label
-            );
-            openDrilldown(filtered, `Motorized Root Cause: ${label}`);
-          }}
-        />
+      <GseSection title="GSE PERFORMANCE REPORT">
+        <div className="grid gap-4 xl:grid-cols-3">
+          <GseMonthlyPanel
+            rows={monthlyRows}
+            reports={gseReports}
+            onOpenDetail={(items, context) => openDrilldown(items, context)}
+          />
+          <GsePiePanel
+            rows={reportCategoryRows}
+            reports={pieReports}
+            onOpenDetail={(items, context) => openDrilldown(items, context)}
+          />
+          <MetricTable
+            title="Report GSE Root Cause Classification"
+            firstColumnLabel="Case Classification"
+            rows={rootClassificationRows}
+            itemsPerPage={4}
+            onRowClick={(label) => {
+              const filtered = gseReports.filter(
+                (report) => normalizeText(report.case_classification) === label
+              );
+              openDrilldown(filtered, `Root Cause Classification: ${label}`);
+            }}
+          />
+        </div>
 
-        <MetricTable
-          title="GSE NON-MOTORIZE - GSE Root Cause Report"
-          firstColumnLabel="Identification of Root"
-          rows={nonMotorizedRootRows}
-          itemsPerPage={5}
-          onRowClick={(label) => {
-            const filtered = nonMotorizedReports.filter(
-              (report) => normalizeText(report.identification_of_root || report.root_caused) === label
-            );
-            openDrilldown(filtered, `Non-Motorized Root Cause: ${label}`);
-          }}
-        />
-      </div>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <MetricTable
+            title="GSE MOTORIZE - GSE Root Cause Report"
+            firstColumnLabel="Identification of Root"
+            rows={motorizedRootRows}
+            itemsPerPage={6}
+            onRowClick={(label) => {
+              const filtered = motorizedReports.filter(
+                (report) => normalizeText(report.identification_of_root || report.root_caused) === label
+              );
+              openDrilldown(filtered, `Motorized Root Cause: ${label}`);
+            }}
+          />
 
-      <DetailGseTable
-        rows={detailRows}
-        onOpenDetail={(reports, context) => openDrilldown(reports, context)}
-      />
+          <MetricTable
+            title="GSE NON MOTORIZED - GSE Root Cause Report"
+            firstColumnLabel="Identification of Root"
+            rows={nonMotorizedRootRows}
+            itemsPerPage={6}
+            onRowClick={(label) => {
+              const filtered = nonMotorizedReports.filter(
+                (report) => normalizeText(report.identification_of_root || report.root_caused) === label
+              );
+              openDrilldown(filtered, `Non-Motorized Root Cause: ${label}`);
+            }}
+          />
+        </div>
+
+        <DetailGseTable
+          rows={detailRows}
+          onOpenDetail={(items, context) => openDrilldown(items, context)}
+        />
+      </GseSection>
 
       {DrilldownRenderer()}
     </div>
