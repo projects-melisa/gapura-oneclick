@@ -145,19 +145,7 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
         }
     ],
 
-    // OT – Divisi Teknik (standalone; also included in DIVISI_PELAPORAN)
-    /** Konfigurasi navigasi untuk role OT (Operational Technical) */
-    'OT': [
-        {
-            title: 'Technical Division',
-            items: [
-                { href: '/dashboard/ot', label: 'OT Dashboard', icon: LayoutDashboard },
-                { href: '/dashboard/ot/reports', label: 'All Reports', icon: ClipboardList },
-            ]
-        }
-    ],
-
-    // OP – Divisi Operasi (standalone; also included in DIVISI_PELAPORAN)
+    // OP – Divisi Operasi
     /** Konfigurasi navigasi untuk role OP (Operations) */
     'OP': [
         {
@@ -165,18 +153,6 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
             items: [
                 { href: '/dashboard/op', label: 'Dashboard', icon: LayoutDashboard },
                 { href: '/dashboard/op/reports', label: 'All Reports', icon: ClipboardList },
-            ]
-        }
-    ],
-
-    // UQ – Divisi Quality (standalone; also included in DIVISI_PELAPORAN)
-    /** Konfigurasi navigasi untuk role UQ (Quality) */
-    'UQ': [
-        {
-            title: 'Quality Division',
-            items: [
-                { href: '/dashboard/uq', label: 'UQ Dashboard', icon: LayoutDashboard },
-                { href: '/dashboard/uq/reports', label: 'All Reports', icon: ClipboardList },
             ]
         }
     ],
@@ -202,28 +178,14 @@ export const LINKS_CONFIG: Record<string, NavGroupConfig[]> = {
         }
     ],
 
-    // ─── DIVISI PELAPORAN (UQ + OP + O/OT + HT merged sidebar) ────────────────
+    // ─── DIVISI PELAPORAN ────────────────────────────────────────────────────
     /** Konfigurasi navigasi untuk role DIVISI_PELAPORAN */
     'DIVISI_PELAPORAN': [
-        {
-            title: 'UQ Reports',
-            items: [
-                { href: '/dashboard/uq', label: 'UQ Dashboard', icon: LayoutDashboard },
-                { href: '/dashboard/uq/reports', label: 'All Reports', icon: ClipboardList },
-            ]
-        },
         {
             title: 'OP Reports',
             items: [
                 { href: '/dashboard/op', label: 'OP Dashboard', icon: LayoutDashboard },
                 { href: '/dashboard/op/reports', label: 'All Reports', icon: ClipboardList },
-            ]
-        },
-        {
-            title: 'OT Reports',
-            items: [
-                { href: '/dashboard/ot', label: 'OT Dashboard', icon: LayoutDashboard },
-                { href: '/dashboard/ot/reports', label: 'All Reports', icon: ClipboardList },
             ]
         },
         {
@@ -331,9 +293,7 @@ export const GET_LINKS_KEY = (role: string): string => {
 
     if (r === 'DIVISI_OS' || r === 'PARTNER_OS') return 'OS';
     if (r === 'DIVISI_HC' || r === 'PARTNER_HC') return 'HC';
-    if (r === 'DIVISI_UQ' || r === 'PARTNER_UQ') return 'UQ';
     if (r === 'DIVISI_OP' || r === 'PARTNER_OP') return 'OP';
-    if (r === 'DIVISI_OT' || r === 'PARTNER_OT') return 'OT';
     if (r === 'DIVISI_HT' || r === 'PARTNER_HT') return 'HT';
 
     return 'EMPLOYEE';

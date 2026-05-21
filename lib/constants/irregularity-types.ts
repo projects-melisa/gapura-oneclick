@@ -11,16 +11,14 @@
  * Used for cascading dropdown and auto-routing to divisions
  * 
  * Routing Logic:
- * - OT (Teknik): Equipment/GSE issues
  * - OP (Operasi): Handling, Manpower, Baggage issues
- * - UQ (Quality): Safety, Accidents, Environment
  * - OS (Services): Customer complaints, Service quality
  */
 
 /**
  * Tipe divisi target untuk routing laporan
  */
-export type TargetDivision = 'OT' | 'OP' | 'UQ' | 'OS' | 'GENERAL';
+export type TargetDivision = 'OP' | 'OS' | 'GENERAL';
 
 /**
  * Interface untuk kategori ketidakteraturan
@@ -54,7 +52,7 @@ export const IRREGULARITY_CATEGORIES: IrregularityCategory[] = [
         id: 'GSE_FACILITY',
         label: 'Fasilitas & Peralatan (GSE)',
         labelEn: 'Equipment & Facilities',
-        targetDivision: 'OT',
+        targetDivision: 'OP',
         icon: 'Wrench',
         color: 'oklch(0.65 0.18 45)',      // Amber
         bgColor: 'oklch(0.65 0.18 45 / 0.1)',
@@ -120,7 +118,7 @@ export const IRREGULARITY_CATEGORIES: IrregularityCategory[] = [
         id: 'SAFETY_ENV',
         label: 'Safety, Accident & Environment',
         labelEn: 'Safety & Environment',
-        targetDivision: 'UQ',
+        targetDivision: 'OP',
         icon: 'AlertTriangle',
         color: 'oklch(0.55 0.22 25)',      // Red
         bgColor: 'oklch(0.55 0.22 25 / 0.1)',

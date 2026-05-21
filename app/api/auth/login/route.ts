@@ -116,7 +116,7 @@ export async function POST(request: Request) {
             );
         }
 
-        // AUTO-CORRECT ROLE for OT/OP/UQ/HC/HT if deemed as PARTNER
+        // AUTO-CORRECT ROLE for central divisions if deemed as PARTNER
         // This ensures they get the correct dashboard experience
         let finalRole = user.role;
         const posName = (user.position_id || '').toUpperCase();
@@ -126,9 +126,7 @@ export async function POST(request: Request) {
         // Logic 1: If role is specifically marked as PARTNER_X, or if it says CABANG/PARTNER but has a division
         if (finalRole === 'CABANG' || finalRole.includes('PARTNER')) {
             if (division === 'OS' || posName.includes('OS') || emailUpper.includes('PARTNER.OS')) finalRole = 'PARTNER_OS';
-            else if (division === 'OT' || posName.includes('OT') || posName.includes('TEKNOLOGI') || emailUpper.includes('PARTNER.OT')) finalRole = 'PARTNER_OT';
             else if (division === 'OP' || posName.includes('OP') || posName.includes('OPERASI') || emailUpper.includes('PARTNER.OP')) finalRole = 'PARTNER_OP';
-            else if (division === 'UQ' || posName.includes('UQ') || posName.includes('QUAL') || emailUpper.includes('PARTNER.UQ')) finalRole = 'PARTNER_UQ';
             else if (division === 'HC' || posName.includes('HC') || posName.includes('HUMAN CAPITAL') || emailUpper.includes('PARTNER.HC')) finalRole = 'PARTNER_HC';
             else if (division === 'HT' || posName.includes('HT') || emailUpper.includes('PARTNER.HT')) finalRole = 'PARTNER_HT';
         }

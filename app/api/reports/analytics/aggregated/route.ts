@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
     const normalizedDivision = divisionParam ? normalizeDivisionCode(divisionParam) : undefined;
     if (divisionParam && !normalizedDivision) {
       return NextResponse.json(
-        { error: 'Invalid "esklasiDivision/targetDivision" parameter. Use one of: OT, OP, UQ, OS, HT, HC.' },
+        { error: 'Invalid "esklasiDivision/targetDivision" parameter. Use one of: OP, OS, HT, HC.' },
         { status: 400 }
       );
     }

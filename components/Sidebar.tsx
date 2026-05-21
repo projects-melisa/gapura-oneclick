@@ -56,12 +56,8 @@ interface NavContentProps {
 const ROLE_DISPLAY: Record<string, string> = {
     DIVISI_OS: 'Unit Service',
     PARTNER_OS: 'Unit Service',
-    DIVISI_UQ: 'UQ Division',
-    PARTNER_UQ: 'UQ Division',
     DIVISI_OP: 'Operational Service',
     PARTNER_OP: 'Operational Service',
-    DIVISI_OT: 'OT Division',
-    PARTNER_OT: 'OT Division',
     DIVISI_HT: 'HT Division',
     PARTNER_HT: 'HT Division',
     DIVISI_HC: 'Employee',

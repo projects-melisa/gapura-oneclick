@@ -63,9 +63,7 @@ const roleConfig: Record<UserRole, { label: string; tone: string; icon: typeof U
     SUPER_ADMIN: { label: 'Super Admin', tone: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: Shield },
     ANALYST: { label: 'Analyst', tone: 'bg-indigo-50 text-indigo-700 border-indigo-100', icon: Zap },
     DIVISI_OS: { label: 'Divisi OS', tone: 'bg-sky-50 text-sky-700 border-sky-100', icon: Eye },
-    DIVISI_OT: { label: 'Divisi OT', tone: 'bg-orange-50 text-orange-700 border-orange-100', icon: Wrench },
     DIVISI_OP: { label: 'Divisi OP', tone: 'bg-teal-50 text-teal-700 border-teal-100', icon: UserCheck },
-    DIVISI_UQ: { label: 'Divisi UQ', tone: 'bg-rose-50 text-rose-700 border-rose-100', icon: Shield },
     DIVISI_HC: { label: 'Divisi HC', tone: 'bg-violet-50 text-violet-700 border-violet-100', icon: Building2 },
     DIVISI_HT: { label: 'Divisi HT', tone: 'bg-cyan-50 text-cyan-700 border-cyan-100', icon: User },
     DIVISI_ESKALASI: { label: 'Divisi Eskalasi', tone: 'bg-indigo-50 text-indigo-700 border-indigo-100', icon: AlertCircle },
@@ -76,9 +74,7 @@ const roleConfig: Record<UserRole, { label: string; tone: string; icon: typeof U
 const divisionConfig: Record<DivisionType, string> = {
     GENERAL: 'General',
     OS: 'Operational Services',
-    OT: 'Teknik / GSE',
     OP: 'Operasi',
-    UQ: 'Quality',
     HC: 'Human Capital',
     HT: 'Human Training',
 };

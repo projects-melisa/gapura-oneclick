@@ -197,17 +197,6 @@ const divisionConfigs: Record<string, DivisionConfig> = {
       pax: ['Tingkatkan service recovery', 'Evaluasi antrian dan waktu tunggu'],
     },
   },
-  OT: {
-    id: 'OT',
-    name: 'Operation Terminal',
-    color: 'blue',
-    focusAreas: ['GSE', 'Operation', 'Safety'],
-    recommendationCategories: {
-      gse: ['Periksa readiness & maintenance GSE', 'Siapkan unit cadangan saat peak time'],
-      operation: ['Optimalkan workflow operasional', 'Review beban kerja dan alokasi SDM'],
-      safety: ['Audit keselamatan peralatan', 'Tindak lanjut temuan safety secara prioritas'],
-    },
-  },
   OP: {
     id: 'OP',
     name: 'Operation',
@@ -217,16 +206,6 @@ const divisionConfigs: Record<string, DivisionConfig> = {
       operation: ['Optimalkan koordinasi operasional', 'Review prosedur standar'],
       gse: ['Audit kondisi GSE', 'Siapkan backup equipment'],
       ramp: ['Koordinasi loading/unloading', 'Perketat waktu turnaround'],
-    },
-  },
-  UQ: {
-    id: 'UQ',
-    name: 'Quality',
-    color: 'cyan',
-    focusAreas: ['Quality', 'Audit', 'Compliance'],
-    recommendationCategories: {
-      quality: ['Review standar kualitas', 'Audit prosedur yang ada'],
-      compliance: ['Periksa kepatuhan SOP', 'Update dokumentasi'],
     },
   },
   HC: {

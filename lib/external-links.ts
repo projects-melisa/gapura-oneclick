@@ -153,12 +153,12 @@ export const DEFAULT_EXTERNAL_LINKS: ExternalLinksMap = {
     category: 'looker_studio',
     description: 'OP weekly dashboard in analyst view',
   },
-  'analyst-ot-dashboard': {
-    id: 'analyst-ot-dashboard',
-    label: 'OT Dashboard',
+  'analyst-sla-dashboard': {
+    id: 'analyst-sla-dashboard',
+    label: 'SLA Dashboard',
     url: 'https://lookerstudio.google.com/u/0/reporting/55737b14-c27a-4ed8-b65c-336317790314/page/p_etgy5p9ptd',
     category: 'looker_studio',
-    description: 'OT division dashboard in analyst view',
+    description: 'SLA dashboard in analyst view',
   },
   'analyst-branch-perf': {
     id: 'analyst-branch-perf',

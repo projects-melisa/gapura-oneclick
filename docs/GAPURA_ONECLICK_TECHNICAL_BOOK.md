@@ -25,7 +25,6 @@ Scope: aplikasi Next.js, API, data sync, Google Sheets webhook, create report, e
 12. Upload Evidence, Media, dan Document
 13. Dashboard, Builder, dan Embed
 14. AI dan Analytics
-15. Divisi Workspace: OS, OT, OP, UQ, HC, HT, Eskalasi
 16. HC / HT Document Management
 17. Calendar, Meeting, Notification
 18. Security Monitoring dan Audit
@@ -253,9 +252,7 @@ Role redirect utama:
 | `ANALYST` | `/dashboard/analyst` |
 | `DIVISI_ESKALASI` | `/dashboard/eskalasi/select` |
 | `DIVISI_OS`, `PARTNER_OS` | `/dashboard/os` |
-| `DIVISI_OT`, `PARTNER_OT` | `/dashboard/ot` |
 | `DIVISI_OP`, `PARTNER_OP` | `/dashboard/op` |
-| `DIVISI_UQ`, `PARTNER_UQ` | `/dashboard/uq` |
 | `DIVISI_HC`, `PARTNER_HC` | `/dashboard/hc` |
 | `DIVISI_HT`, `PARTNER_HT` | `/dashboard/ht` |
 | `MANAGER_CABANG`, `STAFF_CABANG`, `CABANG` | `/dashboard/employee` |
@@ -850,9 +847,7 @@ Pages utama:
 - Analyst: `/dashboard/analyst`
 - Employee/cabang: `/dashboard/employee`
 - OS: `/dashboard/os`
-- OT: `/dashboard/ot`
 - OP: `/dashboard/op`
-- UQ: `/dashboard/uq`
 - HC: `/dashboard/hc`
 - HT: `/dashboard/ht`
 - Eskalasi: `/dashboard/eskalasi`
@@ -985,17 +980,9 @@ Routes:
 
 Fokus: operational support, SLA, Joumpa, WSN, calendar/meeting, reports.
 
-### 15.2 OT
 
 Routes:
 
-- `/dashboard/ot`
-- `/dashboard/ot/reports`
-- `/dashboard/ot/gse`
-- `/dashboard/ot/case-status`
-- `/dashboard/ot/complaint-by-category`
-- `/dashboard/ot/risk-severity`
-- `/dashboard/ot/ai-reports`
 
 Fokus: GSE/peralatan, severity/risk, complaint/category.
 
@@ -1010,13 +997,9 @@ Routes:
 
 Fokus: operations analytics, irregularity/complaint top cases.
 
-### 15.4 UQ
 
 Routes:
 
-- `/dashboard/uq`
-- `/dashboard/uq/reports`
-- `/dashboard/uq/ai-reports`
 
 Fokus: quality/safety monitoring.
 
@@ -1047,9 +1030,7 @@ Routes:
 - `/dashboard/eskalasi/select`
 - `/dashboard/eskalasi/laporan-divisi`
 - `/dashboard/eskalasi/os`
-- `/dashboard/eskalasi/ot`
 - `/dashboard/eskalasi/op`
-- `/dashboard/eskalasi/uq`
 - `/dashboard/eskalasi/hc`
 - `/dashboard/eskalasi/ht`
 

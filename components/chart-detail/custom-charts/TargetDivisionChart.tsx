@@ -34,18 +34,6 @@ const DIVISION_CONFIG: Record<string, {
     label: 'OP',
     description: 'Operasi'
   },
-  'OT': { 
-    color: '#ea580c', 
-    bgColor: 'bg-orange-100', 
-    label: 'OT',
-    description: 'Teknik'
-  },
-  'UQ': { 
-    color: '#dc2626', 
-    bgColor: 'bg-red-100', 
-    label: 'UQ',
-    description: 'Quality'
-  },
   'GA': { 
     color: '#0891b2', 
     bgColor: 'bg-cyan-100', 

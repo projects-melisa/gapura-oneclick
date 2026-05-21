@@ -47,23 +47,6 @@ export const DIVISIONS: Record<string, DivisionConfig> = {
         bgLight: 'bg-emerald-50',
         textColor: 'text-emerald-600',
     },
-    OT: {
-        code: 'OT',
-        name: 'Teknik (GSE)',
-        color: '#f59e0b',
-        gradient: 'from-amber-500 via-amber-600 to-orange-600',
-        bgLight: 'bg-amber-50',
-        textColor: 'text-amber-600',
-        borderColor: 'border-amber-200',
-    },
-    UQ: {
-        code: 'UQ',
-        name: 'Quality (Safety)',
-        color: '#ec4899',
-        gradient: 'from-pink-500 via-pink-600 to-rose-600',
-        bgLight: 'bg-pink-50',
-        textColor: 'text-pink-600',
-    },
     HC: {
         code: 'HC',
         name: 'Human Capital',

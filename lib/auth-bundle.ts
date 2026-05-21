@@ -9,8 +9,6 @@ export interface AuthBundle {
 export const DIVISION_ROLE_CANDIDATES: Record<string, string[]> = {
     OP: ['DIVISI_OP', 'PARTNER_OP'],
     OS: ['DIVISI_OS', 'PARTNER_OS'],
-    OT: ['DIVISI_OT', 'PARTNER_OT'],
-    UQ: ['DIVISI_UQ', 'PARTNER_UQ'],
     HC: ['DIVISI_HC', 'PARTNER_HC'],
     HT: ['DIVISI_HT', 'PARTNER_HT'],
 };

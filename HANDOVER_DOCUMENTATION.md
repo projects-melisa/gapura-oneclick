@@ -385,8 +385,6 @@ Role Hierarchy:
     │                   │
 ┌───┴──────┐   ┌──────┴───┐
 │ DIVISI_   │   │ MANAGER_  │
-│ OS/OT/OP/ │   │ CABANG    │
-│ UQ/HC/HT  │   │ STAFF_    │
 └────────────┘   │ CABANG    │
                 └───────────┘
 ```
@@ -926,13 +924,9 @@ app/dashboard/
 │   │   ├── page.tsx          # Escalation overview
 │   │   ├── select/           # Division selection
 │   │   ├── op/              # OP escalation
-│   │   ├── ot/              # OT escalation
 │   │   ├── ht/              # HT escalation
-│   │   ├── uq/              # UQ escalation
 │   │   └── os/              # OS escalation
 │   ├── os/                  # OS dashboard
-│   ├── ot/                  # OT dashboard
-│   ├── uq/                  # UQ dashboard
 │   ├── ht/                  # HT dashboard
 │   ├── lookers/              # Read-only viewers
 │   └── charts/              # Chart detail pages
@@ -945,9 +939,7 @@ app/dashboard/
 |-------|---------------|------------------|
 | SUPER_ADMIN | `/dashboard/admin` | User management, system config, security monitoring |
 | DIVISI_OS | `/dashboard/os` | Operations monitoring, report analysis, AI insights |
-| DIVISI_OT | `/dashboard/ot` | Technical operations, GSE management |
 | DIVISI_OP | `/dashboard/op` | Operations overview, complaint tracking |
-| DIVISI_UQ | `/dashboard/uq` | Quality assurance, metrics |
 | DIVISI_HC | `/dashboard/hc` | HR management, document library |
 | DIVISI_HT | `/dashboard/ht` | Human resources, training |
 | DIVISI_ESKALASI | `/dashboard/eskalasi/select` | Multi-division escalation management |
@@ -1360,12 +1352,9 @@ Total Records: ~4,300+ records
 | created_at | TIMESTAMPTZ | DEFAULT now() | Waktu pembuatan |
 | updated_at | TIMESTAMPTZ | DEFAULT now() | Waktu update terakhir |
 | department | TEXT | - | Departemen |
-| division | TEXT | CHECK, DEFAULT 'GENERAL' | Divisi (GENERAL/OS/OT/OP/UQ/HT) |
 
 **Constraints**:
-- Role: `SUPER_ADMIN`, `DIVISI_OS`, `DIVISI_OT`, `DIVISI_OP`, `DIVISI_UQ`, `DIVISI_HC`, `DIVISI_HT`, `DIVISI_ESKALASI`, `ANALYST`, `MANAGER_CABANG`, `STAFF_CABANG`
 - Status: `pending`, `active`, `rejected`, `suspended`
-- Division: `GENERAL`, `OS`, `OT`, `OP`, `UQ`, `HT`
 
 **Indexes**:
 - PRIMARY KEY: `id`
@@ -1968,9 +1957,7 @@ SUPER_ADMIN (Level 10)
 ├── ANALYST (Level 8)
 └── Division Heads (Level 7)
     ├── DIVISI_OS (Level 6)
-    ├── DIVISI_OT (Level 6)
     ├── DIVISI_OP (Level 6)
-    ├── DIVISI_UQ (Level 6)
     ├── DIVISI_HC (Level 6)
     └── DIVISI_HT (Level 6)
         └── MANAGER_CABANG (Level 5)

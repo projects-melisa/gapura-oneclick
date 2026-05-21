@@ -223,7 +223,7 @@ async function fetchJson<T>(url: string): Promise<T> {
  * Mengambil data top issues GSE
  * Mengambil isu/isu teratas dalam operasi GSE berdasarkan regex eskalasi
  * 
- * @param esklasiRegex - Regex untuk filter divisi eskalasi (default: 'OT')
+ * @param esklasiRegex - Regex untuk filter divisi eskalasi (default: 'OP')
  * @returns Promise yang resolve dengan data top issues GSE
  * 
  * @example
@@ -233,7 +233,7 @@ async function fetchJson<T>(url: string): Promise<T> {
  * ```
  */
 export async function fetchGseIssuesTop(
-  esklasiRegex: string = 'OT'
+  esklasiRegex: string = 'OP'
 ): Promise<GseIssuesTopResponse> {
   const url = `${BASE_URL}/api/ai/gse/issues/top?esklasi_regex=${encodeURIComponent(esklasiRegex)}`;
   return fetchJson<GseIssuesTopResponse>(url);
@@ -243,7 +243,7 @@ export async function fetchGseIssuesTop(
  * Mengambil data serviceability GSE
  * Mengambil data kelayakan penggunaan peralatan GSE
  * 
- * @param esklasiRegex - Regex untuk filter divisi eskalasi (default: 'OT')
+ * @param esklasiRegex - Regex untuk filter divisi eskalasi (default: 'OP')
  * @returns Promise yang resolve dengan data serviceability GSE
  * 
  * @example
@@ -253,7 +253,7 @@ export async function fetchGseIssuesTop(
  * ```
  */
 export async function fetchGseServiceability(
-  esklasiRegex: string = 'OT'
+  esklasiRegex: string = 'OP'
 ): Promise<GseServiceabilityResponse> {
   const url = `${BASE_URL}/api/ai/gse/serviceability?esklasi_regex=${encodeURIComponent(esklasiRegex)}`;
   return fetchJson<GseServiceabilityResponse>(url);
@@ -263,7 +263,7 @@ export async function fetchGseServiceability(
  * Mengambil data irregularities GSE
  * Mengambil kasus irregularitas yang terdeteksi dalam operasi GSE
  * 
- * @param esklasiRegex - Regex untuk filter divisi eskalasi (default: 'OT')
+ * @param esklasiRegex - Regex untuk filter divisi eskalasi (default: 'OP')
  * @returns Promise yang resolve dengan data irregularities GSE
  * 
  * @example
@@ -273,7 +273,7 @@ export async function fetchGseServiceability(
  * ```
  */
 export async function fetchGseIrregularities(
-  esklasiRegex: string = 'OT'
+  esklasiRegex: string = 'OP'
 ): Promise<GseIrregularitiesResponse> {
   const url = `${BASE_URL}/api/ai/gse/irregularities?esklasi_regex=${encodeURIComponent(esklasiRegex)}`;
   return fetchJson<GseIrregularitiesResponse>(url);
@@ -284,7 +284,7 @@ export async function fetchGseIrregularities(
  * Mengambil ranking untuk branch, airline, atau area berdasarkan parameter
  * 
  * @param entity - Jenis entitas ('branch', 'airline', atau 'area')
- * @param esklasiRegex - Regex untuk filter divisi eskalasi (default: 'OT')
+ * @param esklasiRegex - Regex untuk filter divisi eskalasi (default: 'OP')
  * @returns Promise yang resolve dengan data ranking GSE
  * 
  * @example
@@ -295,7 +295,7 @@ export async function fetchGseIrregularities(
  */
 export async function fetchGseRanking(
   entity: 'branch' | 'airline' | 'area',
-  esklasiRegex: string = 'OT'
+  esklasiRegex: string = 'OP'
 ): Promise<GseRankingResponse> {
   const url = `${BASE_URL}/api/ai/gse/ranking?entity=${entity}&esklasi_regex=${encodeURIComponent(esklasiRegex)}`;
   return fetchJson<GseRankingResponse>(url);

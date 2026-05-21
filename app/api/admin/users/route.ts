@@ -8,9 +8,7 @@ import { hashPassword } from '@/lib/auth-utils';
 const VALID_ROLES = [
     'SUPER_ADMIN',
     'DIVISI_OS',
-    'DIVISI_OT',
     'DIVISI_OP',
-    'DIVISI_UQ',
     'DIVISI_HC',
     'DIVISI_HT',
     'DIVISI_ESKALASI',
@@ -19,7 +17,7 @@ const VALID_ROLES = [
     'STAFF_CABANG',
 ];
 
-const VALID_DIVISIONS = ['OS', 'OP', 'OT', 'UQ', 'HC', 'HT', 'GENERAL'];
+const VALID_DIVISIONS = ['OS', 'OP', 'HC', 'HT', 'GENERAL'];
 const VALID_STATUSES = ['pending', 'active', 'rejected', 'suspended'];
 
 const DEFAULT_UNITS: Record<string, { name: string }> = {
@@ -34,9 +32,9 @@ const DEFAULT_UNITS: Record<string, { name: string }> = {
 const DEFAULT_POSITIONS: Record<string, { name: string; level: number }> = {
     '00000000-0000-0000-0000-000000000201': { name: 'Super Admin', level: 1 },
     '00000000-0000-0000-0000-000000000202': { name: 'Analyst', level: 2 },
-    '00000000-0000-0000-0000-000000000203': { name: 'DIVISI OT', level: 3 },
+    '00000000-0000-0000-0000-000000000203': { name: 'DIVISI OP', level: 3 },
     '00000000-0000-0000-0000-000000000204': { name: 'DIVISI OP', level: 3 },
-    '00000000-0000-0000-0000-000000000205': { name: 'DIVISI UQ', level: 3 },
+    '00000000-0000-0000-0000-000000000205': { name: 'DIVISI OP', level: 3 },
     '00000000-0000-0000-0000-000000000206': { name: 'OS', level: 3 },
     '00000000-0000-0000-0000-000000000207': { name: 'OSF', level: 3 },
     '00000000-0000-0000-0000-000000000208': { name: 'OSL', level: 3 },

@@ -10,7 +10,7 @@ export default function AllDivisionsReportsPage() {
                 code: '',
                 name: 'Semua Laporan Divisi',
                 color: '#6366f1',
-                subtitle: 'Gabungan laporan dari semua divisi (OP, OS, OT, UQ, HC, HT)',
+                subtitle: 'Gabungan laporan dari semua divisi aktif (OP, OS, HC, HT)',
                 icon: Layers,
                 userRole: 'DIVISI_ESKALASI',
                 basePath: '/dashboard/eskalasi/laporan-divisi',

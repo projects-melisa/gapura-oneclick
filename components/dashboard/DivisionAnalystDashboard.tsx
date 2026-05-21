@@ -647,7 +647,7 @@ export function DivisionAnalystDashboard({
                 <span>Survey</span>
               </button>
               <button
-                onClick={() => window.open(getLinkUrl(externalLinks, 'analyst-ot-dashboard'), '_blank', 'noopener,noreferrer')}
+                onClick={() => window.open(getLinkUrl(externalLinks, 'analyst-sla-dashboard'), '_blank', 'noopener,noreferrer')}
                 aria-label="Open SLA Dashboard"
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-violet-600 text-white hover:bg-violet-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
               >
@@ -669,77 +669,6 @@ export function DivisionAnalystDashboard({
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7h5l2 2h11v9a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7z"/><path d="M3 7V5a2 2 0 0 1 2-2h3.5a2 2 0 0 1 1.4.6L12 5"/></svg>
                 <span>About OS</span>
-              </button>
-            </div>
-          )}
-          {view === 'dashboard' && division.code === 'OT' && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                onClick={() => router.push('/dashboard/ot/complaint-by-category')}
-                aria-label="Buka Complaint per Category"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-amber-600 text-white hover:bg-amber-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 2v4"/><path d="M8 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/></svg>
-                <span>Complaint per Category</span>
-              </button>
-              <button
-                onClick={() => router.push('/dashboard/ot/risk-severity')}
-                aria-label="Open Risk & Severity"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-rose-600 text-white hover:bg-rose-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="m21 18-8-14-8 14Z"/></svg>
-                <span>Risk & Severity</span>
-              </button>
-              <button
-                onClick={() => router.push('/dashboard/ot/case-status')}
-                aria-label="Open Status Case"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-cyan-600 text-white hover:bg-cyan-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
-                <span>Status Case</span>
-              </button>
-              <button
-                onClick={() => router.push('/dashboard/ot/gse')}
-                aria-label="Open GSE Dashboard"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-                <span>GSE Dashboard</span>
-              </button>
-            </div>
-          )}
-          {division.code === 'UQ' && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                onClick={() =>
-                  router.push('/dashboard/charts/report-by-case-category/detail?hideFilters=true&sourcePage=uq')
-                }
-                aria-label="Buka Complaint per Category"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-amber-600 text-white hover:bg-amber-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 2v4"/><path d="M8 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/></svg>
-                <span>Complaint per Category</span>
-              </button>
-
-              <button
-                onClick={() =>
-                  router.push('/dashboard/charts/monthly-report/detail?hideFilters=true&sourcePage=uq')
-                }
-                aria-label="Open Effectiveness Monitoring"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
-                <span>Monitoring Efektivitas</span>
-              </button>
-              <button
-                onClick={() =>
-                  router.push('/dashboard/charts/category-by-area/detail?hideFilters=true&sourcePage=uq')
-                }
-                aria-label="Open Standards Compliance Monitoring"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 bg-violet-600 text-white hover:bg-violet-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 shadow-sm hover:shadow-md"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
-                <span>Monitoring Kesesuaian Standar</span>
               </button>
             </div>
           )}

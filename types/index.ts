@@ -9,7 +9,7 @@
 /**
  * Peran pengguna dalam sistem IRRS
  */
-export type UserRole = 'SUPER_ADMIN' | 'DIVISI_ESKALASI' | 'DIVISI_OS' | 'DIVISI_OT' | 'DIVISI_OP' | 'DIVISI_UQ' | 'DIVISI_HC' | 'DIVISI_HT' | 'ANALYST' | 'MANAGER_CABANG' | 'STAFF_CABANG';
+export type UserRole = 'SUPER_ADMIN' | 'DIVISI_ESKALASI' | 'DIVISI_OS' | 'DIVISI_OP' | 'DIVISI_HC' | 'DIVISI_HT' | 'ANALYST' | 'MANAGER_CABANG' | 'STAFF_CABANG';
 
 /**
  * Status laporan
@@ -29,7 +29,7 @@ export type ReportSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' | 'TOP RISK'
 /**
  * Tipe divisi dalam sistem
  */
-export type DivisionType = 'OS' | 'OP' | 'OT' | 'UQ' | 'HC' | 'HT' | 'GENERAL';
+export type DivisionType = 'OS' | 'OP' | 'HC' | 'HT' | 'GENERAL';
 
 /**
  * Payload sesi pengguna untuk autentikasi
@@ -349,7 +349,7 @@ export interface Report {
     sub_category_note?: string;
     /** Nilai raw dari kolom Google Sheets ESKLASI DIVISI */
     esklasi_divisi?: string;
-    /** Divisi target: 'OS' | 'OP' | 'OT' | 'UQ' | 'HC' | 'HT' */
+    /** Divisi target: 'OS' | 'OP' | 'HC' | 'HT' */
     target_division?: string;
 
     /** Field Triage (Analyst -> Division) */

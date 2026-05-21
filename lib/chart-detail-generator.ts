@@ -665,7 +665,7 @@ export function generateAnalyticalCharts(
         colors: [GAPURA_BLUE, GAPURA_PURPLE, GAPURA_ORANGE, GAPURA_RED],
       },
       query: divisionQuery,
-      explanation: 'Distribusi kasus per divisi penanganan: OS (Services), OP (Operasi), OT (Teknik), UQ (Quality). Analisis beban kerja divisi.',
+      explanation: 'Distribusi kasus per divisi penanganan: OS (Services), OP (Operasi), HC, dan HT. Analisis beban kerja divisi.',
       customChartType: 'target_division',
     });
     idx++;

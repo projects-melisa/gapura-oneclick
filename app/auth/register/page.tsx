@@ -34,9 +34,7 @@ interface Position { id: string; name: string; }
  */
 const DIVISION_OPTIONS: { value: DivisionType; label: string }[] = [
     { value: 'OS', label: 'Operational Services (OS)' },
-    { value: 'OT', label: 'Teknik / GSE (OT)' },
     { value: 'OP', label: 'Operasi (OP)' },
-    { value: 'UQ', label: 'Quality (UQ)' },
     { value: 'GENERAL', label: 'Umum / Lainnya' },
 ];
 
@@ -58,9 +56,9 @@ const DEFAULT_UNITS: Unit[] = [
 const DEFAULT_POSITIONS: Array<Position & { level?: number }> = [
     { id: '00000000-0000-0000-0000-000000000201', name: 'Super Admin', level: 1 },
     { id: '00000000-0000-0000-0000-000000000202', name: 'Analyst', level: 2 },
-    { id: '00000000-0000-0000-0000-000000000203', name: 'DIVISI OT', level: 3 },
+    { id: '00000000-0000-0000-0000-000000000203', name: 'DIVISI OP', level: 3 },
     { id: '00000000-0000-0000-0000-000000000204', name: 'DIVISI OP', level: 3 },
-    { id: '00000000-0000-0000-0000-000000000205', name: 'DIVISI UQ', level: 3 },
+    { id: '00000000-0000-0000-0000-000000000205', name: 'DIVISI OP', level: 3 },
     { id: '00000000-0000-0000-0000-000000000206', name: 'OS', level: 3 },
     { id: '00000000-0000-0000-0000-000000000207', name: 'OSF', level: 3 },
     { id: '00000000-0000-0000-0000-000000000208', name: 'OSL', level: 3 },
@@ -146,7 +144,7 @@ export default function RegisterPage() {
     // Filter positions based on station selection
     const filteredPositions = useMemo(() => {
         const pool = positions.length ? positions : DEFAULT_POSITIONS;
-        const centralRoles = ['Super Admin', 'Analyst', 'OS', 'OSF', 'OSL', 'DIVISI OT', 'DIVISI OP', 'DIVISI UQ'];
+        const centralRoles = ['Super Admin', 'Analyst', 'OS', 'OSF', 'OSL', 'DIVISI OP'];
         let result = pool.filter(p => {
             const isCentralRole = centralRoles.some(r => p.name.toUpperCase().includes(r.toUpperCase()));
             return isGPS ? isCentralRole : !isCentralRole;

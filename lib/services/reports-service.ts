@@ -195,7 +195,7 @@ const WRITE_MAPPING: Record<string, string> = {
 
 const CACHE_KEY_ALL_REPORTS = 'reports:all:v3';
 const CACHE_TTL = 1000 * 60 * 5; // 5 minutes
-const VALID_DIVISIONS = ['OT', 'OP', 'UQ', 'OS', 'HT', 'HC'] as const;
+const VALID_DIVISIONS = ['OP', 'OS', 'HT', 'HC'] as const;
 const GSE_KEYWORDS = [
   'gse',
   'ground support equipment',
@@ -312,7 +312,7 @@ function parseDate(dateStr: string | number | Date): Date | null {
 
 export function normalizeDivisionCode(value?: string | null): SupportedDivision | undefined {
   if (!value) return undefined;
-  const match = String(value).trim().toUpperCase().match(/\b(OT|OP|UQ|OS|HT|HC)\b/);
+  const match = String(value).trim().toUpperCase().match(/\b(OP|OS|HT|HC)\b/);
   return match?.[1] as SupportedDivision | undefined;
 }
 

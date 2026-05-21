@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useMemo, useCallback, memo, useRef } from 'react';
+import { useState, useMemo, useCallback, memo } from 'react';
 import {
   FileText, MapPin, Plane,
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
-  ArrowUpDown, ArrowUp, ArrowDown,
-  Loader2
+  ArrowUp, ArrowDown,
+  Loader2, CalendarDays, UserRound, Building2, GitBranch
 } from 'lucide-react';
 import {
   STATUS_CONFIG,
@@ -18,14 +18,6 @@ import { cn } from '@/lib/utils';
 
 type SortField = 'created_at' | 'status' | 'severity' | 'report' | 'location' | 'station';
 type SortDir = 'asc' | 'desc';
-
-interface Column<T> {
-  key: string;
-  header: string;
-  width?: string;
-  sortable?: boolean;
-  render: (row: T, index: number) => React.ReactNode;
-}
 
 const PAGE_SIZE_OPTIONS = [25, 50, 100, 200];
 
@@ -52,13 +44,48 @@ const statusOrder: Record<string, number> = {
   'CLOSED': 2,
 };
 
+function cleanDisplayValue(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  const text = String(value).trim();
+  if (!text || text === '#N/A' || text === '-' || text.toLowerCase() === 'null') return '';
+  return text;
+}
+
+function resolveCaseClassification(report: Report): string {
+  return cleanDisplayValue((report as Record<string, unknown>).case_classification)
+    || cleanDisplayValue((report as Record<string, unknown>)['Case Classification'])
+    || cleanDisplayValue(report.category)
+    || cleanDisplayValue(report.main_category)
+    || 'Unclassified';
+}
+
+function resolveSeverityLevel(report: Report): string {
+  return cleanDisplayValue((report as Record<string, unknown>).severity_level)
+    || cleanDisplayValue((report as Record<string, unknown>)['Severity Level'])
+    || cleanDisplayValue((report as Record<string, unknown>)['Severity_Level'])
+    || resolveSeverity(report)
+    || 'LOW';
+}
+
+function getStatusTone(status: ReportStatus) {
+  const cfg = STATUS_CONFIG[status] || STATUS_CONFIG.OPEN;
+  if (status === 'OPEN') {
+    return { bg: 'oklch(0.62 0.22 25 / 0.12)', text: 'oklch(0.55 0.22 25)', accent: 'oklch(0.55 0.22 25)' };
+  }
+  if (status === 'CLOSED') {
+    return { bg: 'oklch(0.58 0.18 145 / 0.12)', text: 'oklch(0.45 0.16 145)', accent: 'oklch(0.45 0.16 145)' };
+  }
+  return { bg: cfg.bgColor, text: cfg.color, accent: cfg.color };
+}
+
 const StatusCell = memo(function StatusCell({ status }: { status: ReportStatus }) {
   const cfg = STATUS_CONFIG[status] || STATUS_CONFIG.OPEN;
   const Icon = cfg.icon;
+  const tone = getStatusTone(status);
   return (
     <span
       className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide whitespace-nowrap"
-      style={{ backgroundColor: cfg.bgColor, color: cfg.color }}
+      style={{ backgroundColor: tone.bg, color: tone.text }}
     >
       <Icon size={10} strokeWidth={2.5} />
       {cfg.label}
@@ -66,48 +93,24 @@ const StatusCell = memo(function StatusCell({ status }: { status: ReportStatus }
   );
 });
 
-const SeverityCell = memo(function SeverityCell({ report }: { report: Report }) {
-  const level = resolveSeverity(report);
+const ClassificationSeverityCell = memo(function ClassificationSeverityCell({ report }: { report: Report }) {
+  const classification = resolveCaseClassification(report);
+  const level = resolveSeverityLevel(report);
   const config = getSeverityConfig(level);
   return (
-    <span
-      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold tracking-wide whitespace-nowrap"
-      style={{ backgroundColor: config.bg, color: config.color }}
-    >
-      {level || 'LOW'}
-    </span>
-  );
-});
-
-const ReportCell = memo(function ReportCell({ report }: { report: Report }) {
-  return (
-    <div className="flex flex-col gap-0.5 min-w-0">
-      <div className="flex items-center gap-1.5">
-        {report.primary_tag === 'CGO' ? (
-          <span className="text-[8px] font-extrabold px-1 py-px rounded bg-[var(--brand-emerald-50,#ecfdf5)] text-[var(--brand-emerald-700,#047857)] border border-[var(--brand-emerald-100,#d1fae5)] uppercase tracking-wider shrink-0">
-            CGO
-          </span>
-        ) : (
-          <span className="text-[8px] font-extrabold px-1 py-px rounded bg-[var(--brand-blue-50,#eff6ff)] text-[var(--brand-blue-700,#1d4ed8)] border border-[var(--brand-blue-200,#bfdbfe)] uppercase tracking-wider shrink-0">
-            L&amp;A
-          </span>
-        )}
-        {report.flight_number && report.flight_number !== '#N/A' && (
-          <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-blue-500 shrink-0">
-            <Plane size={8} strokeWidth={2.5} />
-            {report.flight_number}
-          </span>
-        )}
+    <div className="min-w-0 rounded-lg bg-slate-50 px-3 py-2 ring-1 ring-slate-200/70 xl:bg-transparent xl:px-0 xl:py-0 xl:ring-0">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+        <span className="whitespace-normal break-words text-[10px] font-black uppercase leading-snug tracking-wide text-slate-800" title={classification}>
+          {classification}
+        </span>
+        <span className="text-[10px] font-black text-slate-400">-</span>
+        <span
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[10px] font-black tracking-wide whitespace-nowrap"
+          style={{ backgroundColor: config.bg, color: config.color }}
+        >
+          {level}
+        </span>
       </div>
-      <p className="text-[13px] font-semibold text-[var(--text-primary)] truncate leading-tight" title={report.report || report.title || ''}>
-        {report.report || report.title || '(Tanpa Judul)'}
-      </p>
-      {report.location && (
-        <p className="flex items-center gap-1 text-[10px] text-[var(--text-muted)] truncate leading-tight">
-          <MapPin size={8} className="shrink-0 text-[var(--brand-emerald-500)]" />
-          <span className="truncate">{report.location}</span>
-        </p>
-      )}
     </div>
   );
 });
@@ -119,11 +122,6 @@ interface ReportsDetailTableProps {
   pageSize?: number;
   emptyTitle?: string;
   emptySubtitle?: string;
-}
-
-function SortIcon({ field, sortField, sortDir }: { field: string; sortField: string; sortDir: SortDir }) {
-  if (field !== sortField) return <ArrowUpDown size={10} className="opacity-20" />;
-  return sortDir === 'asc' ? <ArrowUp size={10} className="text-[var(--brand-emerald-600,#059669)]" /> : <ArrowDown size={10} className="text-[var(--brand-emerald-600,#059669)]" />;
 }
 
 export const ReportsDetailTable = memo(function ReportsDetailTable({
@@ -138,7 +136,6 @@ export const ReportsDetailTable = memo(function ReportsDetailTable({
   const [pageSize, setPageSize] = useState(initialPageSize ?? 50);
   const [sortField, setSortField] = useState<SortField>('created_at');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
-  const tableRef = useRef<HTMLDivElement>(null);
 
   const handleSort = useCallback((field: SortField) => {
     setPage(0);
@@ -188,80 +185,13 @@ export const ReportsDetailTable = memo(function ReportsDetailTable({
   const startIdx = page * pageSize + 1;
   const endIdx = Math.min((page + 1) * pageSize, sortedReports.length);
 
-  const columns: Column<Report>[] = useMemo(() => [
-    {
-      key: 'index',
-      header: '#',
-      width: '40px',
-      render: (_r, i) => (
-        <span className="text-[10px] font-mono text-[var(--text-muted)] tabular-nums">
-          {page * pageSize + i + 1}
-        </span>
-      ),
-    },
-    {
-      key: 'report',
-      header: 'Laporan',
-      width: '35%',
-      sortable: true,
-      render: (r) => <ReportCell report={r} />,
-    },
-    {
-      key: 'station',
-      header: 'Bandara',
-      width: '90px',
-      sortable: true,
-      render: (r) => (
-        <span className="text-[11px] font-semibold text-[var(--text-secondary)] tabular-nums">
-          {r.stations?.code && r.stations.code !== '#N/A'
-            ? r.stations.code
-            : r.branch && r.branch !== '#N/A'
-              ? r.branch
-              : '-'}
-        </span>
-      ),
-    },
-    {
-      key: 'reporter',
-      header: 'Pelapor',
-      width: '120px',
-      render: (r) => (
-        <span className="text-[11px] font-medium text-[var(--text-secondary)] truncate block max-w-[120px]" title={r.users?.full_name || r.reporter_name || ''}>
-          {r.users?.full_name || r.reporter_name || '-'}
-        </span>
-      ),
-    },
-    {
-      key: 'severity',
-      header: 'Severity',
-      width: '95px',
-      sortable: true,
-      render: (r) => <SeverityCell report={r} />,
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      width: '120px',
-      sortable: true,
-      render: (r) => <StatusCell status={r.status as ReportStatus} />,
-    },
-    {
-      key: 'date',
-      header: 'Tanggal',
-      width: '110px',
-      sortable: true,
-      render: (r) => (
-        <div className="text-right">
-          <p className="text-[11px] font-semibold text-[var(--text-primary)] tabular-nums">
-            {new Date(r.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: '2-digit' })}
-          </p>
-          <p className="text-[9px] text-[var(--text-muted)] tabular-nums">
-            {new Date(r.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
-          </p>
-        </div>
-      ),
-    },
-  ], [page, pageSize]);
+  const sortOptions: Array<{ field: SortField; label: string }> = [
+    { field: 'created_at', label: 'Tanggal' },
+    { field: 'severity', label: 'Severity' },
+    { field: 'status', label: 'Status' },
+    { field: 'station', label: 'Bandara' },
+    { field: 'report', label: 'Laporan' },
+  ];
 
   if (loading) {
     return (
@@ -301,65 +231,131 @@ export const ReportsDetailTable = memo(function ReportsDetailTable({
   }
 
   return (
-    <div className="rounded-2xl border border-[var(--surface-4)] bg-[var(--surface-1)] overflow-hidden">
-      <div ref={tableRef} className="overflow-x-auto">
-        <div className="max-h-[calc(100vh-320px)] min-h-[300px] overflow-y-auto">
-          <table className="w-full text-xs" style={{ minWidth: '860px' }}>
-            <thead className="sticky top-0 z-10 bg-[var(--surface-1)]">
-              <tr className="border-b-2 border-[var(--surface-4)]">
-                {columns.map(col => (
-                  <th
-                    key={col.key}
-                    className={cn(
-                      "py-3 px-3 font-bold text-[10px] uppercase tracking-wider text-[var(--text-muted)] whitespace-nowrap select-none",
-                      col.sortable && "cursor-pointer hover:text-[var(--text-secondary)] transition-colors",
-                      col.key === 'date' && "text-right",
-                      col.key === 'index' && "text-center",
-                    )}
-                    style={{ width: col.width, minWidth: col.width }}
-                    onClick={col.sortable ? () => handleSort(col.key as SortField) : undefined}
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      {col.header}
-                      {col.sortable && <SortIcon field={col.key} sortField={sortField} sortDir={sortDir} />}
-                    </span>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {pageItems.map((report, idx) => {
-                const severity = resolveSeverity(report);
-                const severityCfg = getSeverityConfig(severity);
-                return (
-                  <tr
-                    key={report.id}
-                    onClick={() => onReportClick(report)}
-                    className={cn(
-                      "group cursor-pointer transition-colors duration-100",
-                      "border-b border-[var(--surface-3)]",
-                      "hover:bg-[oklch(0.55_0.18_160_/_0.03)]",
-                    )}
-                    style={{ borderLeft: `3px solid ${severityCfg.color}` }}
-                  >
-                    {columns.map(col => (
-                      <td
-                        key={col.key}
-                        className={cn(
-                          "py-2.5 px-3 align-middle",
-                          col.key === 'date' && "text-right",
-                          col.key === 'index' && "text-center",
-                        )}
-                      >
-                        {col.render(report, idx)}
-                      </td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+    <div className="overflow-hidden rounded-2xl border border-[var(--surface-4)] bg-[var(--surface-1)]">
+      <div className="flex flex-col gap-3 border-b border-[var(--surface-4)] bg-[var(--surface-0)] px-4 py-3 md:flex-row md:items-center md:justify-between">
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] font-black uppercase tracking-[0.2em] text-[var(--text-muted)]">
+            Urutkan
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {sortOptions.map((option) => {
+              const active = sortField === option.field;
+              return (
+                <button
+                  key={option.field}
+                  type="button"
+                  onClick={() => handleSort(option.field)}
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[10px] font-bold uppercase tracking-wide transition',
+                    active
+                      ? 'border-[var(--brand-emerald-200,#a7f3d0)] bg-[var(--brand-emerald-50,#ecfdf5)] text-[var(--brand-emerald-700,#047857)]'
+                      : 'border-[var(--surface-3)] bg-[var(--surface-1)] text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                  )}
+                >
+                  {option.label}
+                  {active && (sortDir === 'asc'
+                    ? <ArrowUp size={10} strokeWidth={2.5} />
+                    : <ArrowDown size={10} strokeWidth={2.5} />)}
+                </button>
+              );
+            })}
+          </div>
         </div>
+      </div>
+
+      <div className="max-h-[calc(100vh-320px)] min-h-[300px] space-y-2 overflow-y-auto p-3">
+        {pageItems.map((report, idx) => {
+          const station = cleanDisplayValue(report.stations?.code)
+            || cleanDisplayValue(report.branch)
+            || cleanDisplayValue(report.reporting_branch)
+            || '-';
+          const reporter = cleanDisplayValue(report.users?.full_name) || cleanDisplayValue(report.reporter_name) || '-';
+          const title = report.report || report.title || '(Tanpa Judul)';
+          const createdAt = new Date(report.created_at);
+          const sourceTag = report.primary_tag === 'CGO' ? 'CGO' : 'L&A';
+          const flightNumber = cleanDisplayValue(report.flight_number);
+          const route = cleanDisplayValue(report.route);
+          const statusTone = getStatusTone(report.status as ReportStatus);
+
+          return (
+            <button
+              key={report.id}
+              type="button"
+              onClick={() => onReportClick(report)}
+              className="group grid w-full grid-cols-[44px_minmax(0,1fr)] gap-3 rounded-xl border border-[var(--surface-3)] bg-white px-3.5 py-3 text-left shadow-[0_1px_0_rgba(15,23,42,0.03)] transition duration-200 hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-[0_12px_28px_-22px_rgba(15,23,42,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 sm:grid-cols-[52px_minmax(0,1fr)]"
+              style={{ borderLeft: `4px solid ${statusTone.accent}` }}
+            >
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#f8f2df] text-[12px] font-black tabular-nums text-slate-900 ring-1 ring-black/[0.03] sm:h-12 sm:w-12">
+                {page * pageSize + idx + 1}
+              </div>
+
+              <div className="min-w-0">
+                <div className="min-w-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className={cn(
+                      'rounded-md px-2 py-0.5 text-[9px] font-black uppercase tracking-wide',
+                      sourceTag === 'CGO'
+                        ? 'bg-[var(--brand-emerald-50,#ecfdf5)] text-[var(--brand-emerald-700,#047857)]'
+                        : 'bg-[var(--brand-blue-50,#eff6ff)] text-[var(--brand-blue-700,#1d4ed8)]'
+                    )}>
+                      {sourceTag}
+                    </span>
+                    {flightNumber && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-black text-blue-500">
+                        <Plane size={10} strokeWidth={2.5} />
+                        {flightNumber}
+                      </span>
+                    )}
+                  </div>
+                  <p className="line-clamp-2 text-[14px] font-black leading-tight text-slate-950 sm:line-clamp-1" title={title}>
+                    {title}
+                  </p>
+                  {route ? (
+                    <p className="flex items-center gap-1.5 text-[11px] font-black text-slate-700">
+                      <GitBranch size={11} className="shrink-0 text-slate-700" />
+                      <span className="min-w-0 break-words">{route}</span>
+                    </p>
+                  ) : cleanDisplayValue(report.location) && cleanDisplayValue(report.location) !== station && (
+                    <p className="flex items-center gap-1 text-[11px] font-semibold text-slate-600">
+                      <MapPin size={10} className="shrink-0 text-[var(--brand-emerald-500)]" />
+                      <span className="min-w-0 break-words">{cleanDisplayValue(report.location)}</span>
+                    </p>
+                  )}
+                </div>
+
+                <div className="mt-3 grid min-w-0 grid-cols-1 gap-2 border-t border-slate-100 pt-3 sm:grid-cols-[minmax(76px,0.75fr)_minmax(128px,1fr)] xl:grid-cols-[88px_148px_minmax(280px,1fr)_104px_132px] xl:items-center">
+                  <div className="flex min-w-0 items-center gap-2 rounded-lg bg-white/70 px-2 py-1.5 text-[12px] text-black ring-1 ring-slate-100 xl:bg-transparent xl:px-0 xl:py-0 xl:ring-0">
+                    <Building2 size={14} className="shrink-0 text-black" />
+                    <span className="truncate font-black tabular-nums">{station}</span>
+                  </div>
+
+                  <div className="flex min-w-0 items-center gap-2 rounded-lg bg-white/70 px-2 py-1.5 text-[12px] text-slate-700 ring-1 ring-slate-100 xl:bg-transparent xl:px-0 xl:py-0 xl:ring-0">
+                    <UserRound size={14} className="shrink-0 text-slate-600" />
+                    <span className="truncate font-semibold" title={reporter}>{reporter}</span>
+                  </div>
+
+                  <div className="min-w-0 sm:col-span-2 xl:col-span-1">
+                    <ClassificationSeverityCell report={report} />
+                  </div>
+
+                  <div className="flex items-center xl:justify-end">
+                    <StatusCell status={report.status as ReportStatus} />
+                  </div>
+
+                  <div className="flex items-center gap-2 text-[11px] font-bold text-slate-600 xl:justify-end xl:text-right">
+                    <CalendarDays size={13} className="shrink-0" />
+                    <span className="tabular-nums">
+                      {createdAt.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: '2-digit' })}
+                    </span>
+                    <span className="hidden tabular-nums text-[10px] font-semibold text-slate-500 sm:inline">
+                      {createdAt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-[var(--surface-4)] bg-[var(--surface-0)]">

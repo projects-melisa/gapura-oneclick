@@ -17,7 +17,7 @@ const divisionCards = [
         icon: Plane,
         gradient: 'from-cyan-500 via-cyan-600 to-teal-600',
         hoverShadow: 'hover:shadow-cyan-500/25',
-        divisionLabel: 'Divisi UQ, OP, OT, HT',
+        divisionLabel: 'Divisi OP, HT',
     },
     {
         code: 'OS',

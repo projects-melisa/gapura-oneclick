@@ -783,10 +783,8 @@ Lampiran ini memuat inventaris detail file dalam handover, dikategorikan berdasa
 | `./app/dashboard/(main)/admin/reports/page.tsx` | Next Page | UI View for dashboard > (main) > admin > reports |
 | `./app/dashboard/(main)/lookers/page.tsx` | Next Page | UI View for dashboard > (main) > lookers |
 | `./app/dashboard/(main)/eskalasi/op/page.tsx` | Next Page | UI View for dashboard > (main) > eskalasi > op |
-| `./app/dashboard/(main)/eskalasi/uq/page.tsx` | Next Page | UI View for dashboard > (main) > eskalasi > uq |
 | `./app/dashboard/(main)/eskalasi/laporan-divisi/page.tsx` | Next Page | UI View for dashboard > (main) > eskalasi > laporan-divisi |
 | `./app/dashboard/(main)/eskalasi/ht/page.tsx` | Next Page | UI View for dashboard > (main) > eskalasi > ht |
-| `./app/dashboard/(main)/eskalasi/ot/page.tsx` | Next Page | UI View for dashboard > (main) > eskalasi > ot |
 | `./app/dashboard/(main)/eskalasi/os/page.tsx` | Next Page | UI View for dashboard > (main) > eskalasi > os |
 | `./app/dashboard/(main)/eskalasi/select/layout.tsx` | Next Layout | Shared layout for app/dashboard/(main)/eskalasi/select |
 | `./app/dashboard/(main)/eskalasi/select/page.tsx` | Next Page | UI View for dashboard > (main) > eskalasi > select |

@@ -185,9 +185,7 @@ export function ReportDetailView({
   const [mounted, setMounted] = useState(false);
 
   const resolveEscalationDivisionLabel = () => {
-    if (pathname.startsWith('/dashboard/eskalasi/uq') || pathname.startsWith('/dashboard/uq')) return 'Division UQ';
     if (pathname.startsWith('/dashboard/eskalasi/op') || pathname.startsWith('/dashboard/op')) return 'Division OP';
-    if (pathname.startsWith('/dashboard/eskalasi/ot') || pathname.startsWith('/dashboard/ot')) return 'Division OT';
     if (pathname.startsWith('/dashboard/eskalasi/os') || pathname.startsWith('/dashboard/os')) return 'Unit Service';
     if (pathname.startsWith('/dashboard/eskalasi/ht') || pathname.startsWith('/dashboard/ht')) return 'Division HT';
     return 'Division Escalation';

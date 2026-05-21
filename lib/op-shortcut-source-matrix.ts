@@ -48,21 +48,21 @@ export const OP_SHORTCUT_SOURCE_MATRIX: Record<string, ShortcutSourceConfig> = {
   gseDashboard: {
     key: 'gseDashboard',
     title: 'GSE Dashboard',
-    pagePath: '/dashboard/ot/gse',
+    pagePath: '/dashboard/op',
     realSource: {
       label: 'Google Sheets',
       route: '/api/reports/analytics',
       envKeys: ['GOOGLE_SHEET_ID'],
       sheetNames: ['NON CARGO', 'CGO'],
-      divisionFilter: 'regex OT pada ESKLASI DIVISI',
-      queryContract: ['esklasiRegex=OT', 'gseOnly=true'],
-      notes: ['Tidak ada GSE_SHEET_ID khusus, sehingga data real diturunkan dari dataset laporan utama dengan heuristik GSE lalu difilter memakai regex `OT` pada kolom ESKLASI DIVISI.', 'Jika hasil regex OT terlalu tipis di data live, halaman GSE akan fallback ke seluruh kasus yang terdeteksi GSE dari kolom-kolom Google Sheets.'],
+      divisionFilter: 'Divisi OP pada ESKLASI DIVISI',
+      queryContract: ['esklasiRegex=OP', 'gseOnly=true'],
+      notes: ['Tidak ada GSE_SHEET_ID khusus, sehingga data real diturunkan dari dataset laporan utama dengan heuristik GSE lalu difilter memakai Divisi OP pada kolom ESKLASI DIVISI.', 'Jika hasil filter OP terlalu tipis di data live, section GSE menampilkan semua kasus yang terdeteksi GSE dari kolom-kolom Google Sheets.'],
     },
     aiSource: {
       label: 'AI',
       route: '/api/ai/gse/*',
       upstreamPath: '/api/ai/gse/issues/top | serviceability | irregularities | ranking',
-      queryContract: ['esklasi_regex=OT'],
+      queryContract: ['esklasi_regex=OP'],
     },
   },
   monitoringEfektivitas: {

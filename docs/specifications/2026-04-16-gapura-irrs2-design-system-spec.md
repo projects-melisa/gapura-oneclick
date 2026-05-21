@@ -143,7 +143,6 @@ Analyst adalah persona paling penting dalam menentukan kedalaman visualisasi dat
 
 ### 6.3 Divisi Operasional dan Mitra Divisi
 
-Role seperti `DIVISI_OS`, `DIVISI_OT`, `DIVISI_OP`, `DIVISI_UQ`, `DIVISI_HC`, `DIVISI_HT` dan pasangan `PARTNER_*` menunjukkan bahwa beberapa dashboard digunakan baik oleh internal divisi maupun mitra terkait. Ini berarti UI harus:
 
 - menjaga konteks domain,
 - tidak menuntut pengetahuan lintas divisi yang berlebihan,
@@ -357,8 +356,6 @@ Secara visual, sistem saat ini menggunakan nuansa:
 
 - hijau emerald/teal untuk Analyst dan OS,
 - cyan untuk OP,
-- amber/orange untuk OT,
-- pink/rose untuk UQ,
 - violet/fuchsia untuk HC,
 - sky/blue untuk HT.
 
@@ -397,8 +394,6 @@ Mapping yang sudah ada di `lib/constants/divisions.ts` sebaiknya diangkat menjad
 
 - OS: emerald-teal
 - OP: cyan-teal
-- OT: amber-orange
-- UQ: pink-rose
 - HC: violet-fuchsia-rose
 - HT: sky-blue-indigo
 - Analyst: emerald-teal
@@ -827,8 +822,6 @@ Semua chart atau kartu yang menampilkan hasil AI wajib:
 
 - OS
 - OP
-- OT
-- UQ
 - HT
 - HC
 
@@ -1330,9 +1323,7 @@ Karakter UI:
 - fokus pada pelayanan dan kualitas operasi,
 - banyak komparasi kategori dan trend kasus.
 
-### 32.3 OT
 
-OT memuat GSE, risk severity, case status, complaint category, reports, AI reports.
 
 Karakter UI:
 
@@ -1340,9 +1331,7 @@ Karakter UI:
 - teknis dan asset-centric,
 - menonjolkan breakdown, severity, issue category, serviceability.
 
-### 32.4 UQ
 
-UQ identik dengan quality/safety. UI harus terasa lebih risk-conscious dan control-oriented.
 
 Karakter UI:
 
@@ -1652,13 +1641,10 @@ Anda sedang merancang antarmuka untuk Gapura ONECLICK / Gapura OneClick, sebuah 
 Tujuan Anda adalah menghasilkan desain antarmuka, spesifikasi visual, struktur komponen, dan perilaku UX yang konsisten dengan karakter sistem berikut:
 
 1. Produk ini adalah operational intelligence platform, bukan landing page marketing.
-2. Pengguna utamanya mencakup Analyst, Admin, Divisi OS, OP, OT, UQ, HT, HC, Divisi Eskalasi, Manager Cabang, dan Staff Cabang.
 3. UI harus role-aware, data-dense namun tetap jelas, modern namun profesional, dan kuat untuk aktivitas monitoring harian.
 4. Sistem memiliki identitas divisi yang dibedakan melalui warna:
    - OS: emerald-teal
    - OP: cyan-teal
-   - OT: amber-orange
-   - UQ: pink-rose
    - HC: violet-fuchsia
    - HT: sky-blue-indigo
    - Analyst: emerald-teal
@@ -2148,8 +2134,6 @@ Turunkan spesifikasi ini menjadi dokumen kecil untuk:
 - Admin,
 - OS,
 - OP,
-- OT,
-- UQ,
 - HC,
 - HT,
 - Eskalasi,
@@ -2373,9 +2357,7 @@ Ini berarti login system di aplikasi ini bukan login minimal. Ia adalah kombinas
 Salah satu logic yang penting tetapi mudah terlewat adalah auto-correction role. Route login tidak hanya percaya mentah pada role dari DB. Jika role terlihat seperti `CABANG` atau `PARTNER`, maka sistem mencoba menurunkan role yang lebih spesifik seperti:
 
 - `PARTNER_OS`
-- `PARTNER_OT`
 - `PARTNER_OP`
-- `PARTNER_UQ`
 - `PARTNER_HC`
 - `PARTNER_HT`
 
@@ -2512,7 +2494,6 @@ Ini menunjukkan bahwa eskalasi bukan sekadar field statis, tetapi bagian dari lo
 - location,
 - dan berbagai keyword terkait GSE.
 
-Ini adalah logic inferensial yang penting. Artinya beberapa segmentasi dashboard OT/GSE mungkin tidak sepenuhnya datang dari satu field tunggal, tetapi dari hasil klasifikasi heuristik.
 
 ## 60. Logic Aplikasi: SyncService sebagai Orkestrator Sinkronisasi
 
